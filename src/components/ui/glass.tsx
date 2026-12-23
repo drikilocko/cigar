@@ -16,11 +16,14 @@ export function Glass({
   style,
   radius,
   strong,
+  rim = true,
 }: {
   style?: StyleProp<ViewStyle>;
   radius?: number;
   /** Denser tint for surfaces that carry text over busy content (sheets). */
   strong?: boolean;
+  /** Bright edge line. Off for edge-to-edge bars (sticky headers). */
+  rim?: boolean;
 }) {
   const shape = [StyleSheet.absoluteFill, radius != null && { borderRadius: radius, borderCurve: 'continuous' as const }, style];
 
@@ -46,7 +49,7 @@ export function Glass({
       />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: strong ? 'rgba(23,21,19,0.6)' : 'rgba(30,27,24,0.35)' }]} />
       {/* Specular rim: the thin bright top edge that sells "glass". */}
-      <View style={[StyleSheet.absoluteFill, styles.rim, radius != null && { borderRadius: radius, borderCurve: 'continuous' }]} />
+      {rim && <View style={[StyleSheet.absoluteFill, styles.rim, radius != null && { borderRadius: radius, borderCurve: 'continuous' }]} />}
     </View>
   );
 }

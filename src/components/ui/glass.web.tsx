@@ -9,10 +9,13 @@ export function Glass({
   style,
   radius,
   strong,
+  rim = true,
 }: {
   style?: StyleProp<ViewStyle>;
   radius?: number;
   strong?: boolean;
+  /** Bright edge line. Off for edge-to-edge bars (sticky headers). */
+  rim?: boolean;
 }) {
   return (
     <View
@@ -21,6 +24,7 @@ export function Glass({
         StyleSheet.absoluteFill,
         styles.glass,
         strong && styles.strong,
+        !rim && styles.noRim,
         radius != null && { borderRadius: radius },
         style,
       ]}
@@ -39,4 +43,5 @@ const styles = StyleSheet.create({
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -10px 24px rgba(0,0,0,0.18)',
   } as ViewStyle,
   strong: { backgroundColor: 'rgba(23,21,19,0.78)' },
+  noRim: { borderWidth: 0, boxShadow: 'none' } as ViewStyle,
 });

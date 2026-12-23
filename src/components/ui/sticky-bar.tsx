@@ -24,7 +24,7 @@ export function StickyBar({ children, style }: { children: ReactNode; style?: St
   const g = desktop ? DESKTOP_GUTTER : spacing.xl;
   return (
     <View style={[styles.wrap, { marginHorizontal: -g }]}>
-      <Glass strong />
+      <Glass strong rim={false} />
       <View style={[styles.inner, { paddingHorizontal: g }, style]}>{children}</View>
     </View>
   );
