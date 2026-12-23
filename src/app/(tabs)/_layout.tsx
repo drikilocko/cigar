@@ -1,15 +1,16 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
-import type { ComponentProps } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconGlyph } from '@/components/icons';
 import { tap } from '@/components/ui';
 import { Glass } from '@/components/ui/glass';
-import { SIDEBAR_W, useIsDesktop } from '@/lib/layout';
+import { SIDEBAR_MARGIN, SIDEBAR_W, useIsDesktop, useSidebarCollapsed, useSidebarWidth } from '@/lib/layout';
 import { useStockAlerts } from '@/lib/alerts';
+import { badgeText, useStockBadge } from '@/lib/app-badge';
 import { useStore } from '@/store';
 import { colors, fonts, gradients, radius, shadow } from '@/theme';
 
@@ -36,41 +37,11 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   const narrow = useWindowDimensions().width < NARROW_MAX;
+  // Stock alerts → count bubble on "Ma cave" (PWA app badge / title prefix: see StockToast, mounted at the root).
+  const badge = useStockBadge();
   if (!onboarded) return <Redirect href="/onboarding" />;
 
-  if (desktop) {
-    return (
-      <Tabs style={{ flex: 1, backgroundColor: colors.bg }}>
-        {/* Ambient warm light behind the glass sidebar */}
-        <View pointerEvents="none" style={styles.ambient}>
-          <View style={[styles.orb, { backgroundColor: colors.gold, top: -120, left: -80, opacity: 0.16 }]} />
-          <View style={[styles.orb, { backgroundColor: colors.ember, top: 380, left: 40, opacity: 0.1 }]} />
-        </View>
-        <TabSlot style={{ flex: 1, marginLeft: SIDEBAR_W + 16 }} />
-        <TabList asChild>
-          <View style={styles.sidebar}>
-            <Glass radius={30} />
-            <View style={styles.brandRow}>
-              <View style={styles.brandMark}>
-                <LinearGradient colors={gradients.brass} style={StyleSheet.absoluteFill} />
-                <View style={styles.layer}>
-                  <Icon name="cigar" size={20} color={colors.onGold} fillOpacity={0.35} strokeWidth={1.9} />
-                </View>
-              </View>
-              <Text style={styles.brand}>Vitola</Text>
-            </View>
-            <Text style={styles.sideCaption}>Navigation</Text>
-            {TABS.map((t) => (
-              <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
-                <SideItem icon={t.icon} label={t.label} />
-              </TabTrigger>
-            ))}
-            <SideActions />
-          </View>
-        </TabList>
-      </Tabs>
-    );
-  }
+  if (desktop) return <DesktopTabs badge={badge} />;
 
   return (
     <Tabs style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -87,7 +58,7 @@ export default function TabsLayout() {
           </TabTrigger>
           <AddButton />
           <TabTrigger name="cellar" href="/cellar" asChild>
-            <TabButton icon="humidor" label="Ma cave" />
+            <TabButton icon="humidor" label="Ma cave" badge={badge.count} badgeOut={badge.out} />
           </TabTrigger>
           <TabTrigger name="journal" href="/journal" asChild>
             <TabButton icon="journal" label="Journal" />
@@ -99,13 +70,44 @@ export default function TabsLayout() {
 }
 
 type TriggerChildProps = Omit<TabTriggerSlotProps, 'ref'> &
-  Pick<ComponentProps<typeof Pressable>, 'ref'> & { icon: IconGlyph; label: string };
+  Pick<ComponentProps<typeof Pressable>, 'ref'> & {
+    icon: IconGlyph;
+    label: string;
+    /** Stock-alert count shown as a bubble (0 = hidden). */
+    badge?: number;
+    /** Any cigar sold out → red bubble instead of ember. */
+    badgeOut?: boolean;
+  };
+
+const a11yLabel = (label: string, n = 0) => (n > 0 ? `${label}, ${n} alerte${n > 1 ? 's' : ''} de stock` : label);
+
+/** Ember (or red when something is sold out) count bubble; pops when the count changes. */
+function CountBubble({ count, out, style }: { count: number; out?: boolean; style?: object }) {
+  const [scale] = useState(() => new Animated.Value(1));
+  const prev = useRef(count);
+  useEffect(() => {
+    if (prev.current === count) return;
+    prev.current = count;
+    scale.setValue(0.6);
+    Animated.spring(scale, { toValue: 1, friction: 4, tension: 220, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [count, scale]);
+  if (count <= 0) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.bubble, out && { backgroundColor: colors.danger }, style, { transform: [{ scale }] }]}>
+      <Text style={styles.bubbleText}>{badgeText(count)}</Text>
+    </Animated.View>
+  );
+}
 
 type PressState = { pressed: boolean; hovered?: boolean };
 
 /* ------------------------------------------------------------------ phone */
 
-function TabButton({ icon, label, isFocused, onPress, ...rest }: TriggerChildProps) {
+function TabButton({ icon, label, badge = 0, badgeOut, isFocused, onPress, ...rest }: TriggerChildProps) {
   const narrow = useWindowDimensions().width < NARROW_MAX;
   return (
     <Pressable
@@ -115,11 +117,12 @@ function TabButton({ icon, label, isFocused, onPress, ...rest }: TriggerChildPro
         onPress?.(e);
       }}
       accessibilityRole="tab"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel(label, badge)}
       accessibilityState={{ selected: !!isFocused }}
       style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}>
       <View style={[styles.iconWrap, narrow && { width: 40 }, isFocused && styles.iconWrapActive]}>
         <Icon name={icon} size={22} color={isFocused ? colors.gold : colors.textMuted} active={isFocused} />
+        <CountBubble count={badge} out={badgeOut} style={styles.bubbleTab} />
       </View>
       <Text style={[styles.label, isFocused && styles.labelActive, narrow && styles.labelNarrow]} numberOfLines={1}>
         {label}
@@ -150,26 +153,131 @@ function AddButton() {
 
 /* ------------------------------------------------------------------ desktop */
 
-function SideItem({ icon, label, isFocused, onPress, ...rest }: TriggerChildProps) {
+/** Hover tooltip for the icon-only sidebar (rendered outside the clipped panel). */
+type Tip = { label: string; y: number } | null;
+const TipCtx = createContext<{ collapsed: boolean; show: (label: string, target: unknown) => void; hide: () => void }>({
+  collapsed: false,
+  show: () => {},
+  hide: () => {},
+});
+
+const web = Platform.OS === 'web';
+/** Smooth width changes on web (RN-web passes CSS transitions through). */
+const widthTransition = web ? ({ transitionProperty: 'width, margin-left', transitionDuration: '220ms', transitionTimingFunction: 'ease' } as object) : null;
+
+function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
+  const collapsed = useSidebarCollapsed();
+  const width = useSidebarWidth();
+  const updateSettings = useStore((s) => s.updateSettings);
+  const [tip, setTip] = useState<Tip>(null);
+  const ctx = {
+    collapsed,
+    show: (label: string, target: unknown) => {
+      if (!collapsed || !web) return;
+      const r = (target as HTMLElement | null)?.getBoundingClientRect?.();
+      if (r) setTip({ label, y: r.top + r.height / 2 });
+    },
+    hide: () => setTip(null),
+  };
+  const toggle = () => {
+    setTip(null);
+    updateSettings({ sidebarCollapsed: !collapsed });
+  };
+
+  return (
+    <TipCtx.Provider value={ctx}>
+      <Tabs style={{ flex: 1, backgroundColor: colors.bg }}>
+        <TabSlot style={[{ flex: 1, marginLeft: width + SIDEBAR_MARGIN }, widthTransition]} />
+        <TabList asChild>
+          <View style={StyleSheet.flatten([styles.sidebar, collapsed && styles.sidebarCollapsed, { width }, widthTransition])}>
+            <Glass radius={30} />
+            <View style={[styles.brandRow, collapsed && styles.brandRowCollapsed]}>
+              <View style={styles.brandMark}>
+                <LinearGradient colors={gradients.brass} style={StyleSheet.absoluteFill} />
+                <View style={styles.layer}>
+                  <Icon name="cigar" size={20} color={colors.onGold} fillOpacity={0.35} strokeWidth={1.9} />
+                </View>
+              </View>
+              {!collapsed && <Text style={styles.brand}>Vitola</Text>}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={collapsed ? 'Agrandir le menu' : 'Réduire le menu'}
+                onPress={toggle}
+                onHoverIn={(e) => ctx.show('Agrandir le menu', e.currentTarget)}
+                onHoverOut={ctx.hide}
+                style={(st) => {
+                  const { pressed, hovered } = st as PressState;
+                  return [styles.collapseBtn, !collapsed && { marginLeft: 'auto' }, hovered && styles.collapseBtnHover, pressed && { opacity: 0.7 }];
+                }}>
+                <View style={{ transform: [{ rotate: collapsed ? '0deg' : '180deg' }] }}>
+                  <Icon name="chevron" size={16} color={colors.textMuted} strokeWidth={2.2} />
+                </View>
+              </Pressable>
+            </View>
+            {!collapsed && <Text style={styles.sideCaption}>Navigation</Text>}
+            {TABS.map((t) => (
+              <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
+                <SideItem
+                  icon={t.icon}
+                  label={t.label}
+                  collapsed={collapsed}
+                  {...(t.name === 'cellar' ? { badge: badge.count, badgeOut: badge.out } : null)}
+                />
+              </TabTrigger>
+            ))}
+            {/* Footer actions scroll inside the panel on short windows (≥ 640 px) so nothing is cut. */}
+            <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideScrollContent} showsVerticalScrollIndicator={false}>
+              <SideActions />
+            </ScrollView>
+          </View>
+        </TabList>
+        {collapsed && tip && (
+          <View pointerEvents="none" style={[styles.tip, { top: tip.y - 15, left: width + SIDEBAR_MARGIN + 8 }]}>
+            <Text style={styles.tipText} numberOfLines={1}>{tip.label}</Text>
+          </View>
+        )}
+      </Tabs>
+    </TipCtx.Provider>
+  );
+}
+
+function SideItem({ icon, label, badge = 0, badgeOut, collapsed, isFocused, onPress, ...rest }: TriggerChildProps & { collapsed?: boolean }) {
+  const tip = useContext(TipCtx);
   return (
     <Pressable
       {...rest}
       onPress={(e) => onPress?.(e)}
+      onHoverIn={(e) => tip.show(label, e.currentTarget)}
+      onHoverOut={tip.hide}
       accessibilityRole="tab"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel(label, badge)}
       accessibilityState={{ selected: !!isFocused }}
       style={(s) => {
         const { pressed, hovered } = s as PressState;
-        return [styles.sideItem, hovered && !isFocused && styles.sideItemHover, isFocused && styles.sideItemActive, pressed && { opacity: 0.75 }];
+        return [
+          styles.sideItem,
+          collapsed && styles.sideItemCollapsed,
+          hovered && !isFocused && styles.sideItemHover,
+          isFocused && styles.sideItemActive,
+          pressed && { opacity: 0.75 },
+        ];
       }}>
       <Icon name={icon} size={22} color={isFocused ? colors.gold : colors.textMuted} active={isFocused} />
-      <Text style={[styles.sideLabel, isFocused && styles.sideLabelActive]}>{label}</Text>
-      {isFocused && <View style={styles.sideDot} />}
+      {collapsed ? (
+        <CountBubble count={badge} out={badgeOut} style={styles.bubbleCorner} />
+      ) : (
+        <>
+          <Text style={[styles.sideLabel, isFocused && styles.sideLabelActive]}>{label}</Text>
+          <CountBubble count={badge} out={badgeOut} style={styles.bubbleSide} />
+          {isFocused && <View style={styles.sideDot} />}
+        </>
+      )}
     </Pressable>
   );
 }
 
 function SideActions() {
+  const { collapsed, show, hide } = useContext(TipCtx);
   const favCount = useStore((s) => s.lists.favorites.length);
   const { triggered } = useStockAlerts();
   const openFrame = () => {
@@ -178,25 +286,31 @@ function SideActions() {
     window.location.reload();
   };
   return (
-    <View style={styles.sideFooter}>
+    <View style={[styles.sideFooter, collapsed && { alignItems: 'center' }]}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Scanner un cigare"
         onPress={() => router.push('/scan')}
-        style={({ pressed }) => [styles.sideCta, pressed && { opacity: 0.85 }]}>
+        onHoverIn={(e) => show('Scanner un cigare', e.currentTarget)}
+        onHoverOut={hide}
+        style={({ pressed }) => [styles.sideCta, collapsed && styles.sideCtaCollapsed, pressed && { opacity: 0.85 }]}>
         <LinearGradient colors={gradients.brass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <View style={[styles.layer, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
           <Icon name="scan" size={20} color={colors.onGold} fillOpacity={0.3} strokeWidth={2} />
-          <Text style={styles.sideCtaText}>Scanner un cigare</Text>
+          {!collapsed && <Text style={styles.sideCtaText}>Scanner un cigare</Text>}
         </View>
       </Pressable>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Ajouter"
         onPress={() => router.push('/add')}
-        style={({ pressed }) => [styles.sideGhost, pressed && { opacity: 0.8 }]}>
+        onHoverIn={(e) => show('Ajouter…', e.currentTarget)}
+        onHoverOut={hide}
+        style={({ pressed }) => [styles.sideGhost, collapsed && styles.sideGhostCollapsed, pressed && { opacity: 0.8 }]}>
         <Icon name="add" size={20} color={colors.text} />
-        <Text style={styles.sideGhostText}>Ajouter…</Text>
+        {!collapsed && <Text style={styles.sideGhostText}>Ajouter…</Text>}
       </Pressable>
-      <View style={styles.sideSep} />
+      <View style={[styles.sideSep, collapsed && { alignSelf: 'stretch' }]} />
       <SideLink icon="heart" label="Favoris" count={favCount} onPress={() => router.push('/favorites')} />
       <SideLink icon="bell" label="Alertes" count={triggered.length} hot onPress={() => router.push('/alerts')} />
       <SideLink icon="cutter" label="Outils" onPress={() => router.push('/tools')} />
@@ -220,22 +334,32 @@ function SideLink({
   hot?: boolean;
   onPress: () => void;
 }) {
+  const { collapsed, show, hide } = useContext(TipCtx);
   const lit = hot && count > 0;
+  const text = count > 99 ? '99+' : String(count);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={count > 0 ? `${label}, ${count}` : label}
       onPress={onPress}
+      onHoverIn={(e) => show(label, e.currentTarget)}
+      onHoverOut={hide}
       style={(s) => {
         const { pressed, hovered } = s as PressState;
-        return [styles.sideLink, hovered && styles.sideItemHover, pressed && { opacity: 0.7 }];
+        return [styles.sideLink, collapsed && styles.sideLinkCollapsed, hovered && styles.sideItemHover, pressed && { opacity: 0.7 }];
       }}>
       <Icon name={icon} size={19} color={lit ? colors.ember : colors.textMuted} fillOpacity={lit ? 0.3 : 0} />
-      <Text style={[styles.sideLinkText, { flex: 1 }]} numberOfLines={1}>{label}</Text>
-      {count > 0 && (
-        <View style={[styles.sideCount, lit && { backgroundColor: colors.ember }]}>
-          <Text style={[styles.sideCountText, lit && { color: '#fff' }]}>{count > 99 ? '99+' : count}</Text>
-        </View>
-      )}
+      {!collapsed && <Text style={[styles.sideLinkText, { flex: 1 }]} numberOfLines={1}>{label}</Text>}
+      {count > 0 &&
+        (collapsed ? (
+          <View style={[styles.bubble, styles.bubbleCorner, !lit && styles.bubbleQuiet]}>
+            <Text style={[styles.bubbleText, !lit && { color: colors.text }]}>{badgeText(count)}</Text>
+          </View>
+        ) : (
+          <View style={[styles.sideCount, lit && { backgroundColor: colors.ember }]}>
+            <Text style={[styles.sideCountText, lit && { color: '#fff' }]}>{text}</Text>
+          </View>
+        ))}
     </Pressable>
   );
 }
@@ -278,9 +402,26 @@ const styles = StyleSheet.create({
 
   layer: { position: 'relative', zIndex: 1 },
 
+  // stock-alert count bubble
+  bubble: {
+    // border-box: 2px ring + ≥16px fill (≥ 18×18 visible bubble).
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    backgroundColor: colors.ember,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bubbleText: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 12, color: '#fff', textAlign: 'center' },
+  bubbleTab: { position: 'absolute', top: -6, right: 2, zIndex: 2 },
+  bubbleSide: { position: 'relative' },
+  bubbleCorner: { position: 'absolute', top: 1, right: 0, zIndex: 2 },
+  bubbleQuiet: { backgroundColor: colors.surfaceHigh },
+
   // desktop
-  ambient: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
-  orb: { position: 'absolute', width: 420, height: 420, borderRadius: 210, filter: 'blur(60px)' } as object,
   sidebar: {
     position: 'absolute',
     top: 16,
@@ -293,12 +434,43 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     borderRadius: 30, borderCurve: 'continuous',
     paddingHorizontal: 14,
-    paddingTop: 22,
-    paddingBottom: 16,
-    gap: 4,
+    paddingTop: 18,
+    paddingBottom: 14,
+    gap: 2,
+    overflow: 'hidden',
     ...shadow,
   },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 26 },
+  sidebarCollapsed: { paddingHorizontal: 14 },
+  sideScroll: { flex: 1, minHeight: 0, marginTop: 6 },
+  // marginTop auto on the footer pins it to the bottom when there is room.
+  sideScrollContent: { flexGrow: 1 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 18 },
+  brandRowCollapsed: { flexDirection: 'column', paddingHorizontal: 0, gap: 10, marginBottom: 12 },
+  collapseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,240,220,0.14)',
+    backgroundColor: 'rgba(255,240,220,0.05)',
+  },
+  collapseBtnHover: { backgroundColor: 'rgba(255,240,220,0.1)' },
+  tip: {
+    position: 'absolute',
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceHigh,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    zIndex: 50,
+    boxShadow: '0 6px 18px rgba(0,0,0,0.4)',
+  } as object,
+  tipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
   brandMark: {
     width: 36,
     height: 36,
@@ -315,24 +487,25 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.textFaint,
     paddingHorizontal: 12,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   sideItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    height: 46,
+    height: 44,
     paddingHorizontal: 12,
     borderRadius: radius.md, borderCurve: 'continuous',
   },
+  sideItemCollapsed: { width: 48, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: 0, gap: 0 },
   sideItemHover: { backgroundColor: 'rgba(255,240,220,0.05)' },
   sideItemActive: { backgroundColor: 'rgba(230,186,108,0.13)' },
   sideLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.textMuted, flex: 1 },
   sideLabelActive: { color: colors.text, fontFamily: fonts.bold },
   sideDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.gold },
-  sideFooter: { marginTop: 'auto', gap: 6 },
+  sideFooter: { marginTop: 'auto', gap: 4 },
   sideCta: {
-    height: 48,
+    height: 46,
     borderRadius: radius.md, borderCurve: 'continuous',
     overflow: 'hidden',
     flexDirection: 'row',
@@ -340,6 +513,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  sideCtaCollapsed: { width: 48, height: 48, borderRadius: 24 },
   sideCtaText: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.onGold },
   sideGhost: {
     height: 44,
@@ -352,16 +526,18 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,240,220,0.1)',
     backgroundColor: 'rgba(255,240,220,0.04)',
   },
+  sideGhostCollapsed: { width: 44, height: 44, borderRadius: 22 },
   sideGhostText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
-  sideSep: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,240,220,0.1)', marginVertical: 8 },
+  sideSep: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,240,220,0.1)', marginVertical: 6 },
   sideLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    height: 38,
+    height: 36,
     paddingHorizontal: 12,
     borderRadius: radius.sm, borderCurve: 'continuous',
   },
+  sideLinkCollapsed: { width: 44, height: 40, justifyContent: 'center', paddingHorizontal: 0, gap: 0 },
   sideCount: {
     minWidth: 22,
     height: 20,

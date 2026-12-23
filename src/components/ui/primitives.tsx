@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   type TextProps,
+  useWindowDimensions,
   View,
   type ViewStyle,
   type StyleProp,
@@ -198,6 +199,8 @@ export function Segmented<K extends string>({
   value: K;
   onChange: (k: K) => void;
 }) {
+  // Narrow phones (≤ 360 px): slightly smaller labels so 3–4 segments fit without ellipsis.
+  const narrow = useWindowDimensions().width < 360;
   return (
     <View style={styles.segmented} accessibilityRole="tablist">
       {options.map((o) => {
@@ -212,7 +215,7 @@ export function Segmented<K extends string>({
               onChange(o.key);
             }}
             style={[styles.segment, active && styles.segmentActive]}>
-            <Text numberOfLines={1} style={[styles.segmentText, active && { color: colors.onGold }]}>{o.label}</Text>
+            <Text numberOfLines={1} style={[styles.segmentText, narrow && { fontSize: 13 }, active && { color: colors.onGold }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -298,7 +301,7 @@ export function Row({
   const inner = (
     <View style={[styles.row, !last && styles.rowBorder]}>
       {icon && <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.gold} />}
-      <Text style={[styles.rowLabel, value == null && { flex: 1, flexShrink: 1, minWidth: 0 }, danger && { color: colors.danger }]}>{label}</Text>
+      <Text style={[styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={2}>{label}</Text>
       {value != null && <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">{value}</Text>}
       {onPress && <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />}
     </View>
@@ -419,8 +422,8 @@ export const styles = StyleSheet.create({
   sectionAction: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold, flexShrink: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14, minHeight: 50 },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  rowLabel: { flexShrink: 0, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
-  rowValue: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 15, color: colors.textMuted, textAlign: 'right' },
+  rowLabel: { flex: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
+  rowValue: { flexShrink: 0, maxWidth: '52%', fontFamily: fonts.body, fontSize: 15, color: colors.textMuted, textAlign: 'right' },
   stat: {
     flex: 1,
     minWidth: 0,

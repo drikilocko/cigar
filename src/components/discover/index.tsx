@@ -1,15 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { memo, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { Icon } from '@/components/icons';
+import { CardPlus, CigarCard } from '@/components/cigar-card';
+import { cigarImage } from '@/data/cigar-images';
 import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
 
 import { Card, CigarArt, Stars, T, tap, type IconName } from '@/components/ui';
 import { FavButton } from '@/components/fav-button';
-import { StockBadge } from '@/components/stock-badge';
 import { browseParams, type BrowseParams } from '@/data/browse';
 import { stockOf, useStore } from '@/store';
 import { money } from '@/lib/format';
@@ -133,53 +132,30 @@ export const CatalogCard = memo(function CatalogCard({
 }) {
   const auto = useCardWidth();
   const w = forced ?? auto;
-  const h = Math.round(w * 1.25);
-  const tint = wrapperColors[cigar.wrapperShade] ?? colors.surfaceHigh;
   const owned = useOwned(cigar.id);
-  const off = boxDiscount(cigar);
-  const tag = off >= 5 ? `-${off} % boîte` : cigar.rating >= 4.6 ? 'Top noté' : `★ ${cigar.rating.toFixed(1).replace('.', ',')}`;
+  const tag = cigar.rating >= 4.6 ? 'Top noté' : `★ ${cigar.rating.toFixed(1).replace('.', ',')}`;
   const name = `${cigar.brand} ${cigar.line}`;
   return (
-    <Pressable
+    <CigarCard
+      width={w}
+      shade={cigar.wrapperShade}
+      image={cigarImage(cigar.id)?.src}
+      title={name}
+      subtitle={`${cigar.vitola} · ${cigar.country}`}
+      price={money(cigar.priceSingle, currency)}
+      tag={tag}
+      catalogId={cigar.id}
+      item={owned}
       accessibilityRole="link"
       accessibilityLabel={`${name}, ${money(cigar.priceSingle, currency)}`}
       onPress={onPress ?? (() => openCigar(cigar.id))}
-      style={({ pressed }) => [{ width: w }, pressed && { opacity: 0.9 }]}>
-      <LinearGradient colors={[tint + '26', colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.pImg, { height: h }]}>
-        <View style={[styles.pShadow, { width: w * 0.62, top: h * 0.6 }]} />
-        <View style={styles.pArt}>
-          <CigarArt shade={cigar.wrapperShade} width={Math.round(w * 0.85)} />
-        </View>
-        <FavButton catalogId={cigar.id} size={32} />
-        {owned && <StockBadge item={owned} compact />}
-        <Text style={styles.pTag}>{tag}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Ajouter ${name} à ma cave`}
-          hitSlop={6}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            e.preventDefault?.();
-            tap();
-            router.push({ pathname: '/item/new', params: { catalogId: cigar.id } });
-          }}
-          style={({ pressed }) => [styles.pPlus, pressed && { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
-          <Icon name="plus" size={18} color={colors.text} />
-        </Pressable>
-      </LinearGradient>
-      <View style={styles.pRow}>
-        <Text style={styles.pName} numberOfLines={2}>{name}</Text>
-        {off >= 5 ? (
-          <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
-            <Text style={styles.pOld}>{money(cigar.priceSingle, currency)}</Text>
-            <Text style={[styles.pPrice, { color: colors.ember }]}>{money(cigar.priceBox! / cigar.boxCount!, currency)}</Text>
-          </View>
-        ) : (
-          <Text style={styles.pPrice}>{money(cigar.priceSingle, currency)}</Text>
-        )}
-      </View>
-      <Text style={styles.pSub} numberOfLines={1}>{cigar.vitola} · {cigar.country}</Text>
-    </Pressable>
+      action={
+        <CardPlus
+          label={`Ajouter ${name} à ma cave`}
+          onPress={() => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } })}
+        />
+      }
+    />
   );
 });
 
@@ -323,38 +299,6 @@ export function compact(n: number) {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
-  pImg: {
-    borderRadius: radius.lg, borderCurve: 'continuous',
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,240,220,0.06)',
-  },
-  pArt: { transform: [{ rotate: '-28deg' }] },
-  pShadow: {
-    position: 'absolute',
-    height: 14,
-    borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    ...(Platform.OS === 'web' ? ({ filter: 'blur(9px)' } as object) : { opacity: 0.5 }),
-  },
-  pTag: { position: 'absolute', left: 10, bottom: 11, fontFamily: fonts.medium, fontSize: 11, letterSpacing: 0.6, color: colors.textMuted },
-  pPlus: {
-    position: 'absolute',
-    right: 4,
-    bottom: 2,
-    width: 36,
-    height: 36,
-    borderRadius: 18, borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10 },
-  pName: { flex: 1, minWidth: 0, fontFamily: fonts.semibold, fontSize: 14.5, lineHeight: 19, color: colors.text },
-  pPrice: { fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.text, flexShrink: 0 },
-  pOld: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.textFaint, textDecorationLine: 'line-through' },
-  pSub: { fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted, marginTop: 3 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

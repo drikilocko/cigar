@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { StockBadge } from '@/components/stock-badge';
-import { Chip, CigarThumb, Stars, T, tap } from '@/components/ui';
+import { CardStepper, CigarCard } from '@/components/cigar-card';
+import { cigarImage } from '@/data/cigar-images';
+import { Chip, T, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { money, shortDate } from '@/lib/format';
+import { DESKTOP_GUTTER, useIsDesktop, useSidebarWidth } from '@/lib/layout';
 import { daysResting, stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CatalogCigar, CollectionItem, SmokeLog } from '@/types';
@@ -93,12 +95,16 @@ export function sortRows(rows: CigarRow[], sort: CigarSort, reverse: boolean): C
 export const matchRow = (r: CigarRow, q: string) =>
   !q || `${r.item.brand} ${r.item.line} ${r.item.vitola} ${r.item.country} ${r.item.notes ?? ''}`.toLowerCase().includes(q);
 
-/** Date sort → one group per purchase day ("22 déc. 2026"); other sorts → a single untitled group. */
-export function groupRows(rows: CigarRow[], sort: CigarSort): { title?: string; data: CigarRow[] }[] {
+/**
+ * Date sort → one group per purchase day ("22 déc. 2026"); other sorts → one untitled group.
+ * `by: 'stock'` (editorial grid): in-stock cigars in one untitled grid (still date-sorted),
+ * sold-out ones in a trailing "Épuisés" group — no half-empty one-card rows.
+ */
+export function groupRows(rows: CigarRow[], sort: CigarSort, by: 'day' | 'stock' = 'day'): { title?: string; data: CigarRow[] }[] {
   if (sort !== 'date') return rows.length ? [{ data: rows }] : [];
   const out: { title?: string; data: CigarRow[] }[] = [];
   for (const r of rows) {
-    const title = r.stock === 0 ? 'Épuisés' : shortDate(r.date);
+    const title = r.stock === 0 ? 'Épuisés' : by === 'stock' ? undefined : shortDate(r.date);
     const last = out[out.length - 1];
     if (last && last.title === title) last.data.push(r);
     else out.push({ title, data: [r] });
@@ -249,15 +255,44 @@ export function CigarToolbar({
   );
 }
 
-/* ---------------- Grouped list ---------------- */
+/* ---------------- Editorial grid ---------------- */
+
+const GAP_PHONE = 14;
+const GAP_DESKTOP = 18;
+const DESKTOP_CARD = 200;
+
+/** Columns + card width for a container width (2 on phones, ~200 px auto-fill on desktop). */
+export function gridLayout(containerWidth: number, desktop: boolean) {
+  const gap = desktop ? GAP_DESKTOP : GAP_PHONE;
+  const cols = desktop ? Math.max(2, Math.floor((containerWidth + gap) / (DESKTOP_CARD + gap))) : 2;
+  return { gap, cols, card: Math.max(100, Math.floor((containerWidth - gap * (cols - 1)) / cols)) };
+}
+
+/** Measured width of a grid container (estimated from the window before the first layout). */
+export function useGridWidth() {
+  const { width } = useWindowDimensions();
+  const desktop = useIsDesktop();
+  const sidebarW = useSidebarWidth();
+  const [measured, setMeasured] = useState(0);
+  const estimate = desktop ? Math.min(width - sidebarW - DESKTOP_GUTTER * 2, 1200) : Math.min(width, 720) - spacing.xl * 2;
+  const w = measured || estimate;
+  return {
+    ...gridLayout(w, desktop),
+    onLayout: (e: LayoutChangeEvent) => {
+      const v = Math.floor(e.nativeEvent.layout.width);
+      if (v > 0 && v !== measured) setMeasured(v);
+    },
+  };
+}
 
 export function CigarList({ rows, sort, limit }: { rows: CigarRow[]; sort: CigarSort; limit: number }) {
   const currency = useStore((s) => s.settings.currency);
   const { decrement, increment } = useStockActions();
   const [consume, setConsume] = useState<CollectionItem | null>(null);
-  const groups = groupRows(rows.slice(0, limit), sort);
+  const { gap, card, onLayout } = useGridWidth();
+  const groups = groupRows(rows.slice(0, limit), sort, 'stock');
   return (
-    <View style={{ marginTop: spacing.sm }}>
+    <View style={{ marginTop: spacing.sm }} onLayout={onLayout}>
       {groups.map((g, gi) => (
         <View key={g.title ?? gi}>
           {g.title && (
@@ -266,137 +301,72 @@ export function CigarList({ rows, sort, limit }: { rows: CigarRow[]; sort: Cigar
               <T variant="caption">{g.title === 'Épuisés' ? g.data.length : g.data.reduce((n, r) => n + r.stock, 0)}</T>
             </View>
           )}
-          <View style={{ gap: spacing.sm }}>
+          <View style={[styles.grid, { columnGap: gap }, !g.title && { marginTop: spacing.md }]}>
             {g.data.map((r) => (
-              <CigarRowCard
-                key={r.item.id}
-                row={r}
-                currency={currency}
-                onMinus={setConsume}
-                onPlus={increment}
-              />
+              <CigarRowCard key={r.item.id} row={r} width={card} currency={currency} onMinus={setConsume} onPlus={increment} />
             ))}
           </View>
         </View>
       ))}
-      <ConsumeSheet
-        item={consume}
-        onClose={() => setConsume(null)}
-        onConsume={(it) => decrement(it)}
-      />
+      <ConsumeSheet item={consume} onClose={() => setConsume(null)} onConsume={(it) => decrement(it)} />
     </View>
   );
 }
 
-const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
 
+/** Cave card: editorial CigarCard with my rating / resting tag, stock stepper and edit pencil. */
 export const CigarRowCard = memo(function CigarRowCard({
   row,
+  width,
   currency,
   onMinus,
   onPlus,
 }: {
   row: CigarRow;
+  width: number;
   currency: Parameters<typeof money>[1];
   onMinus: (item: CollectionItem) => void;
   onPlus: (item: CollectionItem) => void;
 }) {
-  const { item, cat, stock, unit, myRating, myCount } = row;
-  const empty = stock === 0;
-  const size = cat ? ` · ${fmtNum(cat.lengthIn)}" x ${cat.ringGauge}` : '';
-  const box = cat?.priceBox && cat.boxCount ? ` · Boîte de ${cat.boxCount} : ${money(cat.priceBox, currency)}` : '';
-  const open = () => router.push({ pathname: '/item/[id]', params: { id: item.id } });
+  const { item, stock, unit, myRating, myCount, days } = row;
+  const name = `${item.brand} ${item.line}`;
+  const edit = () => {
+    tap();
+    router.push({ pathname: '/item/[id]', params: { id: item.id, edit: '1' } });
+  };
   return (
-    <Pressable
-      onPress={open}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.brand} ${item.line}, ${stock} en stock`}
-      style={({ pressed }) => [styles.row, empty && { opacity: 0.6 }, pressed && { opacity: 0.85 }]}>
-      <View style={styles.rowTop}>
-        {/* Stock / alert badge pinned to the thumbnail's top-right corner (never over the text column). */}
-        <View style={styles.thumbWrap}>
-          <CigarThumb shade={item.wrapperShade} photoUri={item.photoUri} height={56} style={styles.thumb} />
-          <StockBadge item={item} compact style={styles.thumbBadge} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={styles.nameRow}>
-            <Text style={styles.name} numberOfLines={2}>
-              {item.brand} {item.line}
-            </Text>
-            {myCount > 0 && (
-              <View style={styles.myBadge} accessibilityLabel={`Ma note ${fmtNum(Math.round(myRating * 10) / 10)} sur 5`}>
-                <Ionicons name="star" size={10} color={colors.onGold} />
-                <Text style={styles.myBadgeText}>{(Math.round(myRating * 10) / 10).toFixed(1).replace('.', ',')}</Text>
-              </View>
-            )}
-          </View>
-          <T variant="small" numberOfLines={1}>
-            {item.vitola}
-            {size}
-          </T>
-          <Text style={styles.price} numberOfLines={2}>
-            {unit ? `${money(unit, currency)} / pièce` : 'Prix non renseigné'}
-            {box}
-          </Text>
-        </View>
+    <CigarCard
+      width={width}
+      shade={item.wrapperShade}
+      photoUri={item.photoUri}
+      image={cigarImage(item.catalogId)?.src}
+      title={name}
+      subtitle={[item.vitola, item.country].filter(Boolean).join(' · ')}
+      price={unit ? money(unit, currency) : undefined}
+      tag={myCount > 0 ? `★ ${(Math.round(myRating * 10) / 10).toFixed(1).replace('.', ',')}` : `${days} j de repos`}
+      catalogId={item.catalogId}
+      item={item}
+      dim={stock === 0}
+      wideAction
+      accessibilityLabel={`${name}, ${stock} en stock`}
+      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
+      onLongPress={edit}
+      action={<CardStepper count={stock} name={item.brand} onMinus={() => onMinus(item)} onPlus={() => onPlus(item)} />}
+      subRight={
         <Pressable
           hitSlop={10}
-          onPress={() => {
-            tap();
-            router.push({ pathname: '/item/[id]', params: { id: item.id, edit: '1' } });
+          onPress={(e) => {
+            e.stopPropagation?.();
+            e.preventDefault?.();
+            edit();
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Modifier ${item.brand} ${item.line}`}
-          style={styles.pencil}>
-          <Ionicons name="pencil" size={15} color={colors.textMuted} />
+          accessibilityLabel={`Modifier ${name}`}
+          style={({ pressed }) => [styles.pencil, pressed && { opacity: 0.7 }]}>
+          <Ionicons name="pencil" size={12} color={colors.textMuted} />
         </Pressable>
-      </View>
-      {!!item.notes && (
-        <Text style={styles.note} numberOfLines={1}>
-          « {item.notes} »
-        </Text>
-      )}
-      <View style={styles.rowBottom}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
-          {cat ? (
-            <>
-              <Stars value={Math.round(cat.rating * 2) / 2} size={12} />
-              <T variant="small">({cat.ratingCount})</T>
-            </>
-          ) : (
-            <T variant="small">{row.days} j de repos</T>
-          )}
-        </View>
-        <View style={styles.stepper}>
-          <Pressable
-            disabled={empty}
-            hitSlop={6}
-            onPress={() => {
-              tap();
-              onMinus(item);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Retirer un ${item.brand}`}
-            style={[styles.stepBtn, empty && { opacity: 0.35 }]}>
-            <Ionicons name="remove" size={18} color={colors.gold} />
-          </Pressable>
-          <Text style={styles.count} accessibilityLabel={`${stock} en stock`}>
-            {stock}
-          </Text>
-          <Pressable
-            hitSlop={6}
-            onPress={() => {
-              tap();
-              onPlus(item);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Ajouter un ${item.brand}`}
-            style={styles.stepBtn}>
-            <Ionicons name="add" size={18} color={colors.gold} />
-          </Pressable>
-        </View>
-      </View>
-    </Pressable>
+      }
+    />
   );
 });
 
@@ -551,59 +521,16 @@ const styles = StyleSheet.create({
   chipScroller: { marginHorizontal: -spacing.xl },
   chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl },
   groupHead: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm },
-  row: {
-    padding: spacing.md,
-    gap: spacing.sm,
-    borderRadius: radius.lg, borderCurve: 'continuous',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  thumbWrap: { paddingTop: 8, paddingRight: 8 },
-  thumbBadge: { top: 0, right: 0 },
-  thumb: { width: 52, borderRadius: radius.sm, borderCurve: 'continuous' },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
-  name: { flexShrink: 1, minWidth: 0, fontFamily: fonts.displaySemi, fontSize: 16, color: colors.text },
-  price: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.gold },
-  myBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.gold,
-  },
-  myBadgeText: { fontFamily: fonts.bold, fontSize: 11, color: colors.onGold },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 },
   pencil: {
-    width: 32,
-    height: 32,
-    borderRadius: 16, borderCurve: 'continuous',
-    alignSelf: 'flex-start',
+    width: 24,
+    height: 24,
+    borderRadius: 12, borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceHigh,
+    flexShrink: 0,
   },
-  note: { fontFamily: fonts.body, fontStyle: 'italic', fontSize: 13, color: colors.textMuted },
-  rowBottom: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    padding: 3,
-    borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.surfaceHigh,
-  },
-  stepBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16, borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.goldSoft,
-  },
-  count: { minWidth: 30, textAlign: 'center', fontFamily: fonts.bold, fontSize: 16, color: colors.text },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: {
     position: 'absolute',

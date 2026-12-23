@@ -108,8 +108,8 @@ export default function NewItem() {
     <SheetHeader
       title={
         narrow
-          ? step === 'pick' ? 'Ajouter' : step === 'manual' ? 'Identité' : 'Achat'
-          : step === 'pick' ? 'Ajouter à ma cave' : step === 'manual' ? 'Saisie manuelle' : 'Détails de l’achat'
+          ? step === 'pick' ? 'Ajouter' : step === 'manual' ? 'Identité' : 'Stock'
+          : step === 'pick' ? 'Ajouter à ma cave' : step === 'manual' ? 'Saisie manuelle' : 'Ajout au stock'
       }
       onCancel={close}
       onSave={step === 'details' ? save : undefined}
@@ -224,9 +224,9 @@ export default function NewItem() {
             </View>
 
             <View style={[formStyles.row, { alignItems: 'flex-end' }]}>
-              <Field label={narrow ? `Prix (${currency})` : `Prix unitaire (${currency})`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
+              <Field label={narrow ? `Prix (${currency})` : `Prix / pièce (${currency}, facultatif)`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
               <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                <T variant="caption" numberOfLines={1}>{narrow ? 'Achat' : 'Date d’achat'}</T>
+                <T variant="caption" numberOfLines={1}>{narrow ? 'Ajouté le' : 'Date d’ajout'}</T>
                 <View style={styles.readonly}>
                   <Ionicons name="calendar-outline" size={16} color={colors.textMuted} />
                   <Text style={[styles.readonlyText, narrow && { fontSize: 14 }]} numberOfLines={1}>{shortDate(purchasedAt)}</Text>

@@ -188,4 +188,6 @@ export interface Settings {
   defaultAlertThreshold?: number;
   /** Create an alert automatically for every cigar added to the cave. */
   autoStockAlerts?: boolean;
+  /** Desktop web: icon-only sidebar. Absent = automatic (collapsed below 1200 px). */
+  sidebarCollapsed?: boolean;
 }

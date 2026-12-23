@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -511,6 +512,8 @@ function ListTile({
   active: boolean;
   onPress: () => void;
 }) {
+  // iPhone SE / 320 px: smaller count so the label keeps its room.
+  const narrow = useWindowDimensions().width < 360;
   return (
     <Pressable
       onPress={() => {
@@ -522,7 +525,7 @@ function ListTile({
       accessibilityLabel={`${label} : ${count}`}>
       <Ionicons name={icon} size={20} color={colors.gold} />
       <Text style={[styles.listLabel, { flex: 1, minWidth: 0 }]} numberOfLines={1}>{label}</Text>
-      <Text style={styles.listCount}>{count}</Text>
+      <Text style={[styles.listCount, narrow && styles.listCountNarrow]}>{count}</Text>
     </Pressable>
   );
 }
@@ -620,16 +623,17 @@ const styles = StyleSheet.create({
   guideIcon: { width: 38, height: 38, borderRadius: 19, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   listTile: {
     flex: 1,
-    minWidth: 150,
+    minWidth: 128,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
+    gap: spacing.sm,
+    padding: spacing.md,
     borderRadius: radius.lg, borderCurve: 'continuous',
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   listLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
-  listCount: { fontFamily: fonts.display, fontSize: 24, color: colors.gold },
+  listCount: { fontFamily: fonts.display, fontSize: 24, color: colors.gold, flexShrink: 0 },
+  listCountNarrow: { fontSize: 18 },
 });

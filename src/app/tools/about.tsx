@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { backOr } from '@/components/discover';
 import { Card, Screen, Segmented, T, TopBar } from '@/components/ui';
@@ -45,10 +45,13 @@ export default function About() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const current: Tab = tab === 'terms' || tab === 'privacy' ? tab : 'about';
   const c = CONTENT[current];
+  // "Confidentialité" doesn't fit a third of a 320–399 px segmented control.
+  const narrow = useWindowDimensions().width < 400;
+  const tabs = narrow ? TABS.map((t) => (t.key === 'privacy' ? { ...t, label: 'Vie privée' } : t)) : TABS;
   return (
     <Screen header={<TopBar title="Informations" onBack={backOr('/tools')} />}>
       <View style={{ marginTop: spacing.md }}>
-        <Segmented options={TABS} value={current} onChange={(k) => router.setParams({ tab: k })} />
+        <Segmented options={tabs} value={current} onChange={(k) => router.setParams({ tab: k })} />
       </View>
       <T variant="h1" style={{ marginTop: spacing.xl, marginBottom: spacing.md }}>{c.title}</T>
       <View style={{ gap: spacing.sm }}>

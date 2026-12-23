@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { StockToast } from '@/components/stock-toast';
 import { RootView } from '@/components/ui/root-view';
 import { registerServiceWorker } from '@/lib/pwa';
 import { useStore } from '@/store';
@@ -58,6 +59,8 @@ export default function RootLayout() {
             <Stack.Screen name="humidor/new" options={{ presentation: 'modal', animation: sheet }} />
             <Stack.Screen name="log/new" options={{ presentation: 'modal', animation: sheet }} />
           </Stack>
+          {/* Global stock-alert toast (crossing into low / sold out). */}
+          <StockToast />
         </ThemeProvider>
       </SafeAreaProvider>
     </RootView>

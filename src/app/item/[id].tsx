@@ -183,7 +183,7 @@ export default function ItemDetail() {
       )}
       {stock === 0 && (
         <View style={{ marginTop: spacing.lg }}>
-          <Banner icon="close-circle" tone="warning" text="Épuisé — tous les lots sont vides." />
+          <Banner icon="close-circle" tone="warning" text="Épuisé — plus aucun cigare en stock." />
         </View>
       )}
 
@@ -379,8 +379,8 @@ export default function ItemDetail() {
             <Chip label="Nouvel humidor" icon="add" onPress={() => router.push({ pathname: '/humidor/new', params: { assignItemId: item.id } })} />
           </View>
         )}
-        <Row icon="pricetag-outline" label="Prix payé" value={derived.avgPrice ? `${money(derived.avgPrice, currency)} / pièce` : '—'} />
-        <Row icon="calendar-outline" label="Acheté le" value={derived.firstPurchase ? shortDate(derived.firstPurchase) : '—'} last={!item.notes} />
+        <Row icon="pricetag-outline" label="Prix moyen" value={derived.avgPrice ? `${money(derived.avgPrice, currency)} / pièce` : '—'} />
+        <Row icon="calendar-outline" label="Ajouté le" value={derived.firstPurchase ? shortDate(derived.firstPurchase) : '—'} last={!item.notes} />
         {item.notes && (
           <View style={{ paddingVertical: spacing.md }}>
             <T variant="caption">Notes</T>
@@ -390,21 +390,21 @@ export default function ItemDetail() {
       </Card>
 
       {/* Lots */}
-      <SectionHeader title={`Lots (${item.lots.length})`} action={lotOpen ? undefined : 'Ajouter un lot'} onAction={() => setLotOpen(true)} />
+      <SectionHeader title={`Ajouts au stock (${item.lots.length})`} action={lotOpen ? undefined : 'Ajouter du stock'} onAction={() => setLotOpen(true)} />
       {lotOpen && (
         <Card style={{ gap: spacing.lg, marginBottom: spacing.md }}>
-          <T variant="h3">Nouveau lot</T>
+          <T variant="h3">Ajouter du stock</T>
           <View style={{ gap: spacing.sm }}>
             <T variant="caption">Quantité</T>
             <Stepper value={lotQty} onChange={setLotQty} />
           </View>
           <Field
-            label={`Prix unitaire (${currency})`}
+            label={`Prix / pièce (${currency}, facultatif)`}
             value={lotPrice}
             onChangeText={setLotPrice}
             keyboardType="decimal-pad"
             placeholder="0"
-            hint={`Acheté aujourd’hui · ${shortDate(todayISO())}`}
+            hint={`Ajouté aujourd’hui · ${shortDate(todayISO())}`}
           />
           <View style={formStyles.actions}>
             <Button label="Annuler" variant="secondary" onPress={() => setLotOpen(false)} style={formStyles.actionShort} />
@@ -415,26 +415,26 @@ export default function ItemDetail() {
       <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
         {derived.lots.length === 0 ? (
           <View style={{ paddingVertical: spacing.lg }}>
-            <T variant="bodyMuted">Aucun lot enregistré.</T>
+            <T variant="bodyMuted">Aucun ajout enregistré.</T>
           </View>
         ) : (
           derived.lots.map((l, i) =>
             editLotId === l.id ? (
               <View key={l.id} style={[{ gap: spacing.md, paddingVertical: spacing.md }, i < derived.lots.length - 1 && styles.lotBorder]}>
-                <T variant="label">Lot du {shortDate(l.purchasedAt)}</T>
+                <T variant="label">Ajout du {shortDate(l.purchasedAt)}</T>
                 <View style={{ gap: spacing.sm }}>
                   <T variant="caption">Quantité restante</T>
                   <Stepper value={editLotQty} onChange={setEditLotQty} min={0} />
                 </View>
-                <Field label={`Prix unitaire (${currency})`} value={editLotPrice} onChangeText={setEditLotPrice} keyboardType="decimal-pad" />
+                <Field label={`Prix / pièce (${currency}, facultatif)`} value={editLotPrice} onChangeText={setEditLotPrice} keyboardType="decimal-pad" />
                 <View style={formStyles.actions}>
                   <IconButton
                     icon="trash-outline"
                     tone="danger"
-                    label="Supprimer le lot"
+                    label="Supprimer cet ajout"
                     size={48}
                     onPress={() =>
-                      confirmAction('Supprimer ce lot ?', 'Les cigares de ce lot seront retirés du stock.', 'Supprimer', () => {
+                      confirmAction('Supprimer cet ajout ?', 'Ces cigares seront retirés du stock.', 'Supprimer', () => {
                         removeLot(item.id, l.id);
                         setEditLotId(null);
                       })

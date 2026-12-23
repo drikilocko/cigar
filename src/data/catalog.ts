@@ -32,20 +32,22 @@ export const CATALOG: CatalogCigar[] = [
     description: "Riche et rond, avec un équilibre impeccable entre fruits secs, cacao et cèdre. Construction irréprochable.",
     pairings: ['Bourbon', 'Chocolat noir'],
   },
+  // Prix : U.S. MSRP relevés dans la vidéo de référence (WhatsApp 2026-12-23 15.38.24) — $11.63 / boîte $418.42 de 36.
   {
     id: 'oliva-serie-v-lancero', brand: 'Oliva', line: 'Serie V Lancero', vitola: 'Lancero',
     lengthIn: 7, ringGauge: 38, country: 'Nicaragua', wrapper: 'Habano Sun Grown', wrapperShade: 'Colorado Maduro',
     binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Corsée',
-    flavors: ['Poivre', 'Cuir', 'Café', 'Terre'], priceSingle: 11.6, priceBox: 418, boxCount: 36,
+    flavors: ['Poivre', 'Cuir', 'Café', 'Terre'], priceSingle: 11.63, priceBox: 418.42, boxCount: 36,
     rating: 4.3, ratingCount: 744,
     description: "Lancero puissant et concentré. Le format fin met la cape en avant : poivre, cuir et café serré.",
     pairings: ['Whisky tourbé'],
   },
+  // Prix : U.S. MSRP relevés dans la vidéo de référence (WhatsApp 2026-12-23 15.33.49) — $27.20 / boîte $544 de 20.
   {
     id: 'davidoff-winston-churchill-late-hour', brand: 'Davidoff', line: 'Winston Churchill The Late Hour', vitola: 'Robusto',
     lengthIn: 5, ringGauge: 52, country: 'République dominicaine', wrapper: 'Équateur Habano', wrapperShade: 'Colorado Maduro',
     binder: 'Mexique', filler: 'Rép. dom. / Nicaragua (finition fût de scotch)', strength: 'Moyenne-Corsée',
-    flavors: ['Cuir', 'Cacao', 'Boisé', 'Épices'], priceSingle: 27, priceBox: 544, boxCount: 20,
+    flavors: ['Cuir', 'Cacao', 'Boisé', 'Épices'], priceSingle: 27.2, priceBox: 544, boxCount: 20,
     rating: 4.3, ratingCount: 512,
     description: "Une ligue de fin de soirée : tabacs affinés en fûts de scotch, notes boisées, cuir et cacao velouté.",
     pairings: ['Scotch single malt'],

@@ -42,3 +42,14 @@ export function useStockAlerts() {
     };
   }, [items]);
 }
+
+/**
+ * Outline for a cigar card by alert state — single source of truth so every
+ * card (cave grid, discover, home rail, alerts) looks the same.
+ *  out → red 2px, low → ember 2px, otherwise null (keep the card's own border).
+ */
+export function alertOutline(state: AlertState): { borderColor: string; borderWidth: number } | null {
+  if (state === 'out') return { borderColor: colors.danger, borderWidth: 2 };
+  if (state === 'low') return { borderColor: colors.ember, borderWidth: 2 };
+  return null;
+}

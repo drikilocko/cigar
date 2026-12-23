@@ -1,18 +1,19 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useMemo, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 
 import { Icon, type IconGlyph } from '@/components/icons';
-import { StockBadge } from '@/components/stock-badge';
-import { CigarThumb, Screen, Stars, T, tap } from '@/components/ui';
+import { CigarRowCard, ConsumeSheet, buildRows, useStockActions } from '@/components/cellar/cigar-list';
+import { Rail, useCardWidth } from '@/components/discover';
+import { Screen, Stars, T, tap } from '@/components/ui';
 import { useStockAlerts } from '@/lib/alerts';
 import { greeting, money, relativeDays } from '@/lib/format';
 import { useIsDesktop } from '@/lib/layout';
 import { daysResting, isInRange, latestReading, stockOf, useStore, valueOf } from '@/store';
 import { colors, fonts, gradients, radius, spacing } from '@/theme';
-import type { Humidor, HumidorReading } from '@/types';
+import type { CollectionItem, Humidor, HumidorReading } from '@/types';
 
 const DATE_FMT = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -53,6 +54,12 @@ export default function Home() {
       ready: inStock.filter((i) => daysResting(i) >= 30).sort((a, b) => daysResting(b) - daysResting(a)),
     };
   }, [items]);
+
+  const cardW = useCardWidth();
+  const { decrement, increment } = useStockActions();
+  const [consume, setConsume] = useState<CollectionItem | null>(null);
+  const ready = useMemo(() => buildRows(stats.ready.slice(0, 10), logs), [stats.ready, logs]);
+  const restock = useMemo(() => buildRows(triggered.slice(0, 10).map((a) => a.item), logs), [triggered, logs]);
 
   const lastLog = logs[0];
   const today = DATE_FMT.format(new Date());
@@ -170,42 +177,30 @@ export default function Home() {
         </>
       )}
 
-      {/* Ready to smoke */}
-      {stats.ready.length > 0 && (
+      {/* To restock: triggered alerts, outlined red (sold out) / ember (low) */}
+      {restock.length > 0 && (
         <>
-          <SectionTitle title="Prêts à déguster" action="Voir la cave" onAction={() => router.push('/cellar')} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.xl }}
-            style={{ marginHorizontal: desktop ? 0 : -spacing.xl }}>
-            {stats.ready.slice(0, 10).map((i) => (
-              <Pressable
-                key={i.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${i.brand} ${i.line}`}
-                onPress={() => {
-                  tap();
-                  router.push({ pathname: '/item/[id]', params: { id: i.id } });
-                }}
-                style={({ pressed }) => [styles.ready, pressed && styles.pressed]}>
-                <View>
-                  <CigarThumb shade={i.wrapperShade} photoUri={i.photoUri} height={96} style={{ borderRadius: 0 }} />
-                  <StockBadge item={i} compact />
-                </View>
-                <View style={styles.readyBody}>
-                  <Text style={styles.readyBrand} numberOfLines={1}>{i.brand}</Text>
-                  <Text style={styles.readyLine} numberOfLines={2}>{i.line}</Text>
-                  <View style={styles.readyMeta}>
-                    <Icon name="clock" size={13} color={colors.gold} strokeWidth={2} />
-                    <Text style={styles.readyMetaText}>{daysResting(i)} j de repos</Text>
-                  </View>
-                </View>
-              </Pressable>
+          <SectionTitle title="À racheter" action="Alertes" onAction={() => router.push('/alerts')} />
+          <Rail>
+            {restock.map((r) => (
+              <CigarRowCard key={r.item.id} row={r} width={cardW} currency={settings.currency} onMinus={setConsume} onPlus={increment} />
             ))}
-          </ScrollView>
+          </Rail>
         </>
       )}
+
+      {/* Ready to smoke */}
+      {ready.length > 0 && (
+        <>
+          <SectionTitle title="Prêts à déguster" action="Voir la cave" onAction={() => router.push('/cellar')} />
+          <Rail>
+            {ready.map((r) => (
+              <CigarRowCard key={r.item.id} row={r} width={cardW} currency={settings.currency} onMinus={setConsume} onPlus={increment} />
+            ))}
+          </Rail>
+        </>
+      )}
+      <ConsumeSheet item={consume} onClose={() => setConsume(null)} onConsume={(it) => decrement(it)} />
 
       {/* Last tasting */}
       <SectionTitle title="Dernière dégustation" action={logs.length > 1 ? 'Tout le journal' : undefined} onAction={() => router.push('/journal')} />
@@ -662,12 +657,6 @@ const styles = StyleSheet.create({
   sectionTitle: { flexShrink: 1, minWidth: 0, fontFamily: fonts.display, fontSize: 21, lineHeight: 26, letterSpacing: -0.4, color: colors.text },
   sectionAction: { fontFamily: fonts.bold, fontSize: 13, color: colors.gold },
 
-  ready: { ...card, width: 168, overflow: 'hidden' },
-  readyBody: { flex: 1, padding: spacing.md, gap: 2 },
-  readyBrand: { fontFamily: fonts.display, fontSize: 17, letterSpacing: -0.3, color: colors.text },
-  readyLine: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted },
-  readyMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 'auto', paddingTop: 8 },
-  readyMetaText: { fontFamily: fonts.bold, fontSize: 11.5, color: colors.gold },
 
   link: { ...card, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   linkIcon: {

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { confirmAction } from '@/components/cellar/form';
 import { CigarThumb } from '@/components/cigar-art';
+import { AlertRing } from '@/components/cigar-card';
 import { Icon } from '@/components/icons';
 import { StockBadge } from '@/components/stock-badge';
 import { Screen, T, TopBar, tap } from '@/components/ui';
@@ -139,7 +140,8 @@ function AlertRow({ item, state }: { item: CollectionItem; state: AlertState }) 
   const meta = ALERT_META[state];
 
   return (
-    <View style={[styles.row, isTriggered(state) && { borderColor: meta.bg }]}>
+    <View style={styles.row}>
+      <AlertRing state={state} inset={1} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Ouvrir ${item.brand} ${item.line}`}

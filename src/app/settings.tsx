@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Alert, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Banner, Button, Card, Chip, Row, Screen, SectionHeader, T, TopBar } from '@/components/ui';
 import { useStockAlerts } from '@/lib/alerts';
@@ -32,6 +32,8 @@ export default function SettingsScreen() {
   const [name, setName] = useState(settings.userName ?? '');
   const [flash, setFlash] = useState<string | null>(null);
   const { triggered } = useStockAlerts();
+  // 320–359 px: the pill shows only the count so the label never ellipsizes.
+  const narrow = useWindowDimensions().width < 360;
   const threshold = settings.defaultAlertThreshold ?? 2;
   const setThreshold = (n: number) => updateSettings({ defaultAlertThreshold: Math.max(0, Math.min(20, n)) });
 
@@ -163,12 +165,21 @@ export default function SettingsScreen() {
         </View>
       </Card>
       <Card padded={false} style={{ paddingHorizontal: spacing.lg, marginTop: spacing.sm }}>
-        <Row
-          icon="alert-circle-outline"
-          label="Gérer les alertes"
-          value={triggered.length ? `${triggered.length} à traiter` : 'Aucune'}
+        {/* Custom row: label stays on one line, count badge never shrinks (320 px). */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Gérer les alertes : ${triggered.length ? `${triggered.length} à traiter` : 'aucune'}`}
           onPress={() => router.push('/alerts')}
-        />
+          style={({ pressed }) => [styles.alertRow, pressed && { opacity: 0.7 }]}>
+          <Ionicons name="alert-circle-outline" size={19} color={colors.gold} />
+          <Text style={styles.alertRowLabel} numberOfLines={1}>Gérer les alertes</Text>
+          <View style={[styles.alertPill, triggered.length > 0 && { backgroundColor: colors.ember }]}>
+            <Text style={[styles.alertPillText, triggered.length > 0 && { color: '#fff' }]} numberOfLines={1}>
+              {triggered.length ? (narrow ? String(triggered.length) : `${triggered.length} à traiter`) : narrow ? '0' : 'Aucune'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+        </Pressable>
         <Row icon="heart-outline" label="Mes favoris" onPress={() => router.push('/favorites')} last />
       </Card>
 
@@ -303,6 +314,26 @@ function Step({ n, icon, text }: { n: number; icon: ComponentProps<typeof Ionico
 }
 
 const styles = StyleSheet.create({
+  alertRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: 14,
+    minHeight: 50,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  alertRowLabel: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
+  alertPill: {
+    flexShrink: 0,
+    height: 24,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,240,220,0.08)',
+  },
+  alertPillText: { fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted },
   input: {
     height: 48,
     paddingHorizontal: spacing.md,
