@@ -1,38 +1,77 @@
 {
   "expo": {
-    "name": "vitola",
+    "name": "Vitola",
     "slug": "vitola",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "vitola",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0E0D0C",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.vitola.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Vitola enregistre le lieu de vos dégustations pour vous en souvenir.",
+        "NSPhotoLibraryUsageDescription": "Vitola utilise vos photos pour illustrer vos cigares.",
+        "NSCameraUsageDescription": "Vitola utilise l'appareil photo pour photographier vos cigares."
+      }
     },
     "android": {
+      "package": "com.vitola.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0E0D0C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "output": "static",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Vitola — Cave à cigares",
+      "shortName": "Vitola",
+      "themeColor": "#0E0D0C",
+      "backgroundColor": "#0E0D0C",
+      "display": "standalone",
+      "lang": "fr"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#0E0D0C",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Vitola enregistre le lieu de vos dégustations pour vous en souvenir."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vitola utilise vos photos pour illustrer vos cigares.",
+          "cameraPermission": "Vitola utilise l'appareil photo pour photographier vos cigares."
+        }
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

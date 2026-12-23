@@ -1,0 +1,439 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { memo, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { MONTH_FMT, durationLabel, placeKey } from '@/components/journal/meta';
+import { useStickyList } from '@/components/cellar/list-tools';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  IconButton,
+  PageTitle,
+  Screen,
+  Segmented,
+  StickyBar,
+  StatTile,
+  Stars,
+  T,
+  tap,
+} from '@/components/ui';
+import { dayMonth, relativeDays } from '@/lib/format';
+import { useStore } from '@/store';
+import { colors, fonts, radius, spacing } from '@/theme';
+import type { Flavor, SmokeLog } from '@/types';
+
+type Mode = 'timeline' | 'places';
+type LogSort = 'recent' | 'best' | 'oldest';
+type PlaceSort = 'visits' | 'recent' | 'best';
+const LOG_SORTS: { key: LogSort; label: string }[] = [
+  { key: 'recent', label: 'Récentes' },
+  { key: 'best', label: 'Mieux notées' },
+  { key: 'oldest', label: 'Plus anciennes' },
+];
+const PLACE_SORTS: { key: PlaceSort; label: string }[] = [
+  { key: 'visits', label: 'Plus visités' },
+  { key: 'recent', label: 'Récents' },
+  { key: 'best', label: 'Mieux notés' },
+];
+
+type Place = { key: string; label: string; country?: string; logs: SmokeLog[]; last: string; avg: number };
+
+const openLog = (id: string) => router.push({ pathname: '/log/[id]', params: { id } });
+const newLog = () => router.push('/log/new');
+
+const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const haystack = (l: SmokeLog) =>
+  norm(
+    [l.cigarName, l.location?.label, l.location?.city, l.location?.country, l.pairing, l.notes, ...l.flavors]
+      .filter(Boolean)
+      .join(' '),
+  );
+
+/** Journal = memory of every session, by time or by place. */
+export default function Journal() {
+  const logs = useStore((s) => s.logs);
+  const [mode, setMode] = useState<Mode>('timeline');
+  const [query, setQuery] = useState('');
+  const [flavor, setFlavor] = useState<Flavor | null>(null);
+  const [logSort, setLogSort] = useState<LogSort>('recent');
+  const [placeSort, setPlaceSort] = useState<PlaceSort>('visits');
+
+  const sorted = useMemo(() => [...logs].sort((a, b) => b.smokedAt.localeCompare(a.smokedAt)), [logs]);
+
+  const filtered = useMemo(() => {
+    const q = norm(query.trim());
+    if (!q && !flavor) return sorted;
+    return sorted.filter((l) => (!flavor || l.flavors.includes(flavor)) && (!q || haystack(l).includes(q)));
+  }, [sorted, query, flavor]);
+
+  const timeline = useMemo(() => {
+    if (logSort === 'oldest') return [...filtered].reverse();
+    if (logSort === 'best')
+      return [...filtered].sort((a, b) => b.overall - a.overall || b.smokedAt.localeCompare(a.smokedAt));
+    return filtered;
+  }, [filtered, logSort]);
+
+  const allPlaces = useMemo(() => groupPlaces(sorted), [sorted]);
+  const places = useMemo<Place[]>(() => {
+    const list = groupPlaces(filtered);
+    const cmp: Record<PlaceSort, (a: Place, b: Place) => number> = {
+      visits: (a, b) => b.logs.length - a.logs.length || b.last.localeCompare(a.last),
+      recent: (a, b) => b.last.localeCompare(a.last),
+      best: (a, b) => b.avg - a.avg || b.logs.length - a.logs.length,
+    };
+    return list.sort(cmp[placeSort]);
+  }, [filtered, placeSort]);
+
+  const stats = useMemo(() => {
+    const rated = logs.filter((l) => l.overall > 0);
+    const minutes = logs.reduce((n, l) => n + (l.durationMin ?? 0), 0);
+    const counts = new Map<Flavor, number>();
+    for (const l of logs) for (const f of l.flavors) counts.set(f, (counts.get(f) ?? 0) + 1);
+    return {
+      avg: rated.length ? rated.reduce((n, l) => n + l.overall, 0) / rated.length : 0,
+      hours: minutes / 60,
+      places: allPlaces.length,
+      flavors: [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6),
+      unplaced: filtered.filter((l) => !l.location).length,
+    };
+  }, [logs, allPlaces.length, filtered]);
+
+  const resetKey = `${mode}|${query}|${flavor}|${logSort}|${placeSort}`;
+  const total = mode === 'timeline' ? timeline.length : places.length;
+  const { limit, screenProps, onHeadLayout } = useStickyList(total, resetKey, 30);
+
+  const visible = useMemo(() => timeline.slice(0, limit), [timeline, limit]);
+  const sections = useMemo(() => {
+    if (logSort === 'best') return [{ title: 'Mieux notées', data: visible }];
+    const map = new Map<string, SmokeLog[]>();
+    for (const l of visible) {
+      const k = MONTH_FMT.format(new Date(l.smokedAt));
+      const arr = map.get(k);
+      if (arr) arr.push(l);
+      else map.set(k, [l]);
+    }
+    return [...map].map(([title, data]) => ({ title: title.charAt(0).toUpperCase() + title.slice(1), data }));
+  }, [visible, logSort]);
+
+  const hasLogs = logs.length > 0;
+  const isFiltered = query.trim().length > 0 || !!flavor;
+  const resetFilters = () => {
+    setQuery('');
+    setFlavor(null);
+  };
+
+  return (
+    <Screen tabs stickyHeaderIndices={hasLogs ? [1] : []} keyboardDismissMode="on-drag" {...screenProps}>
+      <View onLayout={onHeadLayout}>
+        <PageTitle
+          title="Journal"
+          subtitle={hasLogs ? `${logs.length} dégustation${logs.length > 1 ? 's' : ''}` : 'Vos dégustations'}
+          right={<IconButton icon="add" label="Noter une dégustation" tone="gold" onPress={newLog} />}
+        />
+        {hasLogs && (
+          <>
+            <View style={styles.stats}>
+              <StatTile label="Sessions" value={String(logs.length)} />
+              <StatTile label="Note moy." value={stats.avg ? stats.avg.toFixed(1).replace('.', ',') : '—'} />
+            </View>
+            <View style={[styles.stats, { marginTop: spacing.sm }]}>
+              <StatTile label="Temps total" value={stats.hours >= 1 ? `${Math.round(stats.hours)} h` : `${Math.round(stats.hours * 60)} min`} />
+              <StatTile label="Lieux" value={String(stats.places)} />
+            </View>
+
+            {stats.flavors.length > 0 && (
+              <View style={{ marginTop: spacing.xl, marginBottom: spacing.lg }}>
+                <T variant="caption" style={{ marginBottom: spacing.md }}>Saveurs favorites · touchez pour filtrer</T>
+                <View style={styles.wrap}>
+                  {stats.flavors.map(([f, n]) => (
+                    <Chip
+                      key={f}
+                      label={`${f} · ${n}`}
+                      selected={flavor === f}
+                      onPress={() => setFlavor((cur) => (cur === f ? null : f))}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
+          </>
+        )}
+      </View>
+
+      {hasLogs ? (
+        <StickyBar>
+          <Segmented
+            options={[
+              { key: 'timeline', label: 'Chronologie' },
+              { key: 'places', label: `Lieux${allPlaces.length ? ` · ${allPlaces.length}` : ''}` },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
+          <View style={styles.search}>
+            <Ionicons name="search" size={17} color={colors.textFaint} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Cigare, lieu, accord, note…"
+              placeholderTextColor={colors.textFaint}
+              selectionColor={colors.gold}
+              style={styles.searchInput}
+              returnKeyType="search"
+              accessibilityLabel="Rechercher dans le journal"
+            />
+            {query.length > 0 && (
+              <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityLabel="Effacer la recherche">
+                <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+              </Pressable>
+            )}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipScroller}
+            contentContainerStyle={styles.chipRow}>
+            <Ionicons name="swap-vertical" size={16} color={colors.textFaint} style={{ alignSelf: 'center' }} />
+            {mode === 'timeline'
+              ? LOG_SORTS.map((o) => (
+                  <Chip key={o.key} label={o.label} selected={logSort === o.key} onPress={() => setLogSort(o.key)} />
+                ))
+              : PLACE_SORTS.map((o) => (
+                  <Chip key={o.key} label={o.label} selected={placeSort === o.key} onPress={() => setPlaceSort(o.key)} />
+                ))}
+            {flavor && <Chip icon="close" label={flavor} selected onPress={() => setFlavor(null)} />}
+          </ScrollView>
+        </StickyBar>
+      ) : (
+        <EmptyState
+          icon="book-outline"
+          title="Votre journal est vide"
+          body="Notez votre prochain cigare : saveurs, note et lieu seront gardés en mémoire."
+          action="Noter une dégustation"
+          onAction={newLog}
+        />
+      )}
+
+      {hasLogs &&
+        (total === 0 && isFiltered ? (
+          <View style={{ alignItems: 'center' }}>
+            <EmptyState icon="search-outline" title="Aucun résultat" body="Aucune dégustation ne correspond à cette recherche." />
+            <Button label="Tout afficher" icon="refresh" variant="secondary" onPress={resetFilters} />
+          </View>
+        ) : mode === 'timeline' ? (
+          <View>
+            {sections.map((section) => (
+              <View key={section.title}>
+                <View style={styles.sectionHead}>
+                  <T variant="caption">{section.title}</T>
+                  <T variant="caption">{section.data.length}</T>
+                </View>
+                {section.data.map((l) => (
+                  <LogRow key={l.id} log={l} />
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : places.length === 0 ? (
+          <EmptyState
+            icon="location-outline"
+            title="Aucun lieu pour l'instant"
+            body="Activez « Enregistrer le lieu » dans les Réglages : chaque nouvelle dégustation sera localisée."
+            action="Ouvrir les Réglages"
+            onAction={() => router.push('/settings')}
+          />
+        ) : (
+          <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+            {places.slice(0, limit).map((p) => (
+              <PlaceCard key={p.key} place={p} />
+            ))}
+            {stats.unplaced > 0 && (
+              <T variant="small" style={{ textAlign: 'center', marginTop: spacing.sm }}>
+                {stats.unplaced} dégustation{stats.unplaced > 1 ? 's' : ''} sans lieu
+              </T>
+            )}
+          </View>
+        ))}
+    </Screen>
+  );
+}
+
+function groupPlaces(list: SmokeLog[]): Place[] {
+  const map = new Map<string, SmokeLog[]>();
+  for (const l of list) {
+    const k = placeKey(l);
+    if (!k) continue;
+    const arr = map.get(k);
+    if (arr) arr.push(l);
+    else map.set(k, [l]);
+  }
+  return [...map].map(([key, ls]) => {
+    const rated = ls.filter((l) => l.overall > 0);
+    return {
+      key,
+      label: key,
+      country: ls[0].location?.country,
+      logs: ls,
+      last: ls[0].smokedAt,
+      avg: rated.length ? rated.reduce((n, l) => n + l.overall, 0) / rated.length : 0,
+    };
+  });
+}
+
+const LogRow = memo(function LogRow({ log }: { log: SmokeLog }) {
+  const d = dayMonth(log.smokedAt);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${log.cigarName}, ${log.overall} sur 5`}
+      onPress={() => {
+        tap();
+        openLog(log.id);
+      }}
+      style={({ pressed }) => [styles.logRow, pressed && { opacity: 0.75 }]}>
+      <View style={styles.date}>
+        <Text style={styles.dateDay}>{d.day}</Text>
+        <Text style={styles.dateMonth}>{d.month}</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Text style={styles.logTitle} numberOfLines={2}>{log.cigarName}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: 2 }}>
+          <Stars value={log.overall} size={13} />
+          {!!log.durationMin && <T variant="small">· {durationLabel(log.durationMin)}</T>}
+        </View>
+        {log.location && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name="location" size={12} color={colors.gold} />
+            <T variant="small" numberOfLines={1} style={{ flex: 1 }}>
+              {log.location.label ?? log.location.city}
+            </T>
+          </View>
+        )}
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+    </Pressable>
+  );
+});
+
+const PlaceCard = memo(function PlaceCard({ place }: { place: Place }) {
+  return (
+    <View style={styles.placeCard}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <View style={styles.pin}>
+          <Ionicons name="location" size={18} color={colors.onGold} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.logTitle} numberOfLines={2}>{place.label}</Text>
+          <T variant="small" numberOfLines={2}>
+            {[place.country !== place.label ? place.country : undefined, `dernière visite ${relativeDays(place.last)}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </T>
+        </View>
+        <View style={styles.count}>
+          <Text style={styles.countText}>{place.logs.length}</Text>
+        </View>
+      </View>
+      {place.avg > 0 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md }}>
+          <Stars value={Math.round(place.avg * 2) / 2} size={13} />
+          <T variant="small">moyenne {place.avg.toFixed(1).replace('.', ',')}</T>
+        </View>
+      )}
+      <View style={{ marginTop: spacing.sm }}>
+        {place.logs.slice(0, 3).map((l) => (
+          <Pressable
+            key={l.id}
+            onPress={() => {
+              tap();
+              openLog(l.id);
+            }}
+            style={({ pressed }) => [styles.placeLog, pressed && { opacity: 0.6 }]}>
+            <Text style={styles.placeLogName} numberOfLines={2}>{l.cigarName}</Text>
+            <T variant="small" numberOfLines={1} style={{ flexShrink: 0 }}>{relativeDays(l.smokedAt)}</T>
+            <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
+          </Pressable>
+        ))}
+        {place.logs.length > 3 && (
+          <T variant="small" style={{ marginTop: 4 }}>+ {place.logs.length - 3} autre{place.logs.length > 4 ? 's' : ''}</T>
+        )}
+      </View>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    height: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill, borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  searchInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontFamily: fonts.body, fontSize: 15 },
+  chipScroller: { marginHorizontal: -spacing.xl },
+  chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl },
+  stats: { flexDirection: 'row', gap: spacing.sm },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  sectionHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+  },
+  logRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    borderRadius: radius.lg, borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  date: {
+    width: 50,
+    height: 56,
+    borderRadius: radius.md, borderCurve: 'continuous',
+    backgroundColor: colors.goldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateDay: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24, color: colors.gold },
+  dateMonth: { fontFamily: fonts.semibold, fontSize: 10, letterSpacing: 1, color: colors.goldDeep },
+  logTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  placeCard: {
+    padding: spacing.lg,
+    borderRadius: radius.lg, borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  pin: { width: 36, height: 36, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  count: {
+    minWidth: 34,
+    height: 34,
+    borderRadius: 17, borderCurve: 'continuous',
+    paddingHorizontal: 8,
+    backgroundColor: colors.surfaceHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: { fontFamily: fonts.bold, fontSize: 15, color: colors.gold },
+  placeLog: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  placeLogName: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+});

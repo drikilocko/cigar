@@ -1,56 +1,55 @@
-# Welcome to your Expo app 👋
+# Vitola — Cave à cigares
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application Expo (SDK 58, expo-router, TypeScript) — MVP **local-first** (zustand + AsyncStorage), Supabase en phase 2.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Lancer
 
 ```bash
-npm run reset-project
+npm install
+npx expo start          # puis : a (Android), i (iOS), w (web) — ou scanner le QR avec Expo Go
+npx expo export -p web  # build web/PWA statique dans dist/
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Mode PC (recommandé pour tester)
 
-### Other setup steps
+```bash
+npm run pc          # build web + serveur local + ouvre le navigateur
+npm run pc:serve    # relance le serveur sans rebuild
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- Sur un écran d'ordinateur, l'app s'affiche dans un iPhone (coins continus « squircle » comme l'écran d'un vrai iPhone). Bouton « Plein écran » pour l'afficher sans cadre.
+- Le même serveur est accessible depuis un téléphone du même Wi-Fi (`http://<ip-du-pc>:5055`).
 
-## Learn more
+## Scan IA
 
-To learn more about developing your project with Expo, look at the following resources:
+Bouton « + » → **Scanner un cigare** (ou accueil). La photo est réduite à 1280 px, envoyée au serveur local, qui demande à Claude (`claude-opus-5-6`, sortie JSON structurée) d'identifier le cigare. Résultat : fiche complète + « Ajouter à ma cave » pré-rempli.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+La clé reste sur le serveur, jamais dans l'app. Copiez `.env.example` en `.env` et renseignez `ANTHROPIC_API_KEY` (clé créée sur https://platform.claude.com), puis relancez `npm run pc`. Plus tard, la route `/api/scan` deviendra une Edge Function Supabase (même contrat).
 
-## Join the community
+Avec Expo Go, le téléphone appelle `http://<ip-du-pc>:5055/api/scan` (ou `EXPO_PUBLIC_API_URL`) : laissez `npm run pc:serve` tourner sur le PC.
 
-Join our community of developers creating universal apps.
+## Navigation (4 onglets + bouton central)
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+| Onglet | Contenu |
+|---|---|
+| **Accueil** | Valeur de la cave, « Que fumer ce soir ? », alertes humidor, prêts à déguster, dernières dégustations |
+| **Découvrir** | Recherche catalogue, assistant « cigare parfait », mieux notés, guides (Cigare 101, formats, capes, ring gauge) |
+| **＋** | Noter une dégustation · Ajouter un cigare · Nouvel humidor · Trouver mon cigare |
+| **Ma cave** | Grille photo, filtres/tri, horloge de repos, lots, humidors (humidité, température, courbe) |
+| **Journal** | Chronologie, **lieux de dégustation**, saveurs favorites, statistiques |
+
+## Localisation
+Chaque dégustation enregistre la position (expo-location) et le nom du lieu (géocodage inverse natif ; sur le web : OpenStreetMap Nominatim). Désactivable dans Réglages.
+
+## Installation comme une app
+Voir [docs/INSTALL.md](docs/INSTALL.md) : PWA (Android Chrome « Installer », iPhone Safari « Sur l'écran d'accueil ») et builds natifs EAS (`eas.json`, profil `preview` = APK Android).
+
+## Structure
+```
+src/app/          écrans (expo-router)
+src/components/   UI partagée (ui/, cellar/, discover/, journal/)
+src/store/        état local (zustand persist)
+src/data/         catalogue, démo, guides, moteur de recommandation
+src/lib/          format, localisation, PWA
+supabase/schema.sql  schéma phase 2 (RLS) — non branché
+```

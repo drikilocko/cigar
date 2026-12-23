@@ -1,0 +1,191 @@
+/**
+ * Domain types. Each persisted entity maps 1:1 to a future Supabase table
+ * (snake_case columns). Ids are client-generated UUID-like strings so local
+ * data can be synced later without remapping.
+ */
+
+export type Strength = 'Légère' | 'Légère-Moyenne' | 'Moyenne' | 'Moyenne-Corsée' | 'Corsée';
+export const STRENGTHS: Strength[] = ['Légère', 'Légère-Moyenne', 'Moyenne', 'Moyenne-Corsée', 'Corsée'];
+
+export type WrapperShade =
+  | 'Double Claro'
+  | 'Claro'
+  | 'Natural'
+  | 'Colorado Claro'
+  | 'Colorado'
+  | 'Colorado Maduro'
+  | 'Maduro'
+  | 'Oscuro';
+
+export type Vitola =
+  | 'Robusto'
+  | 'Corona'
+  | 'Petit Corona'
+  | 'Churchill'
+  | 'Toro'
+  | 'Lancero'
+  | 'Torpedo'
+  | 'Belicoso'
+  | 'Perfecto'
+  | 'Gordo'
+  | 'Lonsdale'
+  | 'Panatela';
+
+export const VITOLAS: Vitola[] = [
+  'Robusto', 'Corona', 'Petit Corona', 'Churchill', 'Toro', 'Lancero',
+  'Torpedo', 'Belicoso', 'Perfecto', 'Gordo', 'Lonsdale', 'Panatela',
+];
+export const WRAPPER_SHADES: WrapperShade[] = [
+  'Double Claro', 'Claro', 'Natural', 'Colorado Claro', 'Colorado', 'Colorado Maduro', 'Maduro', 'Oscuro',
+];
+
+export type Flavor =
+  | 'Cèdre'
+  | 'Cuir'
+  | 'Café'
+  | 'Cacao'
+  | 'Poivre'
+  | 'Épices'
+  | 'Terre'
+  | 'Noisette'
+  | 'Crème'
+  | 'Miel'
+  | 'Agrumes'
+  | 'Fruits secs'
+  | 'Vanille'
+  | 'Caramel'
+  | 'Boisé'
+  | 'Floral';
+export const FLAVORS: Flavor[] = [
+  'Cèdre', 'Cuir', 'Café', 'Cacao', 'Poivre', 'Épices', 'Terre', 'Noisette',
+  'Crème', 'Miel', 'Agrumes', 'Fruits secs', 'Vanille', 'Caramel', 'Boisé', 'Floral',
+];
+
+/** Reference cigar from the public catalog (read-only; Supabase table `cigars`). */
+export interface CatalogCigar {
+  id: string;
+  brand: string;
+  line: string;
+  vitola: Vitola;
+  lengthIn: number;
+  ringGauge: number;
+  country: string;
+  wrapper: string;
+  wrapperShade: WrapperShade;
+  binder: string;
+  filler: string;
+  strength: Strength;
+  flavors: Flavor[];
+  priceSingle: number;
+  priceBox?: number;
+  boxCount?: number;
+  rating: number; // community average 0-5
+  ratingCount: number;
+  description: string;
+  pairings?: string[];
+}
+
+/** Table `humidors`. */
+export interface Humidor {
+  id: string;
+  name: string;
+  kind: 'Bureau' | 'Armoire' | 'Tupperdor' | 'Cave' | 'Voyage';
+  capacity: number;
+  targetHumidityMin: number;
+  targetHumidityMax: number;
+  targetTempMin: number;
+  targetTempMax: number;
+  createdAt: string;
+}
+
+/** Table `humidor_readings`. */
+export interface HumidorReading {
+  id: string;
+  humidorId: string;
+  humidity: number;
+  temperature: number;
+  at: string;
+}
+
+/** A purchase lot inside a collection item. Table `lots`. */
+export interface Lot {
+  id: string;
+  quantity: number;
+  pricePaid: number; // per cigar
+  purchasedAt: string;
+  shop?: string;
+}
+
+/** A cigar the user owns (or owned). Table `collection_items`. */
+export interface CollectionItem {
+  id: string;
+  catalogId?: string; // link to CatalogCigar when known
+  brand: string;
+  line: string;
+  vitola: Vitola;
+  country: string;
+  wrapperShade: WrapperShade;
+  strength: Strength;
+  humidorId?: string;
+  photoUri?: string;
+  lots: Lot[];
+  restingSince: string; // aging clock start
+  notes?: string;
+  /** Low-stock alert: warn when stock ≤ threshold. Absent = no alert. */
+  stockAlert?: StockAlert;
+  createdAt: string;
+}
+
+/** Column `collection_items.stock_alert` (jsonb) in Supabase. */
+export interface StockAlert {
+  threshold: number;
+  /** Muted alerts stay configured but don't badge or notify. */
+  muted?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GeoPlace {
+  latitude: number;
+  longitude: number;
+  label?: string; // "Lounge X, Paris" from reverse geocoding
+  city?: string;
+  country?: string;
+}
+
+export interface SubRatings {
+  flavor: number;
+  aroma: number;
+  construction: number;
+  draw: number;
+  burn: number;
+}
+
+/** A smoking session. Table `smoke_logs`. */
+export interface SmokeLog {
+  id: string;
+  itemId?: string; // from collection (decrements stock)
+  catalogId?: string;
+  cigarName: string; // denormalized for display
+  smokedAt: string;
+  durationMin?: number;
+  ratings: SubRatings;
+  overall: number;
+  flavors: Flavor[];
+  pairing?: string;
+  notes?: string;
+  location?: GeoPlace;
+}
+
+export type ListKind = 'favorites' | 'wishlist';
+
+export interface Settings {
+  currency: 'EUR' | 'USD' | 'XOF' | 'CAD' | 'GBP';
+  saveLocation: boolean;
+  onboarded: boolean;
+  userName?: string;
+  /** Threshold proposed when creating a stock alert (default 2). */
+  defaultAlertThreshold?: number;
+  /** Create an alert automatically for every cigar added to the cave. */
+  autoStockAlerts?: boolean;
+}

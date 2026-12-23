@@ -1,0 +1,72 @@
+import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
+import type { PropsWithChildren } from 'react';
+
+/**
+ * Web-only root HTML (static export). Kept minimal for FCP/LCP:
+ * dark background from the first byte (no white flash), PWA metadata, and a
+ * pure-CSS brand splash painted underneath #root until the app renders over it.
+ */
+const FONTS = [
+  'Manrope_400Regular',
+  'Manrope_500Medium',
+  'Manrope_600SemiBold',
+  'Manrope_700Bold',
+  'Manrope_800ExtraBold',
+  'Fraunces_600SemiBold',
+  'Fraunces_600SemiBold_Italic',
+  'Fraunces_700Bold',
+];
+// Self-hosted latin-subset WOFF2 (~36 KB each vs ~340 KB TTF). `swap` = text paints
+// immediately with a fallback font, never invisible while a font downloads.
+const FONT_FACES = FONTS.map(
+  (f) => `@font-face{font-family:"${f}";src:url("/fonts/${f}.woff2") format("woff2");font-display:swap}`,
+).join('');
+// Only the two faces visible above the fold on first paint are preloaded.
+const PRELOAD_FONTS = ['Manrope_500Medium', 'Fraunces_700Bold'];
+
+const CRITICAL_CSS = `
+html,body{background:#0F0B08;color:#F6ECDF;margin:0;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body::before{content:"Vitola";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px/1 Georgia,"Times New Roman",serif;letter-spacing:.5px;color:#E6BA6C;z-index:0}
+#root{position:relative;z-index:1}
+input,textarea{font-size:16px}
+*{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}
+@supports (corner-shape:superellipse(1.6)){*{corner-shape:superellipse(1.6)}}
+${FONT_FACES}
+`;
+
+export default function Root({ children }: PropsWithChildren) {
+  // SDK 58: scripts, CSS, favicon and metadata arrive through the server document context.
+  const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
+  return (
+    <html {...htmlAttributes} lang="fr" style={{ backgroundColor: '#0F0B08' }}>
+      <head>
+        <meta charSet="utf-8" />
+        <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="description" content="Vitola — votre cave à cigares, vos humidors et votre journal de dégustation." />
+        <meta name="theme-color" content="#0F0B08" />
+        <meta name="color-scheme" content="dark" />
+
+        <link rel="manifest" href="/manifest.json" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="Vitola" />
+        <meta name="application-name" content="Vitola" />
+        <meta name="format-detection" content="telephone=no" />
+
+        {PRELOAD_FONTS.map((f) => (
+          <link key={f} rel="preload" href={`/fonts/${f}.woff2`} as="font" type="font/woff2" crossOrigin="" />
+        ))}
+        <ScrollViewStyleReset />
+        <style dangerouslySetInnerHTML={{ __html: CRITICAL_CSS }} />
+        {headNodes}
+      </head>
+      <body {...bodyAttributes} style={{ backgroundColor: '#0F0B08' }}>
+        {children}
+        {bodyNodes}
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,334 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { router, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+
+import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components/ui';
+import { catalogById } from '@/data/catalog';
+import { money, sizeLabel } from '@/lib/format';
+import { prepareImage, scanCigar, type ScanError, type ScanResult } from '@/lib/scan';
+import { useStore } from '@/store';
+import { colors, radius, spacing, wrapperColors } from '@/theme';
+
+type Phase = 'idle' | 'scanning' | 'result' | 'error';
+
+const ERRORS: Record<ScanError, { title: string; body: string }> = {
+  no_key: {
+    title: 'IA non configurée',
+    body: "Le serveur de scan n'a pas de clé API. Ajoutez ANTHROPIC_API_KEY dans vitola/.env puis relancez « npm run pc ».",
+  },
+  offline: {
+    title: 'Serveur de scan injoignable',
+    body: 'Le scan passe par le serveur Vitola. Lancez « npm run pc » sur le PC (même Wi-Fi que le téléphone).',
+  },
+  refused: { title: 'Photo non analysable', body: 'Essayez une autre photo du cigare ou de sa bague.' },
+  rate_limited: { title: 'Trop de scans à la suite', body: 'Patientez quelques secondes puis réessayez.' },
+  too_large: { title: 'Photo trop lourde', body: 'Essayez une photo plus petite.' },
+  failed: { title: "L'analyse a échoué", body: 'Réessayez dans un instant.' },
+};
+
+/**
+ * AI scan: photo of the band → Claude identifies the cigar → full sheet with
+ * one-tap "Ajouter à ma cave" / "Noter une dégustation".
+ */
+export default function ScanScreen() {
+  const currency = useStore((s) => s.settings.currency);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [photo, setPhoto] = useState<string>();
+  const [result, setResult] = useState<ScanResult>();
+  const [error, setError] = useState<ScanError>();
+  const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const run = async (source: 'camera' | 'library') => {
+    tap();
+    if (Platform.OS !== 'web') {
+      const perm =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setError('failed');
+        setPhase('error');
+        return;
+      }
+    }
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
+    const picked = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (picked.canceled || !picked.assets?.length) return;
+
+    const uri = picked.assets[0].uri;
+    setPhoto(uri);
+    setResult(undefined);
+    setError(undefined);
+    setPhase('scanning');
+
+    abort.current?.abort();
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    try {
+      const img = await prepareImage(uri);
+      const r = await scanCigar(img.base64, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (r.ok) {
+        setResult(r.result);
+        setPhase('result');
+      } else {
+        setError(r.error);
+        setPhase('error');
+      }
+    } catch {
+      if (ctrl.signal.aborted) return;
+      setError('failed');
+      setPhase('error');
+    }
+  };
+
+  const reset = () => {
+    abort.current?.abort();
+    setPhase('idle');
+    setPhoto(undefined);
+    setResult(undefined);
+    setError(undefined);
+  };
+
+  return (
+    <Screen header={<TopBar title="Scanner un cigare" />}>
+      <Viewfinder photo={photo} scanning={phase === 'scanning'} />
+
+      {phase === 'idle' && (
+        <View style={{ gap: spacing.md }}>
+          <T variant="bodyMuted" style={{ textAlign: 'center' }}>
+            Cadrez la bague du cigare, bien éclairée. L'IA reconnaît la marque, la ligne et le format, puis remplit
+            toute la fiche.
+          </T>
+          <Button label="Prendre une photo" icon="camera" size="lg" onPress={() => run('camera')} />
+          <Button label="Importer une photo" icon="images" variant="secondary" onPress={() => run('library')} />
+        </View>
+      )}
+
+      {phase === 'scanning' && (
+        <View style={{ alignItems: 'center', gap: spacing.xs }}>
+          <T variant="h3">Analyse en cours…</T>
+          <T variant="small">Lecture de la bague et des couleurs</T>
+          <Button label="Annuler" variant="ghost" onPress={reset} />
+        </View>
+      )}
+
+      {phase === 'error' && error && (
+        <View style={{ gap: spacing.md }}>
+          <Banner icon="alert-circle" tone="warning" text={`${ERRORS[error].title} — ${ERRORS[error].body}`} />
+          <Button label="Réessayer" icon="camera" onPress={() => run('camera')} />
+          <Button label="Choisir dans le catalogue" icon="search" variant="secondary" onPress={() => router.replace('/item/new')} />
+        </View>
+      )}
+
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} onRetry={reset} />}
+    </Screen>
+  );
+}
+
+/* ---------------------------------------------------------------- viewfinder */
+
+function Viewfinder({ photo, scanning }: { photo?: string; scanning: boolean }) {
+  const line = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!scanning) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(line, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(line, { toValue: 0, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [scanning, line]);
+
+  return (
+    <View style={styles.finder} accessibilityLabel="Zone de scan">
+      {photo ? (
+        <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : (
+        <View style={styles.finderEmpty}>
+          <Ionicons name="scan" size={44} color={colors.gold} />
+          <T variant="small">Bague du cigare ici</T>
+        </View>
+      )}
+      {scanning && (
+        <>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,13,12,0.35)' }]} />
+          <Animated.View
+            style={[
+              styles.scanLine,
+              { transform: [{ translateY: line.interpolate({ inputRange: [0, 1], outputRange: [8, 232] }) }] },
+            ]}
+          />
+        </>
+      )}
+      {/* Gold corner brackets */}
+      {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+        <View key={c} style={[styles.corner, styles[c]]} />
+      ))}
+    </View>
+  );
+}
+
+/* ---------------------------------------------------------------- result */
+
+function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; onRetry: () => void }) {
+  const cat = r.catalogId ? catalogById(r.catalogId) : undefined;
+  const name = [r.brand, r.line].filter(Boolean).join(' ') || 'Cigare inconnu';
+  const low = !r.identified || r.confidence < 50;
+
+  const addHref: Href = cat
+    ? { pathname: '/item/new', params: { catalogId: cat.id } }
+    : {
+        pathname: '/item/new',
+        params: {
+          brand: r.brand,
+          line: r.line,
+          vitola: r.vitola === 'Autre' ? 'Robusto' : r.vitola,
+          country: r.country,
+          shade: r.wrapperShade,
+          strength: r.strength,
+          price: r.priceEstimate ? String(Math.round(r.priceEstimate)) : '',
+        },
+      };
+
+  const specs: [string, string][] = [
+    ['Format', r.vitola],
+    ['Dimensions', r.lengthIn > 0 && r.ringGauge > 0 ? sizeLabel(r.lengthIn, r.ringGauge) : '—'],
+    ['Origine', r.country || '—'],
+    ['Cape', r.wrapper || '—'],
+    ['Sous-cape', r.binder || '—'],
+    ['Tripe', r.filler || '—'],
+    ['Force', r.strength],
+    ['Prix moyen', r.priceEstimate > 0 ? `${money(r.priceEstimate, currency)} / unité` : '—'],
+  ];
+
+  return (
+    <View style={{ gap: spacing.lg }}>
+      {low && (
+        <Banner
+          icon="help-circle"
+          tone="warning"
+          text={r.tips || 'Identification incertaine : vérifiez les informations ou refaites la photo.'}
+        />
+      )}
+
+      <Card>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm }}>
+          <Chip label={`Confiance ${Math.max(0, Math.min(100, r.confidence))} %`} icon="sparkles" selected={!low} />
+          {cat && <Chip label="Dans le catalogue" icon="checkmark-circle" />}
+        </View>
+        <T variant="h2">{name}</T>
+        <View style={styles.chips}>
+          <Chip label={r.strength} />
+          <Chip label={r.wrapperShade} color={wrapperColors[r.wrapperShade]} />
+          {!!r.country && <Chip label={r.country} />}
+        </View>
+        {!!r.description && <T variant="bodyMuted" style={{ marginTop: spacing.md }}>{r.description}</T>}
+      </Card>
+
+      <View style={{ gap: spacing.sm }}>
+        <Button label="Ajouter à ma cave" icon="add-circle" size="lg" onPress={() => router.push(addHref)} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          {cat && (
+            <View style={styles.half}>
+              <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => router.push(`/cigar/${cat.id}`)} />
+            </View>
+          )}
+          <View style={styles.half}>
+            <Button
+              label="Noter"
+              icon="flame"
+              variant="secondary"
+              onPress={() => router.push(cat ? { pathname: '/log/new', params: { catalogId: cat.id } } : '/log/new')}
+            />
+          </View>
+        </View>
+      </View>
+
+      <Card>
+        <T variant="caption" style={{ marginBottom: spacing.sm }}>Caractéristiques</T>
+        {specs.map(([k, v], i) => (
+          <View key={k} style={[styles.spec, i === specs.length - 1 && { borderBottomWidth: 0 }]}>
+            <T variant="small" style={{ flexShrink: 0 }}>{k}</T>
+            <T variant="label" style={{ flexShrink: 1, textAlign: 'right' }}>{v}</T>
+          </View>
+        ))}
+      </Card>
+
+      {r.flavors.length > 0 && (
+        <Card>
+          <T variant="caption" style={{ marginBottom: spacing.sm }}>Arômes</T>
+          <View style={styles.chips}>
+            {r.flavors.map((f) => (
+              <Chip key={f} label={f} />
+            ))}
+          </View>
+          {r.pairings.length > 0 && (
+            <>
+              <T variant="caption" style={{ marginTop: spacing.lg, marginBottom: spacing.sm }}>Accords</T>
+              <View style={styles.chips}>
+                {r.pairings.map((p) => (
+                  <Chip key={p} label={p} icon="wine" />
+                ))}
+              </View>
+            </>
+          )}
+        </Card>
+      )}
+
+      <Button label="Scanner un autre cigare" icon="scan" variant="ghost" onPress={onRetry} />
+      <T variant="small" style={{ textAlign: 'center', color: colors.textFaint }}>
+        Résultat généré par IA : vérifiez avant d'ajouter.
+      </T>
+    </View>
+  );
+}
+
+const C = 28;
+const styles = StyleSheet.create({
+  finder: {
+    height: 240,
+    borderRadius: radius.xl, borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+    marginTop: spacing.md,
+    marginBottom: spacing.xl,
+  },
+  finderEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  scanLine: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    height: 3,
+    borderRadius: 2, borderCurve: 'continuous',
+    backgroundColor: colors.gold,
+    shadowColor: colors.gold,
+    shadowOpacity: 0.9,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  corner: { position: 'absolute', width: C, height: C, borderColor: colors.gold },
+  tl: { top: 12, left: 12, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 10 },
+  tr: { top: 12, right: 12, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 10 },
+  bl: { bottom: 12, left: 12, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 10 },
+  br: { bottom: 12, right: 12, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 10 },
+  // Two buttons side by side; they stack when the phone is too narrow for both labels.
+  half: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
+  spec: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+});
+

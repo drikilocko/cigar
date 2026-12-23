@@ -1,0 +1,338 @@
+import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+import { router } from 'expo-router';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { Alert, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { Banner, Button, Card, Chip, Row, Screen, SectionHeader, T, TopBar } from '@/components/ui';
+import { useStockAlerts } from '@/lib/alerts';
+import { getInstallState, onInstallStateChange, promptInstall, type InstallState } from '@/lib/pwa';
+import { useStore } from '@/store';
+import { colors, fonts, radius, spacing } from '@/theme';
+import type { Settings } from '@/types';
+
+const CURRENCIES: Settings['currency'][] = ['EUR', 'USD', 'XOF', 'CAD', 'GBP'];
+
+function confirm(title: string, body: string, cta: string, onOk: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(`${title}\n\n${body}`)) onOk();
+    return;
+  }
+  Alert.alert(title, body, [
+    { text: 'Annuler', style: 'cancel' },
+    { text: cta, style: 'destructive', onPress: onOk },
+  ]);
+}
+
+export default function SettingsScreen() {
+  const settings = useStore((s) => s.settings);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const loadDemo = useStore((s) => s.loadDemo);
+  const resetAll = useStore((s) => s.resetAll);
+  const [name, setName] = useState(settings.userName ?? '');
+  const [flash, setFlash] = useState<string | null>(null);
+  const { triggered } = useStockAlerts();
+  const threshold = settings.defaultAlertThreshold ?? 2;
+  const setThreshold = (n: number) => updateSettings({ defaultAlertThreshold: Math.max(0, Math.min(20, n)) });
+
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 2600);
+    return () => clearTimeout(t);
+  }, [flash]);
+
+  const exportData = async () => {
+    const { humidors, readings, items, logs, lists, settings: st } = useStore.getState();
+    const json = JSON.stringify(
+      { app: 'vitola', version: 1, exportedAt: new Date().toISOString(), humidors, readings, items, logs, lists, settings: st },
+      null,
+      2,
+    );
+    if (Platform.OS === 'web') {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vitola-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setFlash('Export téléchargé.');
+      return;
+    }
+    try {
+      await Share.share({ title: 'Export Vitola', message: json });
+    } catch {
+      setFlash("L'export a échoué.");
+    }
+  };
+
+  return (
+    <Screen header={<TopBar title="Réglages" />}>
+      {flash && <Banner icon="checkmark-circle" tone="success" text={flash} />}
+
+      <SectionHeader title="Profil" />
+      <Card>
+        <T variant="caption" style={{ marginBottom: spacing.sm }}>Prénom</T>
+        <TextInput
+          value={name}
+          onChangeText={(v) => {
+            setName(v);
+            updateSettings({ userName: v.trim() || undefined });
+          }}
+          onSubmitEditing={() => updateSettings({ userName: name.trim() || undefined })}
+          placeholder="Comment vous appeler ?"
+          placeholderTextColor={colors.textFaint}
+          style={styles.input}
+          returnKeyType="done"
+          autoCapitalize="words"
+        />
+      </Card>
+
+      <SectionHeader title="Préférences" />
+      <Card>
+        <T variant="caption" style={{ marginBottom: spacing.md }}>Devise</T>
+        <View style={styles.wrap}>
+          {CURRENCIES.map((c) => (
+            <Chip key={c} label={c} selected={settings.currency === c} onPress={() => updateSettings({ currency: c })} />
+          ))}
+        </View>
+        <View style={styles.switchRow}>
+          <Ionicons name="location-outline" size={20} color={colors.gold} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.switchLabel}>Enregistrer le lieu des dégustations</Text>
+            <T variant="small">La position est demandée uniquement quand vous notez un cigare.</T>
+          </View>
+          <Switch
+            value={settings.saveLocation}
+            onValueChange={(v) => updateSettings({ saveLocation: v })}
+            trackColor={{ false: colors.surfaceHigh, true: colors.goldDeep }}
+            thumbColor={settings.saveLocation ? colors.gold : colors.textMuted}
+            // react-native-web ignores thumbColor when on (falls back to Material teal).
+            {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.gold, activeTrackColor: colors.goldDeep } as object) : {})}
+            accessibilityLabel="Enregistrer le lieu des dégustations"
+          />
+        </View>
+      </Card>
+
+      <SectionHeader title="Alertes de stock" />
+      <Card>
+        <View style={styles.stepRow}>
+          <Ionicons name="notifications-outline" size={20} color={colors.gold} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.switchLabel}>Seuil par défaut</Text>
+            <T variant="small">Alerte quand il reste {threshold} cigare{threshold > 1 ? 's' : ''} ou moins.</T>
+          </View>
+          <View style={styles.stepper}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Diminuer le seuil"
+              disabled={threshold <= 0}
+              hitSlop={6}
+              onPress={() => setThreshold(threshold - 1)}
+              style={({ pressed }) => [styles.stepBtn, (threshold <= 0 || pressed) && { opacity: 0.4 }]}>
+              <Ionicons name="remove" size={18} color={colors.text} />
+            </Pressable>
+            <Text style={styles.stepValue} accessibilityLabel={`Seuil : ${threshold}`}>{threshold}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Augmenter le seuil"
+              disabled={threshold >= 20}
+              hitSlop={6}
+              onPress={() => setThreshold(threshold + 1)}
+              style={({ pressed }) => [styles.stepBtn, (threshold >= 20 || pressed) && { opacity: 0.4 }]}>
+              <Ionicons name="add" size={18} color={colors.text} />
+            </Pressable>
+          </View>
+        </View>
+        <View style={styles.switchRow}>
+          <Ionicons name="flash-outline" size={20} color={colors.gold} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.switchLabel}>Alerte automatique pour chaque nouveau cigare</Text>
+            <T variant="small">Utilise le seuil par défaut, modifiable ensuite par cigare.</T>
+          </View>
+          <Switch
+            value={!!settings.autoStockAlerts}
+            onValueChange={(v) => updateSettings({ autoStockAlerts: v })}
+            trackColor={{ false: colors.surfaceHigh, true: colors.goldDeep }}
+            thumbColor={settings.autoStockAlerts ? colors.gold : colors.textMuted}
+            {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.gold, activeTrackColor: colors.goldDeep } as object) : {})}
+            accessibilityLabel="Alerte automatique pour chaque nouveau cigare"
+          />
+        </View>
+      </Card>
+      <Card padded={false} style={{ paddingHorizontal: spacing.lg, marginTop: spacing.sm }}>
+        <Row
+          icon="alert-circle-outline"
+          label="Gérer les alertes"
+          value={triggered.length ? `${triggered.length} à traiter` : 'Aucune'}
+          onPress={() => router.push('/alerts')}
+        />
+        <Row icon="heart-outline" label="Mes favoris" onPress={() => router.push('/favorites')} last />
+      </Card>
+
+      {Platform.OS === 'web' && <InstallCard />}
+
+      <SectionHeader title="Données" />
+      <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
+        <Row icon="download-outline" label="Exporter en JSON" onPress={exportData} />
+        <Row
+          icon="sparkles-outline"
+          label="Charger les exemples"
+          onPress={() =>
+            confirm('Charger les exemples ?', 'Vos données actuelles seront remplacées par une cave de démonstration.', 'Charger', () => {
+              loadDemo();
+              setFlash('Exemples chargés.');
+            })
+          }
+        />
+        <Row
+          icon="trash-outline"
+          label="Tout effacer"
+          danger
+          last
+          onPress={() =>
+            confirm('Tout effacer ?', 'Cave, humidors et journal seront supprimés de cet appareil. Action définitive.', 'Tout effacer', () => {
+              resetAll();
+              setName('');
+              setFlash('Toutes les données ont été effacées.');
+            })
+          }
+        />
+      </Card>
+      <T variant="small" style={{ marginTop: spacing.sm }}>
+        Vos données sont stockées uniquement sur cet appareil.
+      </T>
+
+      <SectionHeader title="À propos" />
+      <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
+        <Row icon="information-circle-outline" label="Version" value={Constants.expoConfig?.version ?? '1.0.0'} />
+        <Row icon="cloud-outline" label="Synchronisation cloud" value="Bientôt" />
+        <Row icon="construct-outline" label="Outils du cigare" onPress={() => router.push('/tools')} />
+        <Row icon="book-outline" label="Guides du cigare" onPress={() => router.push('/guides')} last />
+      </Card>
+    </Screen>
+  );
+}
+
+/** Web only: install the PWA (Android/desktop prompt, iOS instructions, or already installed). */
+function InstallCard() {
+  const [s, setS] = useState<InstallState>(() => getInstallState());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setS(getInstallState());
+    return onInstallStateChange(setS);
+  }, []);
+
+  let body: ReactNode;
+  if (s.isStandalone) {
+    body = (
+      <View style={styles.installRow}>
+        <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+        <Text style={styles.switchLabel}>Déjà installée sur cet appareil</Text>
+      </View>
+    );
+  } else if (s.canPrompt) {
+    body = (
+      <>
+        <T variant="bodyMuted">
+          Ajoutez Vitola à votre écran d&apos;accueil : plein écran, lancement instantané et fonctionnement hors ligne.
+        </T>
+        <Button
+          label="Installer l'application"
+          icon="download-outline"
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            await promptInstall();
+            setBusy(false);
+          }}
+          style={{ marginTop: spacing.md }}
+        />
+      </>
+    );
+  } else if (s.isIOS) {
+    body = (
+      <>
+        <T variant="bodyMuted">Sur iPhone et iPad, dans Safari :</T>
+        <Step n={1} icon="share-outline" text="Touchez le bouton Partager" />
+        <Step n={2} icon="add-circle-outline" text="Choisissez « Sur l'écran d'accueil »" />
+        <Step n={3} icon="checkmark-circle-outline" text="Touchez « Ajouter »" />
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <T variant="bodyMuted">Dans Chrome ou Edge, ouvrez le menu ⋮ puis choisissez :</T>
+        <Step n={1} icon="ellipsis-vertical" text="Menu du navigateur" />
+        <Step n={2} icon="download-outline" text="« Installer l'application » ou « Ajouter à l'écran d'accueil »" />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <SectionHeader title="Installer l'application" />
+      <Card style={{ gap: spacing.sm }}>
+        <View style={styles.installRow}>
+          <View style={styles.appIcon}>
+            <Ionicons name="phone-portrait-outline" size={20} color={colors.onGold} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.switchLabel}>Vitola sur votre écran d&apos;accueil</Text>
+            <T variant="small">Android · iPhone · ordinateur</T>
+          </View>
+        </View>
+        {body}
+      </Card>
+    </>
+  );
+}
+
+function Step({ n, icon, text }: { n: number; icon: ComponentProps<typeof Ionicons>['name']; text: string }) {
+  return (
+    <View style={styles.step}>
+      <View style={styles.stepNum}>
+        <Text style={styles.stepNumText}>{n}</Text>
+      </View>
+      <Ionicons name={icon} size={18} color={colors.gold} />
+      <Text style={styles.stepText}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  input: {
+    height: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md, borderCurve: 'continuous',
+    backgroundColor: colors.surfaceHigh,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 16,
+  },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
+  stepBtn: { width: 34, height: 34, borderRadius: 17, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
+  stepValue: { minWidth: 28, textAlign: 'center', fontFamily: fonts.bold, fontSize: 17, color: colors.text },
+  switchLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  installRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.xs },
+  appIcon: { width: 40, height: 40, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6 },
+  stepNum: { width: 24, height: 24, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
+  stepNumText: { fontFamily: fonts.bold, fontSize: 12, color: colors.gold },
+  stepText: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+});
