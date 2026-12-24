@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PhotoLightbox } from '@/components/photo-lightbox';
@@ -252,7 +252,7 @@ export function CinemaHero({
               style={[{ width: w || winW, height }, noSelect]}>
               {/* Touch handlers on an inner View: Pressable overrides its own onTouch* props. */}
               <View style={StyleSheet.absoluteFill} {...touchLongPress}>
-                <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+                <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} priority={n === i ? 'high' : 'low'} cachePolicy="memory-disk" />
               </View>
             </Pressable>
             );
@@ -260,7 +260,7 @@ export function CinemaHero({
         </ScrollView>
       ) : (
         <>
-          <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" cachePolicy="memory-disk" />
           <LinearGradient colors={[tint + '35', 'rgba(8,6,4,0.76)']} style={StyleSheet.absoluteFill} />
         </>
       )}
@@ -329,22 +329,8 @@ export function CinemaHero({
           <Text style={[styles.title, { fontSize, lineHeight: Math.round(fontSize * 0.98) }]} numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.6}>
             {title.filter(Boolean).join('\n').toUpperCase()}
           </Text>
-          {!!description && (
-            <Text style={styles.desc} numberOfLines={3}>
-              {description}
-            </Text>
-          )}
           {!!caption && <Text style={styles.caption}>{caption.toUpperCase()}</Text>}
         </View>
-        {cur?.credit && (
-          <Text style={styles.credit} accessibilityRole="link" onPress={() => Linking.openURL(cur.credit!.sourceUrl).catch(() => {})} numberOfLines={1}>
-            {t('Photo : {author} · {license}', { author: cur.credit.author, license: cur.credit.license })}
-            {cur.credit.brand ? ` · ${t('photo de la marque')}` : ''}
-          </Text>
-        )}
-        {cur?.mine && (
-          <Text style={styles.credit}>{i === 0 ? t('Votre photo principale') : t('Votre photo · {n}/{total}', { n: i + 1, total: images.length })}</Text>
-        )}
       </View>
 
       <PhotoLightbox images={images} index={viewer ?? i} visible={viewer != null} onClose={() => setViewer(null)} onIndex={(n) => goTo(n, false)} />
@@ -360,6 +346,11 @@ export function CinemaHero({
         />
       )}
     </View>
+    {!!description && (
+      <View style={[styles.descriptionBlock, { marginHorizontal: gutter }]}>
+        <Text style={styles.desc}>{description}</Text>
+      </View>
+    )}
     {gallery && (
       <ScrollView
         horizontal
@@ -421,6 +412,14 @@ const styles = StyleSheet.create({
   onGlass: { position: 'relative', zIndex: 1 },
   previewStrip: { flexGrow: 0, marginTop: spacing.sm, marginBottom: spacing.lg },
   previewContent: { gap: spacing.sm },
+  descriptionBlock: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.gold,
+  },
   preview: {
     width: 78,
     height: 112,
@@ -452,5 +451,4 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, color: '#FBF6EF', letterSpacing: -1.5, ...shadow },
   desc: { fontFamily: fonts.body, fontSize: 14.5, lineHeight: 21, color: 'rgba(251,246,239,0.88)', maxWidth: 460, ...shadow },
   caption: { fontFamily: fonts.medium, fontSize: 11, letterSpacing: 2.2, color: 'rgba(251,246,239,0.72)' },
-  credit: { fontFamily: fonts.body, fontSize: 10.5, color: 'rgba(251,246,239,0.5)' },
 });

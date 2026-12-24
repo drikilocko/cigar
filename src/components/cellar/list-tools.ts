@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from 'react-native';
 
 /**
  * Helpers for long lists rendered inside <Screen> (a plain ScrollView, so the StickyBar can pin):
@@ -9,7 +9,7 @@ import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 
  */
 export function useStickyList(total: number, resetKey: string, step = 24) {
   const [limit, setLimit] = useState(step);
-  const scrollRef = useRef<{ scrollTo: (o: { y: number; animated?: boolean }) => void }>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const barY = useRef(0);
   const scrollY = useRef(0);
   const first = useRef(true);
@@ -44,7 +44,7 @@ export function useStickyList(total: number, resetKey: string, step = 24) {
   return {
     limit,
     /** Spread on <Screen>: forwards the ref + scroll handler to its ScrollView. */
-    screenProps: { ref: scrollRef, onScroll, scrollEventThrottle: 100 } as object,
+    screenProps: { scrollRef, onScroll, scrollEventThrottle: 100 },
     onHeadLayout,
   };
 }

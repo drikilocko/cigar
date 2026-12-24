@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Children, isValidElement, useRef, useState, type ReactNode } from 'react';
+import { Children, isValidElement, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,11 +11,11 @@ import { DESKTOP_GUTTER, PAGE_GUTTER, useIsDesktop } from '@/lib/layout';
 import { useSmoothScroll } from '@/lib/smooth-scroll';
 import { colors, spacing, TAB_BAR_CLEARANCE, type } from '@/theme';
 
+import { Reveal, RevealText } from './reveal';
 import { IconButton, T } from './primitives';
 
 // Web: pre-blurred ambience image (a live `filter: blur()` on a full-screen layer is costly in Safari).
 const WEB = Platform.OS === 'web';
-import { Reveal, RevealText } from './reveal';
 
 /**
  * Standard page container: dark background, safe-area aware, scrollable.
@@ -30,6 +30,7 @@ export function Screen({
   fullBleed = false,
   overlay,
   reveal = true,
+  scrollRef: externalScrollRef,
   ...rest
 }: {
   children: ReactNode;
@@ -43,13 +44,16 @@ export function Screen({
   contentStyle?: ScrollViewProps['contentContainerStyle'];
   /** Fade/rise each direct child into view (sticky header children are never wrapped). Default true. */
   reveal?: boolean;
+  /** Optional ref for sticky list controls that need to reveal refreshed results. */
+  scrollRef?: RefObject<ScrollViewInstance | null>;
 } & Omit<ScrollViewProps, 'children'>) {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   // Desktop: no bottom tab bar (sidebar instead), full width with ~1 cm gutters.
   const bottom = (tabs && !desktop ? TAB_BAR_CLEARANCE : spacing.xxxl) + insets.bottom;
   const wide = desktop ? styles.contentDesktop : null;
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const localScrollRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = externalScrollRef ?? localScrollRef;
   useSmoothScroll(scrollRef);
   // Same indexing as ScrollView's stickyHeaderIndices (null children dropped).
   const sticky = new Set(rest.stickyHeaderIndices ?? []);

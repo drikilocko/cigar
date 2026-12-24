@@ -252,7 +252,7 @@ function ValueCard({ value, count, grow }: { value: string; count: number; grow?
         router.navigate({ pathname: '/cigares', params: { view: 'cave' } });
       }}
       style={({ pressed }) => [styles.value, grow && { flexGrow: 1 }, compact && { padding: spacing.lg, minHeight: 168 }, pressed && styles.pressed]}>
-      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" cachePolicy="memory-disk" />
       <LinearGradient
         colors={['rgba(8,6,4,0.08)', 'rgba(8,6,4,0.32)', 'rgba(8,6,4,0.94)']}
         locations={[0, 0.48, 1]}
@@ -282,9 +282,7 @@ function Tile({ icon, label, a11y, onPress }: { icon: IconGlyph; label: string; 
         onPress();
       }}
       style={({ pressed }) => [styles.tile, compact && styles.tileCompact, pressed && styles.pressed]}>
-      <View style={[styles.tileIcon, compact && { width: 42, height: 42 }]}>
-        <Icon name={icon} size={compact ? 22 : 24} color={colors.gold} />
-      </View>
+      <Icon name={icon} size={compact ? 24 : 28} color={colors.gold} />
       <Text style={[styles.tileLabel, compact && { fontSize: 13 }]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
@@ -467,18 +465,21 @@ const styles = StyleSheet.create({
   valueSub: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted, marginTop: 2 },
 
   tiles: { flexDirection: 'row', gap: spacing.sm },
-  tile: { ...card, flex: 1, minWidth: 0, paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, gap: spacing.sm, alignItems: 'center', justifyContent: 'center' },
-  tileCompact: { paddingVertical: spacing.md, paddingHorizontal: 4 },
-  tileIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 9,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.gold,
+  tile: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.sm,
+    gap: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    backgroundColor: 'transparent',
   },
+  tileCompact: { paddingVertical: spacing.md, paddingHorizontal: 4 },
   tileLabel: { fontFamily: fonts.bold, fontSize: 14, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
 
   climate: { gap: spacing.md },
