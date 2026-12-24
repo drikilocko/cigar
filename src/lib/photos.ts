@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Alert, Linking, Platform } from 'react-native';
 
 import { translate } from '@/i18n';
+import { captureWithWebcam, pickWithInput, webcamAvailable } from '@/lib/web-camera';
 import { useStore } from '@/store';
 
 /**
@@ -47,7 +48,9 @@ async function shrink(assets: ImagePicker.ImagePickerAsset[]): Promise<string[]>
 
 /** Pick one or several photos from the library (system picker / browser file input). */
 export async function pickPhotos(max = 10): Promise<string[]> {
-  if (Platform.OS !== 'web') {
+  // Web: the picker must open inside the tap itself (no await before it).
+  if (Platform.OS === 'web') return pickWithInput({ camera: false, multiple: max > 1, max });
+  {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       denied('library');
@@ -70,7 +73,18 @@ export async function pickPhotos(max = 10): Promise<string[]> {
 
 /** Take one photo with the camera (system camera app / browser camera capture). */
 export async function takePhoto(): Promise<string[]> {
-  if (Platform.OS !== 'web') {
+  if (Platform.OS === 'web') {
+    // Computer with a webcam: live camera window. Phone: its camera app, opened in the tap.
+    if (webcamAvailable())
+      return captureWithWebcam({
+        take: t('Prendre la photo'),
+        cancel: t('Annuler'),
+        flip: t('Changer de caméra'),
+        denied: t('Caméra non autorisée : autorisez-la dans votre navigateur (icône à gauche de l’adresse), puis réessayez.'),
+      });
+    return pickWithInput({ camera: true, multiple: false, max: 1 });
+  }
+  {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       denied('camera');
