@@ -76,12 +76,12 @@ function collect(root: Element, out: HTMLElement[], depth: number, vh: number) {
  */
 export function cascade(root: Element | null | undefined, delay = 0, distance = 10, fold = true) {
   if (!web || reducedMotion || !root || typeof (root as HTMLElement).animate !== 'function') return;
+  if (slideRemaining() > 0) return; // inside a page slide: the page arrives whole
   const items: HTMLElement[] = [];
   collect(root, items, 0, fold ? window.innerHeight : Infinity);
   if (items.length < 2) return; // a single piece already moves with its block
   const n = Math.min(items.length, MAX_ITEMS);
   const step = Math.max(22, Math.min(55, BUDGET_MS / n));
-  delay += Math.round(slideRemaining() * 0.7);
   items.forEach((el, i) => {
     try {
       el.animate([{ offset: 0, opacity: 0.01, transform: `translateY(${distance}px)` }], {

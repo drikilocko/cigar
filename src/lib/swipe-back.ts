@@ -124,12 +124,19 @@ export function useSwipeBack() {
         const t0 = performance.now();
         const wait = () => {
           if (location.pathname === from && performance.now() - t0 < 900) return requestAnimationFrame(wait);
+          // One gesture = one movement: the previous page simply appears (short fade),
+          // no second slide that would look like the animation starting over.
           requestAnimationFrame(() =>
             requestAnimationFrame(() => {
-              setPage(-Math.round(window.innerWidth * 0.28));
               const el = page();
-              if (el) el.style.boxShadow = '';
-              requestAnimationFrame(() => setPage(0, 260));
+              if (!el) return;
+              el.style.opacity = '0';
+              setPage(0);
+              requestAnimationFrame(() => {
+                el.style.transition = 'opacity 160ms ease-out';
+                el.style.opacity = '';
+                setTimeout(() => (el.style.transition = ''), 200);
+              });
             }),
           );
         };

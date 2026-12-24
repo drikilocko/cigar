@@ -58,6 +58,42 @@ html[data-pt-bars] *:has(+ #pt-tabbar){view-transition-name:pt-dock}
 const path = () => window.location.pathname;
 const isTab = (p: string) => TABS.includes(p);
 
+/** Page blocks (<Reveal>) currently laid out on screen. (elementFromPoint is useless here: during
+ * a view transition it always returns <html>.) */
+function visibleBlocks() {
+  const out = new Set<Element>();
+  for (const el of Array.from(document.querySelectorAll('[data-reveal]'))) {
+    if (!el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth) out.add(el);
+  }
+  return out;
+}
+/** Resolves once a block that was not on screen before shows up (the new page has mounted). */
+async function newContent(before: Set<Element>, cap: number) {
+  const t0 = performance.now();
+  while (performance.now() - t0 < cap) {
+    for (const el of visibleBlocks()) if (!before.has(el)) return;
+    await wait(8);
+  }
+}
+/** Resolves once no DOM mutation happened for `quiet` ms (or after `cap` ms). */
+function domQuiet(quiet: number, cap: number) {
+  return new Promise<void>((resolve) => {
+    const t0 = performance.now();
+    let last = t0;
+    const mo = new MutationObserver(() => (last = performance.now()));
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    const check = () => {
+      const now = performance.now();
+      if (now - last >= quiet || now - t0 >= cap) {
+        mo.disconnect();
+        resolve();
+      } else setTimeout(check, 8);
+    };
+    setTimeout(check, quiet);
+  });
+}
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let running = false;
 let slideUntil = 0;
@@ -120,6 +156,7 @@ function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
   // Both pages carry the phone tab bar → keep it (and the dock) static.
   const target = intent.type === 'NAVIGATE_TO_HREF' ? intent.payload.href.split('?')[0] : intent.type === 'BROWSER_HISTORY_CHANGED' ? path() : '';
   if (isTab(from) && (intent.type === 'COMPUTED_ACTION' || isTab(target))) html.dataset.ptBars = '1';
+  const before = visibleBlocks();
   const vt = (document as Document & { startViewTransition: (cb: () => Promise<void>) => { finished: Promise<void> } }).startViewTransition(async () => {
     orig(intent);
     const t0 = performance.now();
@@ -127,8 +164,18 @@ function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
     // or the freeze becomes a visible ~200 ms hitch before the slide.
     while (!pop && path() === from && performance.now() - t0 < 600) await wait(4);
     const to = path();
-    if (pop) for (let i = 0; i < 3; i++) await wait(8);
-    else if (to !== from) await wait(8);
+    // The arriving screen may still be mounting (first visit, lazy tab, route chunk): wait
+    // until the DOM goes quiet so the slide carries the real page, never a black one.
+    if (to !== from || pop) {
+      await newContent(before, 600);
+      await domQuiet(24, 300);
+    }
+    // Blocks of the arriving page that are on screen show up now (they slide in with the page,
+    // not black then popping in at the end).
+    if (to !== from) {
+      window.dispatchEvent(new Event('vitola:slide-in'));
+      await wait(16);
+    }
     html.dataset.pt = direction(intent, from, to);
     // Content reveals wait for the slide (one moving layer at a time = no dropped frames).
     slideUntil = html.dataset.pt === 'none' ? 0 : performance.now() + DUR;

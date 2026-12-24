@@ -125,10 +125,28 @@ function freshPage() {
  * True once the element has entered the viewport (web: IntersectionObserver; native: on mount).
  */
 function useInView(ref: React.RefObject<unknown>, onEnter?: (el: Element) => void) {
-  const [seen, setSeen] = useState(() => !web || !!reduced || !freshPage());
+  // Mounted inside a page slide: already in place (the slide is the entrance).
+  const [seen, setSeen] = useState(() => !web || !!reduced || !freshPage() || slideRemaining() > 0);
+  const [instant, setInstantSeen] = useState(false);
 
   // Enclosing cascades (pop-ups, page fallback) leave self-animating blocks alone.
   useEffect(() => markOwn(ref.current, 'reveal'), [ref]);
+
+  // A page slide is about to start: if this block is on screen, it is simply there.
+  useEffect(() => {
+    if (seen || !web) return;
+    const onSlide = () => {
+      const el = ref.current as Element | null;
+      if (!el || !el.getClientRects().length) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight && r.bottom > 0) {
+        setInstantSeen(true);
+        setSeen(true);
+      }
+    };
+    window.addEventListener('vitola:slide-in', onSlide);
+    return () => window.removeEventListener('vitola:slide-in', onSlide);
+  }, [ref, seen]);
 
   useEffect(() => {
     if (seen || !web) return;
@@ -137,6 +155,7 @@ function useInView(ref: React.RefObject<unknown>, onEnter?: (el: Element) => voi
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
+          if (slideRemaining() > 0) setInstantSeen(true);
           onEnter?.(el);
           setSeen(true);
           io.disconnect();
@@ -148,7 +167,7 @@ function useInView(ref: React.RefObject<unknown>, onEnter?: (el: Element) => voi
     return () => io.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref, seen]);
-  return { seen };
+  return { seen, instant };
 }
 
 /**
@@ -178,14 +197,20 @@ export function Reveal({
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const [delay, setDelay] = useState(() => (auto ? 0 : Math.min(index, 6) * 70));
-  const { seen } = useInView(ref, (el) => {
+  const [instant, setInstant] = useState(false);
+  const { seen, instant: enteredInSlide } = useInView(ref, (el) => {
     let d: number;
     if (auto) {
       const r = el.getBoundingClientRect();
       const col = Math.max(0, Math.round((r.left / Math.max(1, window.innerWidth)) * 5));
       d = Math.min(col, 6) * 80;
     } else d = Date.now() - epoch > LATE_MS ? 0 : Math.min(index, 6) * 70;
-    d += Math.round(slideRemaining() * 0.7);
+    // Arriving inside a page slide: the slide IS the entrance. Show the block as it is,
+    // otherwise the page lands, then its content flickers in again (« ça s'actualise »).
+    if (slideRemaining() > 0) {
+      setInstant(true);
+      return;
+    }
     setDelay(d);
     if (inner) cascade(el, d + 110);
   });
@@ -220,6 +245,7 @@ export function Reveal({
     transitionDuration: '640ms, 760ms',
     transitionTimingFunction: EASE,
     transitionDelay: `${delay}ms`,
+    ...(instant || enteredInSlide ? { transitionDuration: '0ms', transitionDelay: '0ms' } : null),
   } as unknown as ViewStyle;
   return (
     <View ref={ref} style={[style, !reduced && anim]}>
@@ -235,7 +261,7 @@ export function Reveal({
 export function RevealText({ children: source, style, numberOfLines }: { children: string; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
   const children = useTranslated(source); // i18n: translate the whole title before splitting it into words
   const ref = useRef<ComponentRef<typeof Text>>(null);
-  const { seen } = useInView(ref);
+  const { seen, instant: textInstant } = useInView(ref);
   if (!web || reduced)
     return (
       <Reveal distance={10} cascade={false}>
@@ -262,9 +288,9 @@ export function RevealText({ children: source, style, numberOfLines }: { childre
                 transform: [{ translateY: seen ? 0 : '0.55em' }, { rotate: seen ? '0deg' : '2deg' }],
                 ...(wordBlur ? { filter: seen ? 'none' : 'blur(6px)' } : null),
                 transitionProperty: wordBlur ? 'opacity, transform, filter' : 'opacity, transform',
-                transitionDuration: '700ms',
+                transitionDuration: textInstant ? '0ms' : '700ms',
                 transitionTimingFunction: EASE,
-                transitionDelay: `${Math.min(k, 8) * 70}ms`,
+                transitionDelay: textInstant ? '0ms' : `${Math.min(k, 8) * 70}ms`,
               } as unknown as TextStyle
             }>
             {w}

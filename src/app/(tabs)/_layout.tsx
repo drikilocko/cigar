@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -48,7 +48,7 @@ export default function TabsLayout() {
 
   return (
     <WalletDockContext.Provider value>
-    <Tabs style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Tabs style={{ flex: 1, backgroundColor: colors.bg }} options={useWarmTabs()}>
       <TabSlot style={{ flex: 1 }} />
       {/* Portfolio pill: always visible, centred above the glass tab bar. */}
       <WalletDock bottom={Math.max(insets.bottom, 12) + 70 + 10} />
@@ -213,7 +213,7 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
 
   return (
     <TipCtx.Provider value={ctx}>
-      <Tabs style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Tabs style={{ flex: 1, backgroundColor: colors.bg }} options={useWarmTabs()}>
         <TabSlot style={[{ flex: 1, marginLeft: width + SIDEBAR_MARGIN }, widthTransition]} />
         <TabList asChild>
           <View nativeID="pt-sidebar" style={StyleSheet.flatten([styles.sidebar, collapsed && styles.sidebarCollapsed, { width }, widthTransition])}>
@@ -674,3 +674,21 @@ const styles = StyleSheet.create({
   sideCountText: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 14, color: colors.textMuted },
   sideLinkText: { fontFamily: fonts.medium, fontSize: 14, color: colors.textMuted },
 });
+
+/**
+ * Tabs are lazy (fast first paint), then all of them are mounted, hidden, once the app is idle.
+ * The first tap on Cigares / Journal then finds its page ready: the slide starts at once and
+ * carries the real page, instead of waiting ~350 ms for it to build.
+ */
+function useWarmTabs() {
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (warm) return;
+    const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    const go = () => setWarm(true);
+    const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 2000 }) : go()), 1500);
+    return () => clearTimeout(t);
+  }, [warm]);
+  // `lazy` is read by TabSlot's default renderer but missing from ExpoTabsScreenOptions' type.
+  return useMemo(() => ({ screenOptions: { lazy: !warm } as ComponentProps<typeof Tabs>['options'] extends infer O ? NonNullable<O> extends { screenOptions?: infer S } ? Extract<S, object> : never : never }), [warm]);
+}
