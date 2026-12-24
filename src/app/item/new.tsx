@@ -59,7 +59,7 @@ export default function NewItem() {
   // Prefill from the AI scan / catalog (catalogId or identity), a humidor, or a restock of a cave card.
   const params = useLocalSearchParams<{
     catalogId?: string; brand?: string; line?: string; vitola?: string; country?: string;
-    shade?: string; strength?: string; price?: string; humidorId?: string; restock?: string;
+    shade?: string; strength?: string; price?: string; humidorId?: string; restock?: string; barcode?: string;
   }>();
   const insets = useSafeAreaInsets();
   // The sheet header keeps ~96 px on each side for Annuler / Enregistrer: short titles on small phones.
@@ -220,6 +220,7 @@ export default function NewItem() {
     if (target) {
       addLot(target.id, lot);
       if (photoUris[0] && !target.photoUri) updateItem(target.id, { photoUri: photoUris[0], photos: photoUris.slice(1) });
+      if (params.barcode && !target.barcode) updateItem(target.id, { barcode: params.barcode });
       // A direct restock (alert, cigar sheet, scan) goes straight back to where it came from.
       if (restock) return close();
       setSaved({ id: target.id, name, qty, restocked: true });
@@ -231,6 +232,7 @@ export default function NewItem() {
     const id = addItem({
       ...identity,
       catalogId: catalog?.id,
+      barcode: params.barcode || undefined,
       humidorId,
       photoUri: photoUris[0],
       photos: photoUris.slice(1),

@@ -7,10 +7,10 @@
  *
  * Serves the static web export (dist/) and one API route:
  *   POST /api/scan  { image: <base64 JPEG/PNG/WebP>, mediaType: "image/jpeg" }
- *   → identifies the cigar in the photo with Claude (vision + structured JSON output).
+ *   → identifies the cigar in the photo with Google Gemini (vision + JSON output).
  *
- * Credentials: never in the app. The server reads ANTHROPIC_API_KEY from the
- * environment or from vitola/.env (or an `ant auth login` profile).
+ * Credentials: never in the app. The server reads GEMINI_API_KEY from the
+ * environment or from vitola/.env.
  * Later this route moves to a Supabase Edge Function with the same contract.
  */
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -21,14 +21,13 @@ import { networkInterfaces } from 'node:os';
 import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-import Anthropic from '@anthropic-ai/sdk';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 5055);
 const OPEN = process.argv.includes('--open');
 
-// .env (optional): ANTHROPIC_API_KEY=...
+// .env (optional): GEMINI_API_KEY=...  (GEMINI_MODEL to override the model)
 try {
   process.loadEnvFile(join(ROOT, '.env'));
 } catch {
@@ -99,41 +98,72 @@ Tout le texte est en français.
 Catalogue de l'app (renvoie catalogId uniquement si c'est exactement ce cigare, même format) :
 ${CATALOG.map((c) => `- ${c.id}: ${c.name}`).join('\n')}`;
 
-let client;
-function getClient() {
-  client ??= new Anthropic(); // ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile
-  return client;
+// « latest » alias: Google keeps it on the current Flash model, so retired versions never break the scan.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const GEMINI_URL = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+class ScanError extends Error {
+  constructor(code, status, detail, upstream) {
+    super(code);
+    this.upstream = upstream;
+    this.code = code;
+    this.status = status;
+    this.detail = detail;
+  }
 }
 
-async function scanCigar(image, mediaType) {
-  const response = await getClient().beta.messages.create({
-    model: 'claude-opus-5-6',
-    max_tokens: 4000,
-    // Low effort: identification is a single quick look; keeps the scan fast.
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-    // If a request is declined by a safety classifier, the API retries on a fallback model.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    system: SYSTEM,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: image } },
-          { type: 'text', text: 'Identifie ce cigare.' },
-        ],
-      },
-    ],
+/** One Gemini call. The key stays on this server (header), never in the app. */
+async function callGemini(image, mediaType, withSchema, model = GEMINI_MODEL) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new ScanError('no_key', 503);
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0.2 };
+  if (withSchema) generationConfig.responseJsonSchema = SCHEMA;
+  const r = await fetch(GEMINI_URL(model), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: withSchema ? SYSTEM : `${SYSTEM}\n\nRéponds uniquement en JSON conforme à ce schéma :\n${JSON.stringify(SCHEMA)}` }] },
+      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mediaType, data: image } }, { text: 'Identifie ce cigare.' }] }],
+      generationConfig,
+    }),
   });
-
-  if (response.stop_reason === 'refusal') return { status: 422, body: { error: 'refused' } };
-  if (response.stop_reason !== 'end_turn') return { status: 502, body: { error: 'incomplete', detail: response.stop_reason } };
-  const text = response.content.find((b) => b.type === 'text')?.text ?? '';
-  try {
-    return { status: 200, body: JSON.parse(text) };
-  } catch {
-    return { status: 502, body: { error: 'bad_output' } };
+  const body = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = body?.error?.message ?? '';
+    if (r.status === 401 || r.status === 403 || /api key/i.test(msg)) throw new ScanError('no_key', 503);
+    if (r.status === 429) throw new ScanError('rate_limited', 429);
+    throw new ScanError('api', r.status === 400 ? 400 : 502, `${r.status} ${msg}`.slice(0, 300), r.status);
   }
+  const cand = body?.candidates?.[0];
+  if (!cand || body?.promptFeedback?.blockReason || cand.finishReason === 'SAFETY') throw new ScanError('refused', 422);
+  const text = (cand.content?.parts ?? []).map((p) => p.text ?? '').join('');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ScanError('bad_output', 502);
+  }
+}
+
+// Busy (503) or retired (404) model: try the next one, so a scan rarely fails.
+const MODELS = [...new Set([GEMINI_MODEL, 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest'])];
+
+async function scanCigar(image, mediaType) {
+  let last;
+  for (const model of MODELS) {
+    try {
+      try {
+        return { status: 200, body: await callGemini(image, mediaType, true, model) };
+      } catch (e) {
+        // Older models reject responseJsonSchema: retry once with the schema in the prompt.
+        if (e instanceof ScanError && e.upstream === 400) return { status: 200, body: await callGemini(image, mediaType, false, model) };
+        throw e;
+      }
+    } catch (e) {
+      last = e;
+      if (!(e instanceof ScanError && [404, 500, 503].includes(e.upstream))) throw e;
+    }
+  }
+  throw last;
 }
 
 /* ------------------------------------------------------------------ http */
@@ -202,12 +232,7 @@ async function handleScan(req, res) {
     const r = await scanCigar(image, mediaType);
     return sendJson(res, r.status, r.body);
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError) return sendJson(res, 503, { error: 'no_key' });
-    if (error instanceof Anthropic.RateLimitError) return sendJson(res, 429, { error: 'rate_limited' });
-    if (error instanceof Anthropic.BadRequestError) return sendJson(res, 400, { error: 'bad_image', detail: error.message });
-    if (error instanceof Anthropic.APIError) return sendJson(res, 502, { error: 'api', detail: `${error.status}` });
-    // Missing credentials surface as a plain Error from the client constructor/request.
-    if (/api key|apiKey|credentials|auth/i.test(String(error?.message))) return sendJson(res, 503, { error: 'no_key' });
+    if (error instanceof ScanError) return sendJson(res, error.status, { error: error.code, detail: error.detail });
     console.error('[scan]', error);
     return sendJson(res, 500, { error: 'server' });
   }
@@ -308,11 +333,11 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   const lan = lanUrls()[0]?.url.replace(/^http:\/\/|:\d+$/g, '');
-  const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+  const hasKey = Boolean(process.env.GEMINI_API_KEY);
   console.log(`\n  Sea Cave — mode PC\n`);
   console.log(`  Sur ce PC      http://localhost:${PORT}`);
   if (lan) console.log(`  Sur le réseau  http://${lan}:${PORT}   (téléphone sur le même Wi-Fi)`);
-  console.log(`  Scan IA        ${hasKey ? 'activé' : 'clé absente : ajoutez ANTHROPIC_API_KEY dans vitola/.env'}\n`);
+  console.log(`  Scan IA        ${hasKey ? 'activé' : 'clé absente : ajoutez GEMINI_API_KEY dans vitola/.env'}\n`);
   if (OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "http://localhost:${PORT}"` : process.platform === 'darwin' ? `open http://localhost:${PORT}` : `xdg-open http://localhost:${PORT}`;
     exec(cmd);

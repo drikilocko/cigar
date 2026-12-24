@@ -124,6 +124,8 @@ export interface Lot {
 export interface CollectionItem {
   id: string;
   catalogId?: string; // link to CatalogCigar when known
+  /** Box / band barcode (EAN, UPC…) linked by the user, for instant scan recognition. */
+  barcode?: string;
   brand: string;
   line: string;
   vitola: Vitola;

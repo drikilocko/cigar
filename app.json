@@ -71,6 +71,10 @@
           "cameraPermission": "Sea Cave utilise l'appareil photo pour photographier vos cigares."
         }
       ],
+      [
+        "expo-camera",
+        { "cameraPermission": "Sea Cave utilise l'appareil photo pour scanner les codes-barres et QR codes de vos cigares." }
+      ],
       "expo-font"
     ],
     "experiments": {

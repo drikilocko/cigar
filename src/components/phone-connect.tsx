@@ -28,7 +28,7 @@ function useLanUrls(open: boolean) {
 }
 
 /** Crisp vector QR code (one path, quiet zone included). */
-function Qr({ text, size }: { text: string; size: number }) {
+export function Qr({ text, size }: { text: string; size: number }) {
   // Perf: `qrcode` (~25 KB) is only fetched when this desktop-only sheet shows a code.
   const [qr, setQr] = useState<{ d: string; n: number } | null>(null);
   useEffect(() => {

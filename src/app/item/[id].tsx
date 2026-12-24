@@ -25,6 +25,7 @@ import { MoreToggle } from '@/components/more-toggle';
 import { ConsumptionChart } from '@/components/consumption-chart';
 import { useItemGallery } from '@/lib/photo-gallery';
 import { FavButton } from '@/components/fav-button';
+import { QrLabelSheet } from '@/components/scan/qr-label';
 import { Icon } from '@/components/icons';
 import { StockBadge } from '@/components/stock-badge';
 import { catalogById } from '@/data/catalog';
@@ -42,6 +43,7 @@ export default function ItemDetail() {
   const allMoves = useStore((s) => s.moves);
   const undoMove = useStore((s) => s.undoMove);
   const [consume, setConsume] = useState<CollectionItem | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
   const humidors = useStore((s) => s.humidors);
   const currency = useStore((s) => s.settings.currency);
   const updateItem = useStore((s) => s.updateItem);
@@ -200,6 +202,7 @@ export default function ItemDetail() {
         side={
           <>
             <FavButton catalogId={item.catalogId} corner={false} size={44} />
+            <IconButton icon="qr-code-outline" label="Étiquette QR" onPress={() => setQrOpen(true)} />
             <IconButton icon={editing ? 'close' : 'create-outline'} label={editing ? 'Fermer l’édition' : 'Modifier'} onPress={editing ? () => setEditing(false) : startEdit} />
           </>
         }
@@ -597,6 +600,7 @@ export default function ItemDetail() {
         </>
       )}
       <ConsumeSheet item={consume} onClose={() => setConsume(null)} />
+      <QrLabelSheet visible={qrOpen} onClose={() => setQrOpen(false)} id={item.id} name={`${item.brand} ${item.line}`} />
     </Screen>
   );
 }
