@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { goBackOrParent } from '@/lib/nav-back';
 import { openCigar } from '@/components/discover';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -93,7 +94,7 @@ export default function ItemDetail() {
     setDraftPrice(lastPriceStr(item));
     setEditing(true);
   }, [item]);
-  const backToCellar = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'cave' } }));
+  const backToCellar = goBackOrParent;
 
   const derived = useMemo(() => {
     if (!item) return null;
@@ -137,8 +138,7 @@ export default function ItemDetail() {
   const onDelete = () =>
     confirmAction('Supprimer ce cigare ?', `${item.brand} ${item.line} sera retiré de votre cave. Vos dégustations seront conservées.`, 'Supprimer', () => {
       removeItem(item.id);
-      if (router.canGoBack()) router.back();
-      else router.replace({ pathname: '/cigares', params: { view: 'cave' } });
+      goBackOrParent();
     });
 
 

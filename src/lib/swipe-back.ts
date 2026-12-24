@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { goBackOrParent, hasRealBack } from '@/lib/nav-back';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
@@ -13,8 +14,7 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const web = Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined';
 
 function goBack() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/');
+  goBackOrParent();
 }
 
 /** Is `el` (or a parent) a horizontal scroller / control that owns horizontal drags? */
@@ -26,7 +26,9 @@ function ownsHorizontalDrag(el: Element | null): boolean {
     if (n.getAttribute('aria-modal') === 'true' || n.getAttribute('role') === 'dialog') return true;
     if (n.scrollWidth > n.clientWidth + 4) {
       const ox = getComputedStyle(n).overflowX;
-      if (ox === 'auto' || ox === 'scroll') return true;
+      // A carousel already on its first item has nothing to show on the left: a rightward
+      // swipe there means « back » (iOS behaviour), leftward drags still scroll it.
+      if ((ox === 'auto' || ox === 'scroll') && n.scrollLeft > 1) return true;
     }
   }
   return false;
@@ -142,7 +144,7 @@ export function useSwipeBack() {
       }
     };
     const begin = () => {
-      const pair = router.canGoBack() ? stackPair(target) : null;
+      const pair = hasRealBack() ? stackPair(target) : null;
       const r = root();
       if (pair) {
         cur = pair.cur;

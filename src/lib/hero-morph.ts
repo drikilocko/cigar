@@ -557,13 +557,25 @@ async function runClose(hero: HTMLElement, o: Origin, navigate: () => void, dx: 
   let restoreCard = () => {};
   let restoreScreen = () => {};
   let push: ReturnType<typeof neighbours> | null = null;
+  let screenEl: HTMLElement | null = null;
   const finish = () => {
     cancelRunning();
     lock.remove();
     ov?.remove();
     push?.restore();
     restoreCard();
-    restoreScreen();
+    // The navigator pops the detail screen a few frames after `navigate()`: putting its opacity
+    // back now would flash the detail page over the list for a frame. Wait until it is gone.
+    const el = screenEl;
+    const restoreS = restoreScreen;
+    if (navigated && el) {
+      const t0 = performance.now();
+      const check = () => {
+        if (!el.isConnected || getComputedStyle(el).display === 'none' || performance.now() - t0 > 1500) restoreS();
+        else requestAnimationFrame(check);
+      };
+      check();
+    } else restoreS();
     under?.release(!navigated);
     busy = false;
   };
@@ -584,6 +596,7 @@ async function runClose(hero: HTMLElement, o: Origin, navigate: () => void, dx: 
     ov = makeOverlay(o, heroRect0);
     ov.root.style.transform = dx ? `translate3d(${dx}px,0,0)` : '';
     const screen = under?.screen ?? null;
+    screenEl = screen;
     restoreScreen = screen ? stash(screen, ['opacity']) : () => {};
     if (!onScreen(cardRect) || !screen) {
       // Card scrolled away: just fade the page out over the list.

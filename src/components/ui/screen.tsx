@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { goBackOrParent } from '@/lib/nav-back';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Children, isValidElement, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -125,7 +125,7 @@ export function TopBar({ title, right, onBack }: { title?: string; right?: React
       <IconButton
         icon="chevron-back"
         label="Retour"
-        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
+        onPress={onBack ?? goBackOrParent}
       />
       <T variant="h3" numberOfLines={1} style={styles.topTitle}>
         {title ?? ''}

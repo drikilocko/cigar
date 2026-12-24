@@ -77,7 +77,8 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
         </View>
       </View>
 
-      <Reveal index={4}>
+      {/* Never hidden behind an animation: this is the only way forward. */}
+      <View style={styles.cta}>
         <Button
           label="Continuer"
           size="lg"
@@ -87,7 +88,7 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
             onDone();
           }}
         />
-      </Reveal>
+      </View>
     </View>
   );
 }
@@ -95,6 +96,7 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'space-between', backgroundColor: colors.bg },
   inner: { gap: spacing.xl, width: '100%', maxWidth: 460, alignSelf: 'center' },
+  cta: { width: '100%', maxWidth: 460, alignSelf: 'center' },
   brand: { fontFamily: fonts.display, fontSize: 22, color: colors.gold, letterSpacing: -0.6 },
   title: { fontFamily: fonts.display, fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text, marginTop: spacing.xxl },
   sub: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, marginTop: spacing.sm },

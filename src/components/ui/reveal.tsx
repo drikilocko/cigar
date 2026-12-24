@@ -91,6 +91,14 @@ if (web) {
     lastWasBack = back;
     if (!back && !shown.has(path)) {
       epoch = Date.now();
+      // A page slide is running: it carries the page whole and the fallback would stop at once.
+      // Skipping it also skips pageRoot()'s forced layout (~230 ms at 6x CPU) inside the slide's
+      // frozen frame, which delayed the start of the animation.
+      if (slideRemaining() > 0) {
+        observer?.disconnect();
+        shown.add(path);
+        return;
+      }
       stale = pageRoot();
       armPageFallback();
     }
@@ -108,8 +116,19 @@ if (web) {
   if (!reduced) setTimeout(armPageFallback, 0);
 }
 
+let holdUntil = 0;
+/**
+ * The next blocks to mount (for `ms`) appear in place, no entrance: an in-page swap such as the
+ * Cigares « Ma cave / Explorer » switch remounts the whole Screen, and re-revealing it would
+ * blank the page then fade the header and content in again under the user's finger.
+ */
+export function holdReveals(ms = 700) {
+  holdUntil = Date.now() + ms;
+}
+
 function freshPage() {
   if (!web) return true;
+  if (Date.now() < holdUntil) return false;
   const path = window.location.pathname;
   if (shown.has(path) && lastWasBack) return false;
   if (!marking) {
@@ -162,7 +181,9 @@ function useInView(ref: React.RefObject<unknown>, onEnter?: (el: Element) => voi
           io.disconnect();
         }
       },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.01 },
+      // No negative bottom margin: a block pinned to the bottom of a page that doesn't scroll
+      // (e.g. the « Continuer » button of the first-launch language step) must still appear.
+      { rootMargin: '0px', threshold: 0.01 },
     );
     io.observe(el);
     return () => io.disconnect();

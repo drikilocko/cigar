@@ -30,7 +30,9 @@ import { CompareCheck, useComparePick } from './compare';
  * `replace`: swap the current page (cigar → similar cigar) so Back never has to unwind a chain.
  */
 export function openCigar(id: string, { replace = false }: { replace?: boolean } = {}) {
-  rememberCigar(id);
+  // Recorded once the detail page covers the list: inserting the « Vus récemment » rail right
+  // away re-laid the list out under the card's morph (visible jump behind the opening page).
+  setTimeout(() => rememberCigar(id), 900);
   const to = { pathname: '/cigar/[id]', params: { id } } as const;
   if (replace) router.replace(to);
   else router.push(to);

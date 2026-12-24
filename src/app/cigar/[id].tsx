@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { goBackOrParent } from '@/lib/nav-back';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -34,7 +35,7 @@ import { money, relativeDays } from '@/lib/format';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 
-const goBack = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'explore' } }));
+const goBack = goBackOrParent;
 
 /** Height of the floating action bar (without the safe-area inset). */
 const BAR_H = 76;

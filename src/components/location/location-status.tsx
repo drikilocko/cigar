@@ -1,7 +1,7 @@
 /** Settings › Préférences: current location access, with the same help as the forms. */
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { checkLocation, locateSession, type LocFailure, type PermissionStatus } from '@/lib/location';
 import { colors, fonts, spacing } from '@/theme';
@@ -17,12 +17,24 @@ const LABEL: Record<PermissionStatus, string> = {
   unsupported: 'Non disponible',
 };
 
+// Last known permission state: later visits render the final layout on the first frame
+// instead of a spinner row that grows into the help panel (layout jump).
+let lastSt: PermissionStatus | 'checking' = 'checking';
+// Web: the permission query is cheap and never prompts, so warm it as soon as the module loads.
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  void checkLocation().then((s) => {
+    if (lastSt === 'checking') lastSt = s;
+  });
+}
+
 export function LocationStatus() {
-  const [st, setSt] = useState<PermissionStatus | 'checking'>('checking');
+  const [st, setSt] = useState<PermissionStatus | 'checking'>(lastSt);
   const [fail, setFail] = useState<LocFailure | null>(null);
 
   const refresh = useCallback(async () => {
-    setSt(await checkLocation());
+    const next = await checkLocation();
+    lastSt = next;
+    setSt(next);
   }, []);
   useEffect(() => {
     refresh();

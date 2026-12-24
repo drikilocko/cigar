@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button, Chip, EmptyState, Screen, StickyBar } from '@/components/ui';
@@ -38,7 +38,10 @@ export function CaveView({ head, onExplore }: { head: ReactNode; onExplore: () =
   // A humidor used as filter may have been deleted meanwhile.
   const filter = ['all', 'ready', 'empty', 'low'].includes(picked) || humidors.some((h) => h.id === picked) ? picked : 'all';
 
-  const q = query.trim();
+  // The field shows each keystroke at once; the (heavy) result list follows at low priority,
+  // interruptible, so typing never waits for a whole grid re-render (low-end phones).
+  const deferredQuery = useDeferredValue(query);
+  const q = deferredQuery.trim();
   const searching = q.length > 0;
   const allRows = useMemo(() => buildRows(items, logs), [items, logs]);
   const rows = useMemo<CigarRow[]>(() => {

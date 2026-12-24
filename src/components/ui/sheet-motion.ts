@@ -25,10 +25,12 @@ export const SHEET_IN_MS = 420;
 export const SHEET_OUT_MS = 220;
 
 const kf = (from: object, to: object) => [{ '0%': from, '100%': to }];
-const UP = kf({ transform: [{ translateY: '100%' }] }, { transform: [{ translateY: '0%' }] });
-const DOWN = kf({ transform: [{ translateY: '0%' }] }, { transform: [{ translateY: '100%' }] });
-const POP_IN = kf({ opacity: 0, transform: [{ translateY: 18 }, { scale: 0.97 }] }, { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] });
-const POP_OUT = kf({ opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] }, { opacity: 0, transform: [{ translateY: 12 }, { scale: 0.98 }] });
+// Transforms as CSS strings: react-native-web drops transform ARRAYS inside keyframes (the
+// @keyframes came out empty, so sheets popped in/out instead of sliding).
+const UP = kf({ transform: 'translateY(100%)' }, { transform: 'translateY(0%)' });
+const DOWN = kf({ transform: 'translateY(0%)' }, { transform: 'translateY(100%)' });
+const POP_IN = kf({ opacity: 0, transform: 'translateY(18px) scale(0.97)' }, { opacity: 1, transform: 'translateY(0px) scale(1)' });
+const POP_OUT = kf({ opacity: 1, transform: 'translateY(0px) scale(1)' }, { opacity: 0, transform: 'translateY(12px) scale(0.98)' });
 const FADE_IN = kf({ opacity: 0 }, { opacity: 1 });
 const FADE_OUT = kf({ opacity: 1 }, { opacity: 0 });
 

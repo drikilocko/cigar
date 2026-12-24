@@ -10,7 +10,7 @@ import { itemCover } from '@/lib/photo-gallery';
 import { Chip, T, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { money, shortDate } from '@/lib/format';
-import { DESKTOP_GUTTER, useIsDesktop, useSidebarWidth } from '@/lib/layout';
+import { DESKTOP_GUTTER, SIDEBAR_MARGIN, useIsDesktop, useSidebarWidth } from '@/lib/layout';
 import { fold } from '@/lib/text';
 import { daysResting, stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -273,7 +273,9 @@ export function useGridWidth() {
   const desktop = useIsDesktop();
   const sidebarW = useSidebarWidth();
   const [measured, setMeasured] = useState(0);
-  const estimate = desktop ? Math.min(width - sidebarW - DESKTOP_GUTTER * 2, 1200) : Math.min(width, 720) - CAVE_GUTTER * 2;
+  // Same width as the real container (sidebar + its margin + gutters): the first frame already has
+  // the final card size, no reflow when onLayout lands.
+  const estimate = desktop ? Math.min(width - sidebarW - SIDEBAR_MARGIN - DESKTOP_GUTTER * 2, 1200) : Math.min(width, 720) - CAVE_GUTTER * 2;
   const w = measured || estimate;
   return {
     ...gridLayout(w, desktop),

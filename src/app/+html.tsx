@@ -39,6 +39,7 @@ body{position:fixed;inset:0;width:100%}
 input,textarea,select{font-size:16px}
 @media (pointer:coarse){input,textarea,select{font-size:16px!important}}
 html{touch-action:manipulation}
+*{overscroll-behavior-x:none}
 *{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}
 @supports (corner-shape:superellipse(1.6)){*{corner-shape:superellipse(1.6)}}
 ${FONT_FACES}

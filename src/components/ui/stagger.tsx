@@ -24,7 +24,8 @@ const DURATION = 220;
 
 const kf = (dx: number) =>
   ({
-    animationKeyframes: [{ '0%': { opacity: 0, transform: [{ translateX: dx }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }] } }],
+    // String transforms: react-native-web drops transform arrays inside keyframes.
+    animationKeyframes: [{ '0%': { opacity: 0, transform: `translateX(${dx}px)` }, '100%': { opacity: 1, transform: 'translateX(0px)' } }],
     animationDuration: `${DURATION}ms`,
     animationTimingFunction: EASE,
     animationFillMode: 'both',

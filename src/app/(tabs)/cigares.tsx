@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useDeferredValue, useEffect } from 'react';
 
 import { CaveView } from '@/components/cellar/cave-view';
 import { CigaresHead, isCigaresView, type CigaresView } from '@/components/cigares/shared';
+import { holdReveals } from '@/components/ui/reveal';
 import { DiscoverView } from '@/components/discover/browser';
 import { useStore } from '@/store';
 
@@ -26,13 +27,17 @@ export default function Cigares() {
 
   const setView = useCallback(
     (v: CigaresView) => {
+      holdReveals();
       updateSettings({ cigaresView: v });
       router.setParams({ view: v });
     },
     [updateSettings],
   );
 
+  // The segmented control flips at once; mounting the other segment (a whole grid) follows at
+  // low priority, so the tap answers immediately even on slow phones.
+  const shown = useDeferredValue(view);
   const head = <CigaresHead view={view} onView={setView} />;
-  if (view === 'cave') return <CaveView head={head} onExplore={() => setView('explore')} />;
+  if (shown === 'cave') return <CaveView head={head} onExplore={() => setView('explore')} />;
   return <DiscoverView mode="tab" head={head} onSeeCave={() => setView('cave')} />;
 }
