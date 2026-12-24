@@ -14,19 +14,22 @@ import { isAutomated } from '@/i18n/lang';
 import { useStore } from '@/store';
 import { colors, radius, spacing } from '@/theme';
 
-const SLIDES: { icon: IconName; title: string; body: string }[] = [
+const SLIDES: { icon: IconName; image: number; title: string; body: string }[] = [
   {
     icon: 'file-tray-stacked',
+    image: AMBIENCE_IMAGES.portfolio,
     title: 'Votre cave,\nenfin maîtrisée',
     body: 'Stock, repos, valeur et humidors, au même endroit.',
   },
   {
     icon: 'flame',
+    image: AMBIENCE_IMAGES.journal,
     title: 'Chaque dégustation\nmérite un souvenir',
     body: 'Une note, quelques saveurs : 30 secondes.',
   },
   {
     icon: 'sparkles',
+    image: AMBIENCE_IMAGES.guides[0],
     title: 'Le bon cigare,\nau bon moment',
     body: 'Selon votre temps et votre humeur.',
   },
@@ -61,7 +64,7 @@ export default function Onboarding() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl }]}>
       {/* Full-screen photo behind everything, darkened toward the bottom so the text stays readable. */}
-      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" transition={250} />
+      <Image source={s.image} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" transition={350} />
       <LinearGradient
         colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.75)', '#000000']}
         locations={[0, 0.3, 0.62, 1]}
@@ -75,9 +78,6 @@ export default function Onboarding() {
       </View>
 
       <Stagger key={i} dir={dir} style={styles.slide}>
-      <Pressable style={styles.badge} onPress={() => setI((i + 1) % SLIDES.length)} accessibilityLabel="Écran suivant">
-        <Ionicons name={s.icon} size={26} color={colors.gold} />
-      </Pressable>
 
       <View style={{ gap: spacing.md }}>
         <T variant="hero">{s.title}</T>
@@ -98,7 +98,7 @@ export default function Onboarding() {
 
       {/* Lazy-friendly: the two exits are available on every slide (1 tap to the app). */}
       <View style={{ gap: spacing.sm }}>
-        <Button label={tight ? 'Explorer la démo' : 'Explorer avec des exemples'} size="lg" icon="sparkles" onPress={() => finish(true)} />
+        <Button label={tight ? 'Explorer la démo' : 'Explorer avec des exemples'} size="lg" onPress={() => finish(true)} />
         <Button label="Partir d’une cave vide" size="lg" variant="secondary" onPress={() => finish(false)} />
       </View>
     </View>
@@ -109,10 +109,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'space-between', backgroundColor: colors.bg },
   brand: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40 },
   slide: { flex: 1, justifyContent: 'flex-end', gap: spacing.lg },
-  badge: {
-    width: 56, height: 56, borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center',
-  },
   dotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: spacing.lg, minHeight: 38 },
   dots: { flexDirection: 'row', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, borderCurve: 'continuous', backgroundColor: colors.borderStrong },

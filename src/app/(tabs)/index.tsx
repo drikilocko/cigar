@@ -318,14 +318,16 @@ function ClimateCard({ humidors, readings }: { humidors: Humidor[]; readings: Hu
             }}
             style={({ pressed }) => [styles.climateRow, pressed && { opacity: 0.82 }]}>
             <Image
-              source={idx % 2 === 0 ? AMBIENCE_IMAGES.portfolio : AMBIENCE_IMAGES.journal}
+              source={AMBIENCE_IMAGES.humidors[idx % AMBIENCE_IMAGES.humidors.length]}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
-              transition={220}
+              transition={0}
+              priority="high"
+              cachePolicy="memory-disk"
             />
             <LinearGradient
-              colors={['rgba(8,6,4,0.34)', 'rgba(8,6,4,0.58)', 'rgba(8,6,4,0.88)']}
-              locations={[0, 0.48, 1]}
+              colors={['rgba(8,6,4,0.12)', 'rgba(8,6,4,0.24)', 'rgba(8,6,4,0.52)']}
+              locations={[0, 0.58, 1]}
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.climateContent}>
