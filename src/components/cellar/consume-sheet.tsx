@@ -10,6 +10,7 @@
  * and a 5 s "Annuler" snackbar (MoveUndoToast, mounted at the root) can revert the move.
  */
 import { StaggerElement } from '@/components/ui/stagger';
+import { useSheetMotion } from '@/components/ui/sheet-motion';
 import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -234,8 +235,8 @@ export function ConsumeSheet({
   };
 
   /* ---- Open / close animation ---- */
-  const [progress] = useState(() => new Animated.Value(0));
-  const [drag] = useState(() => new Animated.Value(0));
+  // One motion for open / close / drag (CSS keyframes on web, native driver elsewhere).
+  const motion = useSheetMotion(desktop, desktop ? 48 : winH);
 
   useEffect(() => {
     if (item) {
@@ -249,27 +250,21 @@ export function ConsumeSheet({
       setPrice('');
       setDetailed(false);
       setPlace(null);
-      drag.setValue(0);
-      progress.setValue(0);
       setVisible(true);
+      motion.open();
       if (saveLocation) locate(false);
       else setLoc('off');
-      requestAnimationFrame(() =>
-        Animated.spring(progress, { toValue: 1, damping: 22, stiffness: 210, mass: 0.9, useNativeDriver: native }).start(),
-      );
     } else if (visible) {
       animateOut();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
 
-  const animateOut = (after?: () => void) => {
-    Animated.timing(progress, { toValue: 0, duration: 220, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => {
+  const animateOut = (after?: () => void) =>
+    motion.close(() => {
       setVisible(false);
-      drag.setValue(0);
       after?.();
     });
-  };
   const close = () => {
     reqId.current++;
     animateOut(onClose);
@@ -279,12 +274,9 @@ export function ConsumeSheet({
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-        onPanResponderRelease: (_, g) => {
-          if (g.dy > 110 || g.vy > 1.1) close();
-          else Animated.spring(drag, { toValue: 0, damping: 20, stiffness: 260, useNativeDriver: native }).start();
-        },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: native }).start(),
+        onPanResponderMove: (_, g) => motion.dragTo(g.dy),
+        onPanResponderRelease: (_, g) => motion.release(g.dy, g.vy, close),
+        onPanResponderTerminate: () => motion.release(0, 0, () => {}),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [onClose],
@@ -374,10 +366,6 @@ export function ConsumeSheet({
   if (!visible || !live) return null;
 
   const sheetMaxH = Math.round(winH * (desktop ? 0.84 : 0.88));
-  const translateY = Animated.add(
-    progress.interpolate({ inputRange: [0, 1], outputRange: [desktop ? 48 : winH, 0] }),
-    drag,
-  );
   const name = `${live.brand} ${live.line}`;
   const cover = itemCover(live);
   const img = cover.photoUri ? { uri: cover.photoUri } : cover.image;
@@ -561,7 +549,7 @@ export function ConsumeSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, motion.backdrop]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer" />
       </Animated.View>
       <KeyboardAvoidingView
@@ -569,14 +557,15 @@ export function ConsumeSheet({
         pointerEvents="box-none"
         style={[StyleSheet.absoluteFill, desktop ? styles.hostDesktop : styles.hostPhone]}>
         <Animated.View
+          ref={motion.ref}
           accessibilityViewIsModal
           style={[
             styles.sheet,
             desktop ? styles.sheetDesktop : styles.sheetPhone,
-            { maxHeight: sheetMaxH, transform: [{ translateY }] },
-            desktop && { opacity: progress },
+            { maxHeight: sheetMaxH },
+            motion.sheet,
           ]}>
-          <Glass radius={SHEET_RADIUS} strong rim />
+          <Glass radius={SHEET_RADIUS} strong rim cheap />
           {/* Header: grabber + progress + back / close (drag zone) */}
           <View {...pan.panHandlers} style={styles.head}>
             <View style={styles.grabber} />

@@ -2,9 +2,10 @@
  * Card → hero "morph" (web only; native keeps its stack slide).
  *
  * One progress value p (0 = card, 1 = hero) drives everything, eased with a fast start and a
- * long damped tail. A fixed overlay (outside React, transform / clip-path / opacity only)
+ * long damped tail. A fixed overlay (outside React, transform / opacity only — compositor)
  * shows the card's own <img> (already decoded) and interpolates:
- *  - the clip rect (card rect → hero rect) and the corner radius (card radius → 0),
+ *  - the clip rect (card rect → hero rect) as a scaled overflow box (its content counter-scaled),
+ *    and the corner radius (card radius → 0),
  *  - the image rect (card "cover" crop → hero "cover" crop, uniform scale) + a slight zoom hump,
  *  - the shading (card bottom fade → hero top / bottom shades).
  * Meanwhile the list stays visible underneath and the detail page fades in over it.
@@ -82,6 +83,63 @@ async function tween(dur: number, frame: (p: number, ms: number) => void, ease =
   }
 }
 
+const PROPS = ['transform', 'opacity', 'border-radius'] as const;
+const KEY = { transform: 'transform', opacity: 'opacity', 'border-radius': 'borderRadius' } as const;
+/** Animations of the morph in flight (cancelled by a safety finish). */
+let running: Animation[] = [];
+
+/**
+ * Same as `tween`, but played by the browser (Web Animations): `frame` is sampled ahead of time
+ * into keyframes for `els` (transform / opacity; border-radius apart), then the motion runs off the
+ * main thread's per-frame work — a long frame (the detail page mounting) no longer stalls or
+ * jerks the morph. The final frame stays as inline style, so nothing jumps when it ends.
+ * `tick` (optional) still runs each frame for cheap bookkeeping (keep the list painted).
+ */
+async function play(dur: number, els: HTMLElement[], frame: (p: number, ms: number) => void, ease = easeOut, tick?: () => void) {
+  const N = 30;
+  // One animation per property: transform / opacity stay on the compositor even when another
+  // property of the same element (border-radius) can't.
+  const kfs = els.map(() => PROPS.map(() => [] as Keyframe[]));
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    frame(ease(t), t * dur);
+    els.forEach((el, k) =>
+      PROPS.forEach((pr, j) => {
+        const v = el.style.getPropertyValue(pr);
+        if (v) kfs[k][j].push({ offset: t, [KEY[pr]]: v });
+      }),
+    );
+  }
+  const anims: Animation[] = [];
+  els.forEach((el, k) =>
+    kfs[k].forEach((f) => {
+      if (f.length < 2 || f.every((x) => x[Object.keys(x)[1]] === f[0][Object.keys(f[0])[1]])) return; // static
+      try {
+        anims.push(el.animate(f, { duration: dur, easing: 'linear' }));
+      } catch {
+        /* engine without WAAPI: the final inline state is already applied */
+      }
+    }),
+  );
+  running.push(...anims);
+  let live = true;
+  if (tick) {
+    const loop = () => {
+      if (!live) return;
+      tick();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+  await Promise.all(anims.map((a) => a.finished.catch(() => {})));
+  live = false;
+  running = running.filter((a) => !anims.includes(a));
+}
+const cancelRunning = () => {
+  running.forEach((a) => a.cancel());
+  running = [];
+};
+
 /** Saves inline style props and gives a restore(). */
 function stash(el: HTMLElement, props: string[]) {
   const old = props.map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)] as const);
@@ -127,8 +185,29 @@ function makeOverlay(o: Origin, hero: Rect) {
   root.dataset.heroMorph = '';
   // Catches every tap / wheel / touch while morphing (interactions locked).
   Object.assign(root.style, { position: 'fixed', inset: '0', zIndex: '2147483000', pointerEvents: 'auto', touchAction: 'none', contain: 'strict' });
+  // Clip = an overflow box at the hero rect, scaled down onto the card; `inner` undoes that
+  // scale so the photo / shades keep their viewport coordinates. Transforms only (compositor).
   const clip = document.createElement('div');
-  Object.assign(clip.style, { position: 'absolute', inset: '0', willChange: 'clip-path', overflow: 'hidden' });
+  Object.assign(clip.style, {
+    position: 'absolute',
+    left: hero.x + 'px',
+    top: hero.y + 'px',
+    width: hero.w + 'px',
+    height: hero.h + 'px',
+    overflow: 'hidden',
+    transformOrigin: '0 0',
+    willChange: 'transform',
+  });
+  const inner = document.createElement('div');
+  Object.assign(inner.style, {
+    position: 'absolute',
+    left: -hero.x + 'px',
+    top: -hero.y + 'px',
+    width: vw + 'px',
+    height: vh + 'px',
+    transformOrigin: `${hero.x}px ${hero.y}px`,
+    willChange: 'transform',
+  });
   const img = document.createElement('img');
   img.src = o.src;
   img.decoding = 'sync';
@@ -164,7 +243,8 @@ function makeOverlay(o: Origin, hero: Rect) {
   const heroShade = shade(`linear-gradient(to bottom, transparent 42%, ${bg}99 68.1%, ${bg}E0 88.4%, ${bg} 100%)`);
   const topPct = Math.min(60, (120 / Math.max(1, hero.h)) * 100);
   const topShade = shade(`linear-gradient(to bottom, rgba(15,11,8,0.55) 0%, transparent ${topPct}%)`);
-  clip.append(img, cardShade, heroShade, topShade);
+  inner.append(img, cardShade, heroShade, topShade);
+  clip.append(inner);
   root.append(clip);
   document.body.append(root);
 
@@ -175,7 +255,13 @@ function makeOverlay(o: Origin, hero: Rect) {
   const set = (p: number, opacity = 1) => {
     const r = lerpRect(card, hero, p);
     const rad = lerp(radius, 0, p);
-    clip.style.clipPath = `inset(${r.y}px ${vw - r.x - r.w}px ${vh - r.y - r.h}px ${r.x}px round ${rad}px)`;
+    const sx = Math.max(1e-3, r.w / hero.w);
+    const sy = Math.max(1e-3, r.h / hero.h);
+    const tx = r.x - hero.x;
+    const ty = r.y - hero.y;
+    clip.style.transform = `translate3d(${tx}px,${ty}px,0) scale(${sx},${sy})`;
+    clip.style.borderRadius = `${rad / sx}px / ${rad / sy}px`;
+    inner.style.transform = `scale(${1 / sx},${1 / sy}) translate3d(${-tx}px,${-ty}px,0)`;
     // Image: cover crop interpolated (same aspect, uniform scale) + slight zoom hump (0 at both ends).
     const i = lerpRect(icRect, ih, p);
     const z = 1 + 0.04 * Math.sin(Math.PI * p);
@@ -192,6 +278,7 @@ function makeOverlay(o: Origin, hero: Rect) {
   };
   return {
     root,
+    els: [root, clip, inner, img, cardShade, heroShade, topShade],
     set,
     setCard(rect: Rect, rad: number) {
       card = rect;
@@ -249,6 +336,7 @@ function neighbours(card: HTMLElement) {
   }
   list.forEach((n) => (n.el.style.willChange = 'transform, opacity'));
   return {
+    els: list.map((n) => n.el),
     set(p: number) {
       for (const n of list) {
         n.el.style.transform = `translate3d(${n.tx * p}px,${n.ty * p}px,0)`;
@@ -342,6 +430,7 @@ async function runOpen(hero: HTMLElement, o: Pending) {
   const finish = () => {
     if (done) return;
     done = true;
+    cancelRunning();
     ov.remove();
     restoreCard();
     restoreScreen();
@@ -353,14 +442,18 @@ async function runOpen(hero: HTMLElement, o: Pending) {
   };
   const safety = setTimeout(finish, SAFETY_MS);
   try {
-    await tween(OPEN_MS, (p, ms) => {
-      if (done) return;
-      under?.hold();
-      ov.set(p);
-      push?.set(p);
-      // Detail page fades in over the last ~60 %.
-      if (screen) screen.style.opacity = String(clamp((ms / OPEN_MS - 0.4) / 0.6));
-    });
+    await play(
+      OPEN_MS,
+      [...ov.els, ...(push?.els ?? []), ...(screen ? [screen] : [])],
+      (p, ms) => {
+        ov.set(p);
+        push?.set(p);
+        // Detail page fades in over the last ~60 %.
+        if (screen) screen.style.opacity = String(clamp((ms / OPEN_MS - 0.4) / 0.6));
+      },
+      easeOut,
+      () => under?.hold(),
+    );
     if (done) return;
     // The real hero photo is the same (cached) source: make sure it painted before handing off.
     const real = hero.querySelector('img');
@@ -465,6 +558,7 @@ async function runClose(hero: HTMLElement, o: Origin, navigate: () => void, dx: 
   let restoreScreen = () => {};
   let push: ReturnType<typeof neighbours> | null = null;
   const finish = () => {
+    cancelRunning();
     lock.remove();
     ov?.remove();
     push?.restore();
@@ -515,15 +609,21 @@ async function runClose(hero: HTMLElement, o: Origin, navigate: () => void, dx: 
       ov.set(1);
     } else {
       ov.set(1, 0);
-      await tween(100, (p) => ov!.set(1, p), (t) => t);
+      await play(100, ov.els, (p) => ov!.set(1, p), (t) => t, () => under?.hold());
     }
-    await tween(CLOSE_MS, (p, ms) => {
-      under?.hold();
-      ov!.set(1 - p);
-      push?.set(1 - p);
-      if (dx) ov!.root.style.transform = `translate3d(${dx * (1 - p)}px,0,0)`;
-      if (screen) screen.style.opacity = String(1 - clamp(ms / 220));
-    });
+    const o2 = ov;
+    await play(
+      CLOSE_MS,
+      [...o2.els, ...push.els, ...(screen ? [screen] : [])],
+      (p, ms) => {
+        o2.set(1 - p);
+        push?.set(1 - p);
+        if (dx) o2.root.style.transform = `translate3d(${dx * (1 - p)}px,0,0)`;
+        if (screen) screen.style.opacity = String(1 - clamp(ms / 220));
+      },
+      easeOut,
+      () => under?.hold(),
+    );
     restoreCard();
     restoreCard = () => {};
     go();

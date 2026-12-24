@@ -1,74 +1,60 @@
 /**
- * Stagger — the elements of a pop-up / step arrive one after another.
+ * Stagger — the content of a pop-up step.
  *
  *   <Stagger key={step} dir={dir}> … </Stagger>
  *
- * Each direct child fades in and slides (up when dir = 0, from the right when going forward
- * dir = 1, from the left when going back dir = -1), 45 ms apart. Change the `key` to replay it
- * (e.g. on « Suivant »). Web: pure CSS keyframes (compositor, no JS per frame); native:
- * Animated on the native driver. Reduced motion: no animation.
+ * Opening (dir = 0): NO animation of its own — the content rides with the sheet as one block
+ * (a sheet that slides up while its rows also fade in late reads as a double, jerky motion).
+ * Step change (dir = 1 « Suivant », -1 « Retour »): the direct children slide in from the
+ * right / left in one short, fluid motion (220 ms, 25 ms apart, max 4 offsets). Change the `key`
+ * to replay it. Web: pure CSS keyframes (compositor); native: Animated on the native driver.
+ * The item is marked `data-stagger` so no enclosing cascade animates its pieces a second time.
  */
 import { Children, isValidElement, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Easing, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { cascade, markOwn } from './cascade';
+import { markOwn } from './cascade';
 
 const web = Platform.OS === 'web';
 const reduced = web && typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const EASE = 'cubic-bezier(.2,.8,.2,1)';
-const GAP_MS = 45;
-const MAX_STAGGER = 9;
+const EASE = 'cubic-bezier(.22,1,.36,1)';
+const GAP_MS = 25;
+const MAX_STAGGER = 4;
+const DURATION = 220;
 
-const kf = (dx: number, dy: number) => [
-  { '0%': { opacity: 0, transform: [{ translateX: dx }, { translateY: dy }, { scale: 0.985 }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] } },
-];
+const kf = (dx: number) =>
+  ({
+    animationKeyframes: [{ '0%': { opacity: 0, transform: [{ translateX: dx }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }] } }],
+    animationDuration: `${DURATION}ms`,
+    animationTimingFunction: EASE,
+    animationFillMode: 'both',
+  }) as unknown as ViewStyle;
+// Compiled styles: react-native-web ignores `animationKeyframes` in inline styles.
+const KF = StyleSheet.create({ fwd: kf(22), back: kf(-22) });
 
 function Item({ children, index, dir, style }: { children: ReactNode; index: number; dir: number; style?: StyleProp<ViewStyle> }) {
-  const dx = dir * 28;
-  const dy = dir === 0 ? 14 : 0;
+  const still = reduced || dir === 0;
   const delay = Math.min(index, MAX_STAGGER) * GAP_MS;
-  const a = useRef(new Animated.Value(web || reduced ? 1 : 0)).current;
+  const a = useRef(new Animated.Value(web || still ? 1 : 0)).current;
   const ref = useRef<ComponentRef<typeof View>>(null);
-  // Web: the item's own texts / rows / chips follow it, a few tens of ms apart.
   useEffect(() => {
-    if (!web || reduced) return;
-    markOwn(ref.current, 'stagger');
-    cascade(ref.current as unknown as Element, delay + 70, 8, false);
-  }, [delay]);
-  useEffect(() => {
-    if (web || reduced) return;
-    Animated.timing(a, { toValue: 1, duration: 380, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [a, delay]);
-  if (reduced) return <View style={style}>{children}</View>;
+    if (web) markOwn(ref.current, 'stagger');
+    if (web || still) return;
+    Animated.timing(a, { toValue: 1, duration: DURATION, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [a, delay, still]);
+  if (still) return <View ref={ref} style={style}>{children}</View>;
   if (web)
     return (
       <View
         ref={ref}
-        style={[
-          style,
-          {
-            animationKeyframes: kf(dx, dy),
-            animationDuration: '420ms',
-            animationTimingFunction: EASE,
-            animationDelay: `${delay}ms`,
-            animationFillMode: 'both',
-          } as unknown as ViewStyle,
-        ]}>
+        style={[style, dir > 0 ? KF.fwd : KF.back, delay ? ({ animationDelay: `${delay}ms` } as unknown as ViewStyle) : null]}>
         {children}
       </View>
     );
+  const dx = (dir > 0 ? 1 : -1) * 22;
   return (
     <Animated.View
-      style={[
-        style,
-        {
-          opacity: a,
-          transform: [
-            { translateX: a.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
-            { translateY: a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) },
-          ],
-        },
-      ]}>
+      style={[style, { opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) }] }]}>
       {children}
     </Animated.View>
   );

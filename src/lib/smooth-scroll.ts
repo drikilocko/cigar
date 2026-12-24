@@ -47,8 +47,14 @@ export function useSmoothScroll(ref: RefObject<ScrollHost | unknown>) {
     let raf = 0;
     let last = 0;
     let writing = false;
+    let gTarget: EventTarget | null = null;
+    let gDir = 0;
+    let gTime = -1e9;
+    let gSelf = false;
+    let max = -1;
 
-    const limit = () => Math.max(0, node.scrollHeight - node.clientHeight);
+    // scrollHeight forces a layout: read it once per glide, not on every wheel tick.
+    const limit = () => (max >= 0 ? max : (max = Math.max(0, node.scrollHeight - node.clientHeight)));
     const tick = (t: number) => {
       const dt = last ? Math.min(64, t - last) : 16.7;
       last = t;
@@ -61,6 +67,7 @@ export function useSmoothScroll(ref: RefObject<ScrollHost | unknown>) {
       else {
         raf = 0;
         last = 0;
+        max = -1;
       }
     };
 
@@ -68,9 +75,21 @@ export function useSmoothScroll(ref: RefObject<ScrollHost | unknown>) {
       if (e.ctrlKey || e.defaultPrevented) return;
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // horizontal rails / trackpad swipes
       const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * node.clientHeight : e.deltaY;
-      if (scrollsItself(e.target as Element, node, dy)) return;
+      // The inner-scroller test reads styles / sizes up the tree: once per gesture, not per wheel
+      // event (a trackpad fires ~60 events / s, each forcing a style + layout pass).
+      const now = e.timeStamp;
+      if (e.target !== gTarget || Math.sign(dy) !== gDir || now - gTime > 180) {
+        gTarget = e.target;
+        gDir = Math.sign(dy);
+        gSelf = scrollsItself(e.target as Element, node, dy);
+      }
+      gTime = now;
+      if (gSelf) return;
       e.preventDefault();
-      if (!raf) current = target = node.scrollTop;
+      if (!raf) {
+        current = target = node.scrollTop;
+        max = -1;
+      }
       target = Math.max(0, Math.min(limit(), target + dy * WHEEL_MULT));
       if (!raf) raf = requestAnimationFrame(tick);
     };
@@ -80,7 +99,10 @@ export function useSmoothScroll(ref: RefObject<ScrollHost | unknown>) {
         writing = false;
         return;
       }
-      if (!raf) current = target = node.scrollTop;
+      if (!raf) {
+        current = target = node.scrollTop;
+        max = -1;
+      }
     };
 
     node.addEventListener('wheel', onWheel, { passive: false });

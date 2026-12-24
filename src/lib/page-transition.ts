@@ -1,6 +1,7 @@
-import { use, useLayoutEffect } from 'react';
+import { use, useEffect, useLayoutEffect } from 'react';
 import { Platform } from 'react-native';
 import { router } from 'expo-router';
+import { useRouteNode, type RouteNode } from 'expo-router/build/Route';
 import { createImperativeRouter } from 'expo-router/build/global-state/router';
 import { RoutingQueueApiContext, type RoutingQueueApi } from 'expo-router/build/global-state/routingQueueContext';
 
@@ -12,8 +13,8 @@ import { isMorphing } from '@/lib/hero-morph';
  * Every navigation in Expo Router (router.push/replace/back/navigate, <Link>, TabTrigger,
  * browser back/forward) goes through ONE routing queue (`enqueue`). We wrap it: the intent is
  * applied inside `document.startViewTransition`, so the browser snapshots the old page first,
- * then we wait for the new route to render (pathname change + 2 frames, max 600 ms) and the
- * CSS below slides the two snapshots:
+ * then we wait for the new route to render (pathname change, its blocks on screen, DOM quiet,
+ * on-screen pictures decoded; capped) and the CSS below slides the two snapshots:
  *   forward : old page → -30 % (scale .97, dimmed), new page ← from the right
  *   back    : old page → off to the right (on top), new page ← from -30 %
  * Direction: back intents (Retour / GO_BACK / POP / browser back to the previous page) = back;
@@ -94,6 +95,19 @@ function domQuiet(quiet: number, cap: number) {
     setTimeout(check, quiet);
   });
 }
+/** On-screen pictures of the arriving page: lazy ones in a page that was hidden have not even
+ * started loading. Kick them and wait until decoded (or `cap` ms). */
+function imagesReady(cap: number) {
+  const pending: Promise<unknown>[] = [];
+  for (const img of Array.from(document.images)) {
+    if (img.complete || !img.getClientRects().length) continue;
+    const r = img.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) continue;
+    img.loading = 'eager';
+    pending.push(img.decode().catch(() => {}));
+  }
+  return pending.length ? Promise.race([Promise.all(pending), wait(cap)]) : Promise.resolve();
+}
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let running = false;
 let slideUntil = 0;
@@ -168,13 +182,12 @@ function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
     // until the DOM goes quiet so the slide carries the real page, never a black one.
     if (to !== from || pop) {
       await newContent(before, 600);
-      await domQuiet(24, 300);
-    }
-    // Blocks of the arriving page that are on screen show up now (they slide in with the page,
-    // not black then popping in at the end).
-    if (to !== from) {
-      window.dispatchEvent(new Event('vitola:slide-in'));
-      await wait(16);
+      // Blocks of the arriving page that are on screen show up now (they slide in with the
+      // page, not black then popping in at the end), then one quiet window covers both the
+      // page's last renders and that re-render; on-screen pictures get a short head start so
+      // they don't cross-fade in once the page has landed.
+      if (to !== from) window.dispatchEvent(new Event('vitola:slide-in'));
+      await Promise.all([domQuiet(16, 250), imagesReady(140)]);
     }
     html.dataset.pt = direction(intent, from, to);
     // Content reveals wait for the slide (one moving layer at a time = no dropped frames).
@@ -232,12 +245,52 @@ if (web) {
 }
 
 /**
+ * Production web splits every route into its own chunk (app.json asyncRoutes). A route opened
+ * for the first time then suspends: chunk download + React's 300 ms Suspense reveal throttle →
+ * the tap freezes ~350 ms before the slide (or the slide carries an empty page). Once the app
+ * is idle, load every route chunk, one at a time: `loadRoute()` then returns the module
+ * synchronously and the screen renders on the first pass.
+ */
+function warmRoutes(root: RouteNode) {
+  const queue: RouteNode[] = [];
+  const walk = (n: RouteNode) => {
+    if (n.type === 'route' || n.type === 'layout') queue.push(n);
+    n.children?.forEach(walk);
+  };
+  walk(root);
+  const idle = (cb: () => void) => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(cb, { timeout: 1000 });
+    else setTimeout(cb, 30);
+  };
+  const next = () => {
+    const n = queue.shift();
+    if (!n) return;
+    try {
+      const r = n.loadRoute() as unknown;
+      if (r && typeof (r as Promise<unknown>).then === 'function') (r as Promise<unknown>).then(() => idle(next), () => idle(next));
+      else idle(next);
+    } catch {
+      idle(next);
+    }
+  };
+  setTimeout(() => idle(next), 2000);
+}
+let warmed = false;
+
+/**
  * Call once in the root layout (before any early return). Web: routes every navigation
  * through the push transition. Native: no-op (the Stack's platform animation is used).
  */
 export function usePageTransitions() {
   const api = use(RoutingQueueApiContext);
+  const node = useRouteNode();
   if (web && api) install(api);
+  useEffect(() => {
+    if (!web || !node || warmed) return;
+    warmed = true;
+    warmRoutes(node);
+  }, [node]);
   useLayoutEffect(() => {
     // The imperative `router` was bound to the original enqueue before we wrapped it.
     if (web && api) Object.assign(router, createImperativeRouter(api.enqueue, api.setTransitionMode));

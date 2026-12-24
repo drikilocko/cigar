@@ -53,7 +53,7 @@ const hasOwnTransform = (st: StyleProp<ViewStyle>) => !!(StyleSheet.flatten(st) 
 
 /** Web: CSS transition (no JS per frame) — quick press-in, springy release (overshoot curve). */
 const WebPressable = forwardRef<View, FxPressableProps>(function WebPressable(
-  { pressFx = true, pressScale, style, onLayout, disabled, ...rest },
+  { pressFx = true, pressScale, style, onPressIn, disabled, ...rest },
   ref,
 ) {
   const small = useRef(false);
@@ -63,10 +63,15 @@ const WebPressable = forwardRef<View, FxPressableProps>(function WebPressable(
       ref={ref as never}
       {...rest}
       disabled={disabled}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        small.current = Math.max(width, height) <= 56;
-        onLayout?.(e);
+      // Size read once at press time (not an onLayout per pressable: hundreds of observed nodes
+      // re-measured on every list mount / resize).
+      onPressIn={(e) => {
+        const el = e.currentTarget as unknown as HTMLElement | null;
+        if (el?.getBoundingClientRect) {
+          const r = el.getBoundingClientRect();
+          small.current = Math.max(r.width, r.height) <= 56;
+        }
+        onPressIn?.(e);
       }}
       style={(state) => {
         const own = resolve(style, state);

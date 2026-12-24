@@ -257,7 +257,9 @@ export const CigarCard = memo(function CigarCard({
   useMorphCard(imgRef);
   const effectiveImage = photoUri ? { uri: photoUri } : image ?? DEFAULT_CIGAR_IMAGE;
   return (
-    <Reveal auto>
+    // One piece: no inner text cascade per card (it measured every card's children mid-scroll
+    // and made the texts animate a second time after the card).
+    <Reveal auto cascade={false}>
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}

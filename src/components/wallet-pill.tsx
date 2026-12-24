@@ -326,7 +326,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
     <MotionModal onClose={onClose} backdropLabel="Fermer le portefeuille">
       {(close) => (
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
-        <Glass strong radius={28} />
+        <Glass strong radius={28} cheap />
         <View style={styles.grabber} />
         <View style={styles.head}>
           <View style={styles.headIcon}>

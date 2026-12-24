@@ -53,7 +53,7 @@ export function FilterSheet({
   return (
     <MotionModal visible={visible} onClose={onClose} backdropLabel="Fermer les filtres">
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
-        <Glass strong radius={28} />
+        <Glass strong radius={28} cheap />
         <View style={styles.grabber} />
         <View style={styles.head}>
           <Text style={styles.title}>Filtres</Text>

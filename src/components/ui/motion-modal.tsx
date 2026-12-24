@@ -12,14 +12,10 @@
  * (positioned as before, e.g. absolute bottom). Inside, call `useSheetClose()` for buttons that
  * should close with the animation. `centered` = desktop dialog style: fade + small rise + scale.
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Easing, Modal, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Modal, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { cascade } from './cascade';
-
-const native = Platform.OS !== 'web';
-const reduced =
-  Platform.OS === 'web' && typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import { useSheetMotion } from './sheet-motion';
 
 /** A downward drag inside a list that is not at its top scrolls the list, it doesn't close the sheet. */
 function insideScrolledList(target: unknown): boolean {
@@ -51,39 +47,20 @@ export function MotionModal({
 }) {
   const { height: winH } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
-  const progress = useRef(new Animated.Value(0)).current;
-  const drag = useRef(new Animated.Value(0)).current;
+  const motion = useSheetMotion(centered, centered ? 24 : winH);
   const closing = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const content = useRef<ComponentRef<typeof View>>(null);
-  const [opens, setOpens] = useState(0);
-
-  const animateIn = useCallback(() => {
-    closing.current = false;
-    drag.setValue(0);
-    progress.setValue(0);
-    if (reduced) return progress.setValue(1);
-    Animated.spring(progress, { toValue: 1, damping: 24, stiffness: 230, mass: 0.9, overshootClamping: true, useNativeDriver: native }).start();
-  }, [drag, progress]);
-
-  const animateOut = useCallback(
-    (then: () => void) => {
-      if (reduced) return then();
-      Animated.timing(progress, { toValue: 0, duration: 230, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => then());
-    },
-    [progress],
-  );
 
   // Parent-controlled visibility (visible prop toggles).
   useEffect(() => {
     if (visible) {
+      closing.current = false;
       setMounted(true);
-      setOpens((n) => n + 1);
-      animateIn();
+      motion.open();
     } else if (mounted && !closing.current) {
       closing.current = true;
-      animateOut(() => setMounted(false));
+      motion.close(() => setMounted(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -92,18 +69,11 @@ export function MotionModal({
   const requestClose = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    animateOut(() => {
+    motion.close(() => {
       setMounted(false);
       onCloseRef.current();
     });
-  }, [animateOut]);
-
-  // Web: a sheet built without <Stagger> (new ones included) still shows its pieces one by one.
-  useEffect(() => {
-    if (native || reduced || !mounted) return;
-    const el = content.current as unknown as HTMLElement | null;
-    if (el && !el.querySelector('[data-stagger]')) cascade(el, centered ? 60 : 110, 12, false);
-  }, [opens, mounted, centered]);
+  }, [motion]);
 
   // Escape on web.
   useEffect(() => {
@@ -113,41 +83,28 @@ export function MotionModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [mounted, requestClose]);
 
+  const live = useRef({ motion, requestClose, dragToClose, centered });
+  live.current = { motion, requestClose, dragToClose, centered };
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (e, g) =>
-        dragToClose && !centered && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4 && !insideScrolledList(e.nativeEvent.target),
-      onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 110 || g.vy > 0.9) requestClose();
-        else Animated.spring(drag, { toValue: 0, damping: 20, stiffness: 280, useNativeDriver: native }).start();
-      },
-      onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: native }).start(),
+        live.current.dragToClose && !live.current.centered && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4 && !insideScrolledList(e.nativeEvent.target),
+      onPanResponderMove: (_, g) => live.current.motion.dragTo(g.dy),
+      onPanResponderRelease: (_, g) => live.current.motion.release(g.dy, g.vy, live.current.requestClose),
+      onPanResponderTerminate: () => live.current.motion.release(0, 0, () => {}),
     }),
   ).current;
 
   if (!mounted) return null;
 
-  const sheetMotion = centered
-    ? {
-        opacity: progress,
-        transform: [
-          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-          { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
-        ],
-      }
-    : {
-        transform: [{ translateY: Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [winH, 0] }), drag) }],
-      };
-
   return (
     <Modal visible transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <CloseCtx.Provider value={requestClose}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, motion.backdrop]}>
           <Pressable onPress={requestClose} accessibilityLabel={backdropLabel} style={[StyleSheet.absoluteFill, NO_FX]} />
         </Animated.View>
-        <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, sheetMotion]} {...pan.panHandlers}>
-          <View ref={content} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        <Animated.View ref={motion.ref} pointerEvents="box-none" style={[StyleSheet.absoluteFill, motion.sheet]} {...pan.panHandlers}>
+          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
             {typeof children === 'function' ? children(requestClose) : children}
           </View>
         </Animated.View>

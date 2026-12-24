@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stagger } from '@/components/ui/stagger';
+import { useSheetMotion } from '@/components/ui/sheet-motion';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -12,7 +13,6 @@ import { colors, fonts, radius, spacing } from '@/theme';
 import type { CollectionItem, Humidor } from '@/types';
 
 const SHEET_RADIUS = 30;
-const native = Platform.OS !== 'web';
 
 /**
  * Bulk move: tick cigars of one humidor, pick a destination, one "Déplacer".
@@ -39,14 +39,9 @@ export function MoveSheet({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   // undefined = not chosen yet; null = "Sans humidor".
   const [dest, setDest] = useState<string | null | undefined>(others.length === 1 ? others[0].id : undefined);
-  const [progress] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    Animated.spring(progress, { toValue: 1, friction: 9, tension: 70, useNativeDriver: native }).start();
-  }, [progress]);
-
-  const close = () =>
-    Animated.timing(progress, { toValue: 0, duration: 180, useNativeDriver: native }).start(() => onClose());
+  const motion = useSheetMotion(desktop, desktop ? 24 : height);
+  useEffect(() => motion.open(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => motion.close(onClose);
 
   const all = selected.size === items.length && items.length > 0;
   const toggle = (id: string) => {
@@ -69,23 +64,23 @@ export function MoveSheet({
     close();
   };
 
-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [desktop ? 24 : height, 0] });
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, motion.backdrop]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer" />
       </Animated.View>
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, desktop ? styles.hostDesktop : styles.hostPhone]}>
         <Animated.View
+          ref={motion.ref}
           accessibilityViewIsModal
           style={[
             styles.sheet,
             desktop ? styles.sheetDesktop : styles.sheetPhone,
-            { maxHeight: height * (desktop ? 0.8 : 0.88), transform: [{ translateY }] },
-            desktop && { opacity: progress },
+            { maxHeight: height * (desktop ? 0.8 : 0.88) },
+            motion.sheet,
           ]}>
-          <Glass radius={SHEET_RADIUS} strong rim />
+          <Glass radius={SHEET_RADIUS} strong rim cheap />
           <View style={styles.head}>
             {!desktop && <View style={styles.grabber} />}
             <View style={styles.titleRow}>

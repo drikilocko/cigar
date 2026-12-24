@@ -52,7 +52,8 @@ function armPageFallback() {
   observer?.disconnect();
   const until = Date.now() + 1500;
   const check = () => {
-    if (Date.now() > until) return observer?.disconnect();
+    // A page slide carries the page whole: nothing cascades in once it has landed.
+    if (Date.now() > until || slideRemaining() > 0) return observer?.disconnect();
     const root = pageRoot();
     if (!root || root === stale) return;
     observer?.disconnect();

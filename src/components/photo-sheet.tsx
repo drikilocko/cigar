@@ -190,7 +190,7 @@ export function PhotoSheet({
             desktop && { maxWidth: Math.min(460, winW - 48) },
           ]}
           accessibilityViewIsModal>
-          <Glass radius={radius.xl} strong />
+          <Glass radius={radius.xl} strong cheap />
           <View style={styles.inner}>
             <Stagger>
               {!desktop && <View key="grab" style={styles.grab} />}

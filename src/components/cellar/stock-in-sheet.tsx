@@ -11,12 +11,12 @@
  * Not-owned catalogue cigar: the same sheet in « Ajouter à ma cave » mode creates the item.
  */
 import { StaggerElement } from '@/components/ui/stagger';
+import { useSheetMotion } from '@/components/ui/sheet-motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
-  Easing,
   KeyboardAvoidingView,
   Modal,
   PanResponder,
@@ -44,7 +44,6 @@ import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CatalogCigar, CollectionItem, StockInReason } from '@/types';
 
-const native = Platform.OS !== 'web';
 const SHEET_RADIUS = 30;
 const MAX_QTY = 999;
 
@@ -175,8 +174,8 @@ export function StockInSheet({ target, onClose }: { target: Target | null; onClo
   const step = STEPS[stepIdx];
 
   /* ---- Open / close animation ---- */
-  const [progress] = useState(() => new Animated.Value(0));
-  const [drag] = useState(() => new Animated.Value(0));
+  // One motion for open / close / drag (CSS keyframes on web, native driver elsewhere).
+  const motion = useSheetMotion(desktop, desktop ? 48 : winH);
 
   useEffect(() => {
     if (target) {
@@ -193,37 +192,28 @@ export function StockInSheet({ target, onClose }: { target: Target | null; onClo
       setNote('');
       setWhen('today');
       setHumidorId(it?.humidorId ?? humidors[0]?.id);
-      drag.setValue(0);
-      progress.setValue(0);
       setVisible(true);
-      requestAnimationFrame(() =>
-        Animated.spring(progress, { toValue: 1, damping: 22, stiffness: 210, mass: 0.9, useNativeDriver: native }).start(),
-      );
+      motion.open();
     } else if (visible) {
       animateOut();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  const animateOut = (after?: () => void) => {
-    Animated.timing(progress, { toValue: 0, duration: 220, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => {
+  const animateOut = (after?: () => void) =>
+    motion.close(() => {
       setVisible(false);
-      drag.setValue(0);
       after?.();
     });
-  };
   const close = () => animateOut(onClose);
 
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-        onPanResponderRelease: (_, g) => {
-          if (g.dy > 110 || g.vy > 1.1) close();
-          else Animated.spring(drag, { toValue: 0, damping: 20, stiffness: 260, useNativeDriver: native }).start();
-        },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: native }).start(),
+        onPanResponderMove: (_, g) => motion.dragTo(g.dy),
+        onPanResponderRelease: (_, g) => motion.release(g.dy, g.vy, close),
+        onPanResponderTerminate: () => motion.release(0, 0, () => {}),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [onClose],
@@ -316,7 +306,6 @@ export function StockInSheet({ target, onClose }: { target: Target | null; onClo
   if (!visible || !cur || (!item && !cat)) return null;
 
   const sheetMaxH = Math.round(winH * (desktop ? 0.84 : 0.88));
-  const translateY = Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [desktop ? 48 : winH, 0] }), drag);
   const name = item ? `${item.brand} ${item.line}` : `${cat!.brand} ${cat!.line}`;
   const img = cigarImage(item?.catalogId ?? cat?.id)?.src;
   const r = STOCK_IN_REASONS[reason];
@@ -526,7 +515,7 @@ export function StockInSheet({ target, onClose }: { target: Target | null; onClo
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, motion.backdrop]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer" />
       </Animated.View>
       <KeyboardAvoidingView
@@ -534,15 +523,16 @@ export function StockInSheet({ target, onClose }: { target: Target | null; onClo
         pointerEvents="box-none"
         style={[StyleSheet.absoluteFill, desktop ? styles.hostDesktop : styles.hostPhone]}>
         <Animated.View
+          ref={motion.ref}
           accessibilityViewIsModal
           testID="stockin-sheet"
           style={[
             styles.sheet,
             desktop ? styles.sheetDesktop : styles.sheetPhone,
-            { maxHeight: sheetMaxH, transform: [{ translateY }] },
-            desktop && { opacity: progress },
+            { maxHeight: sheetMaxH },
+            motion.sheet,
           ]}>
-          <Glass radius={SHEET_RADIUS} strong rim />
+          <Glass radius={SHEET_RADIUS} strong rim cheap />
           <View {...pan.panHandlers} style={styles.head}>
             <View style={styles.grabber} />
             <View style={styles.progress}>

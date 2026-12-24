@@ -67,7 +67,7 @@ export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onCl
     <MotionModal visible={visible} onClose={onClose} centered>
       <View style={styles.center} pointerEvents="box-none">
         <View style={styles.card}>
-          <Glass strong radius={28} />
+          <Glass strong radius={28} cheap />
           <Stagger style={styles.layer}>
             <View style={styles.head}>
               <View style={styles.headIcon}>

@@ -685,7 +685,23 @@ function useWarmTabs() {
   useEffect(() => {
     if (warm) return;
     const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    const go = () => setWarm(true);
+    const go = () => {
+      setWarm(true);
+      // The tab router only renders routes that are in its state: an unvisited tab is not there,
+      // so `lazy: false` alone mounts nothing. PRELOAD adds it (same route key the tap will
+      // focus → the real page is already built, hidden, and the slide starts at once).
+      const here = typeof window !== 'undefined' ? window.location.pathname : '';
+      if (TABS.some((t) => t.href === here))
+        for (const t of TABS) if (t.href !== here) try { router.prefetch(t.href); } catch { /* not ready: lazy mount */ }
+      // Their pictures are `loading="lazy"`: hidden, they never load, then cross-fade in after
+      // the slide. Fetch them now (web).
+      setTimeout(() => {
+        if (typeof document === 'undefined') return;
+        let n = 0;
+        for (const img of Array.from(document.images))
+          if (!img.complete && img.loading === 'lazy' && !img.getClientRects().length && n++ < 40) img.loading = 'eager';
+      }, 800);
+    };
     const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 2000 }) : go()), 1500);
     return () => clearTimeout(t);
   }, [warm]);
