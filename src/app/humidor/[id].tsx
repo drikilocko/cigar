@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { ChipGroup, Field, confirmAction, formStyles, notify, parseNum } from '@/components/cellar/form';
+import { confirmAction, formStyles } from '@/components/cellar/form';
 import { MoveSheet } from '@/components/cellar/move-sheet';
 import { QuickReading, readingText, sameAsLastLabel, saveReading, staleLabel } from '@/components/cellar/quick-reading';
 import { HumidityChart } from '@/components/cellar/humidity-chart';
@@ -11,7 +12,6 @@ import { MoreToggle } from '@/components/more-toggle';
 import {
   Button,
   Card,
-  Chip,
   EmptyState,
   IconButton,
   Screen,
@@ -28,15 +28,12 @@ import { isInRange, useStore, valueOf } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Humidor } from '@/types';
 
-const KINDS: Humidor['kind'][] = ['Bureau', 'Armoire', 'Tupperdor', 'Cave', 'Voyage'];
-
 export default function HumidorDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const humidor = useStore((s) => s.humidors.find((h) => h.id === id));
   const allReadings = useStore((s) => s.readings);
   const allItems = useStore((s) => s.items);
   const addReading = useStore((s) => s.addReading);
-  const updateHumidor = useStore((s) => s.updateHumidor);
   const removeHumidor = useStore((s) => s.removeHumidor);
   const removeReading = useStore((s) => s.removeReading);
   const updateItem = useStore((s) => s.updateItem);
@@ -44,12 +41,9 @@ export default function HumidorDetail() {
 
   const [readingOpen, setReadingOpen] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
   // Narrow phones (≤ 380 px): shorter labels so the wide-tracked captions never overflow their tiles.
   const narrow = useWindowDimensions().width < 380;
-  const [draft, setDraft] = useState({ hMin: '', hMax: '', tMin: '', tMax: '', cap: '', name: '' });
-  const [draftKind, setDraftKind] = useState<Humidor['kind']>('Armoire');
 
   const backToList = () =>
     router.canGoBack() ? router.back() : router.replace('/humidor');
@@ -119,40 +113,8 @@ export default function HumidorDetail() {
     });
   };
 
-  const startEdit = () => {
-    setDraft({
-      hMin: String(humidor.targetHumidityMin),
-      hMax: String(humidor.targetHumidityMax),
-      tMin: String(humidor.targetTempMin),
-      tMax: String(humidor.targetTempMax),
-      cap: String(humidor.capacity),
-      name: humidor.name,
-    });
-    setDraftKind(humidor.kind);
-    setEditing(true);
-  };
-
-  const saveEdit = () => {
-    const [a, b, c, d, cap] = [draft.hMin, draft.hMax, draft.tMin, draft.tMax, draft.cap].map(parseNum);
-    if (!draft.name.trim()) {
-      notify('Nom requis', 'Donnez un nom à votre humidor.');
-      return;
-    }
-    if ([a, b, c, d, cap].some((n) => !Number.isFinite(n)) || a >= b || c >= d || cap <= 0) {
-      notify('Valeurs invalides', 'Vérifiez que chaque minimum est inférieur à son maximum.');
-      return;
-    }
-    updateHumidor(humidor.id, {
-      name: draft.name.trim(),
-      kind: draftKind,
-      targetHumidityMin: a,
-      targetHumidityMax: b,
-      targetTempMin: c,
-      targetTempMax: d,
-      capacity: Math.round(cap),
-    });
-    setEditing(false);
-  };
+  /** Same 3-step flow as the creation (photo · infos · climat), prefilled. */
+  const startEdit = () => router.push({ pathname: '/humidor/new', params: { editId: humidor.id } });
 
   const addCigar = () => router.push({ pathname: '/item/new', params: { humidorId: humidor.id } });
 
@@ -177,9 +139,20 @@ export default function HumidorDetail() {
         <TopBar
           title={humidor.name}
           onBack={backToList}
+          right={
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <IconButton icon="create-outline" label="Modifier l’humidor" onPress={startEdit} />
+              <IconButton icon="trash-outline" label="Supprimer l’humidor" onPress={onDelete} />
+            </View>
+          }
         />
       }>
       <View onLayout={onHeadLayout}>
+      {!!humidor.photoUri && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Modifier l’humidor" onPress={startEdit} style={styles.photo}>
+          <Image source={{ uri: humidor.photoUri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} />
+        </Pressable>
+      )}
       <T variant="small" style={{ marginTop: spacing.sm }}>
         {humidor.kind} · {count}/{humidor.capacity} cigares · {money(value, currency)}
       </T>
@@ -241,42 +214,18 @@ export default function HumidorDetail() {
         <>
 
       {/* Target range */}
-      <SectionHeader title="Réglages" action={editing ? undefined : 'Modifier'} onAction={startEdit} />
-      {editing ? (
-        <Card style={{ gap: spacing.lg }}>
-          <Field label="Nom" value={draft.name} onChangeText={(v) => setDraft((d) => ({ ...d, name: v }))} />
-          <ChipGroup label="Type">
-            {KINDS.map((k) => (
-              <Chip key={k} label={k} selected={draftKind === k} onPress={() => setDraftKind(k)} />
-            ))}
-          </ChipGroup>
-          <View style={formStyles.row}>
-            <Field label="Humidité min" value={draft.hMin} onChangeText={(v) => setDraft((d) => ({ ...d, hMin: v }))} keyboardType="decimal-pad" />
-            <Field label="Humidité max" value={draft.hMax} onChangeText={(v) => setDraft((d) => ({ ...d, hMax: v }))} keyboardType="decimal-pad" />
-          </View>
-          <View style={formStyles.row}>
-            <Field label="Temp. min" value={draft.tMin} onChangeText={(v) => setDraft((d) => ({ ...d, tMin: v }))} keyboardType="decimal-pad" />
-            <Field label="Temp. max" value={draft.tMax} onChangeText={(v) => setDraft((d) => ({ ...d, tMax: v }))} keyboardType="decimal-pad" />
-          </View>
-          <Field label="Capacité" value={draft.cap} onChangeText={(v) => setDraft((d) => ({ ...d, cap: v }))} keyboardType="number-pad" />
-          <View style={formStyles.actions}>
-            <Button label="Annuler" variant="secondary" onPress={() => setEditing(false)} style={formStyles.actionShort} />
-            <Button label="Enregistrer" icon="checkmark" onPress={saveEdit} style={formStyles.actionLong} />
-          </View>
-        </Card>
-      ) : (
-        <Card style={styles.rangeCard}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T variant="caption" numberOfLines={1}>Humidité</T>
-            <Text style={styles.rangeValue}>{humidor.targetHumidityMin}–{humidor.targetHumidityMax} %</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T variant="caption" numberOfLines={1}>{narrow ? 'Temp.' : 'Température'}</T>
-            <Text style={styles.rangeValue}>{humidor.targetTempMin}–{humidor.targetTempMax} °C</Text>
-          </View>
-        </Card>
-      )}
+      <SectionHeader title="Réglages" action="Modifier" onAction={startEdit} />
+      <Card style={styles.rangeCard}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T variant="caption" numberOfLines={1}>Humidité</T>
+          <Text style={styles.rangeValue}>{humidor.targetHumidityMin}–{humidor.targetHumidityMax} %</Text>
+        </View>
+        <View style={styles.divider} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T variant="caption" numberOfLines={1}>{narrow ? 'Temp.' : 'Température'}</T>
+          <Text style={styles.rangeValue}>{humidor.targetTempMin}–{humidor.targetTempMax} °C</Text>
+        </View>
+      </Card>
 
       {/* Recent readings */}
       {recent.length > 0 && (
@@ -394,6 +343,7 @@ function BigTile({
 }
 
 const styles = StyleSheet.create({
+  photo: { height: 180, marginTop: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.surface },
   tiles: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xxl },
   bigTile: { flex: 1, minWidth: 0, gap: 6, backgroundColor: '#211B14', borderColor: '#3A2E1E' },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },

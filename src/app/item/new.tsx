@@ -22,6 +22,7 @@ import {
 import { Button, Card, Chip, CigarThumb, T, tap } from '@/components/ui';
 import { Stagger } from '@/components/ui/stagger';
 import { MoreToggle } from '@/components/more-toggle';
+import { PhotoPicker, StepFooter, StepIndicator } from '@/components/cellar/create-steps';
 import { CATALOG, catalogById } from '@/data/catalog';
 import { cigarImage } from '@/data/cigar-images';
 import { money } from '@/lib/format';
@@ -45,7 +46,8 @@ const NO_HUMIDOR = '';
 const DATE_MEMORY_MS = 6 * 3_600_000;
 const SYMBOL = { EUR: '€', USD: '$' } as const;
 
-type Step = 'pick' | 'manual' | 'details' | 'done';
+type Step = 'pick' | 'manual' | 'photo' | 'details' | 'done';
+const STEPS = ['Cigare', 'Photo', 'Détails'];
 type Saved = { id: string; name: string; qty: number; restocked: boolean };
 
 const sameIdentity = (i: CollectionItem, c: { brand: string; line: string; vitola: Vitola }) =>
@@ -69,6 +71,7 @@ export default function NewItem() {
   const alertThreshold = useStore((s) => s.settings.defaultAlertThreshold ?? 2);
   const addItem = useStore((s) => s.addItem);
   const addLot = useStore((s) => s.addLot);
+  const updateItem = useStore((s) => s.updateItem);
 
   // ?restock=<itemId>: add a lot to that card, prefilled from its last purchase.
   const restock = useMemo(() => (params.restock ? items.find((i) => i.id === params.restock) : undefined), [items, params.restock]);
@@ -81,9 +84,9 @@ export default function NewItem() {
   /** The user chose "Créer une carte séparée" although the cigar is already in the cave. */
   const [separate, setSeparate] = useState(false);
   const [saved, setSaved] = useState<Saved>();
-  /** Photo + notes are optional: folded away so the purchase is 3 fields and one button. */
+  /** Notes are optional: folded away so the purchase is 3 fields and one button. */
   const [more, setMore] = useState(false);
-  const ORDER: Step[] = ['pick', 'manual', 'details', 'done'];
+  const ORDER: Step[] = ['pick', 'manual', 'photo', 'details', 'done'];
   const [dir, setDir] = useState(0);
   const [prevStep, setPrevStep] = useState(step);
   if (prevStep !== step) {
@@ -154,7 +157,7 @@ export default function NewItem() {
   // Already in the cave? Then the purchase becomes a new lot on that card (no duplicate card).
   const existing = useMemo(() => {
     if (restock) return items.find((i) => i.id === restock.id);
-    if (step !== 'details') return undefined;
+    if (step !== 'details' && step !== 'photo') return undefined;
     return (catalog && items.find((i) => i.catalogId === catalog.id)) ?? items.find((i) => sameIdentity(i, identity));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restock, step, catalog, items, identity.brand, identity.line, identity.vitola]);
@@ -174,7 +177,7 @@ export default function NewItem() {
     setCatalog(c);
     setSeparate(false);
     setPrice(fmtNum(c.priceSingle));
-    setStep('details');
+    setStep('photo');
   };
 
   const startManual = (prefill?: string) => {
@@ -192,6 +195,16 @@ export default function NewItem() {
     const uris = await getPhotos(source, remaining);
     if (uris.length) setPhotoUris((current) => [...current, ...uris].slice(0, MAX_USER_PHOTOS));
   };
+  /** « Reprendre » / « Changer »: replaces the main photo (picker opened inside the tap on web). */
+  const replaceMain = (source: 'camera' | 'library') => {
+    void getPhotos(source, 1).then((uris) => {
+      if (uris[0]) setPhotoUris((current) => [uris[0], ...current.slice(1)]);
+    });
+  };
+  // Optional photo; a licensed catalog photo (or the card already in the cave) is pre-selected.
+  const catalogImg = cigarImage(catalog?.id);
+  const photoSource = photoUris[0] ? { uri: photoUris[0] } : catalogImg ? catalogImg.src : existing?.photoUri ? { uri: existing.photoUri } : undefined;
+  const hasPhoto = !!photoSource;
 
   const manualValid = brand.trim().length > 0 && line.trim().length > 0;
   const name = `${identity.brand} ${identity.line}`.trim();
@@ -206,6 +219,7 @@ export default function NewItem() {
     rememberDate({ iso: purchasedAt, at: Date.now() });
     if (target) {
       addLot(target.id, lot);
+      if (photoUris[0] && !target.photoUri) updateItem(target.id, { photoUri: photoUris[0], photos: photoUris.slice(1) });
       // A direct restock (alert, cigar sheet, scan) goes straight back to where it came from.
       if (restock) return close();
       setSaved({ id: target.id, name, qty, restocked: true });
@@ -247,7 +261,8 @@ export default function NewItem() {
   };
 
   const back = () => {
-    if (step === 'details' && !preset) setStep(catalog ? 'pick' : 'manual');
+    if (step === 'details' && !preset && !restock) setStep('photo');
+    else if (step === 'photo') setStep(catalog ? 'pick' : 'manual');
     else if (step === 'manual') setStep('pick');
     else close();
   };
@@ -259,6 +274,8 @@ export default function NewItem() {
         ? narrow ? 'Ajouter' : 'Ajouter à ma cave'
         : step === 'manual'
           ? narrow ? 'Identité' : 'Saisie manuelle'
+          : step === 'photo'
+            ? 'Photo'
           : target ? (narrow ? 'Stock' : 'Ajouter au stock') : narrow ? 'Achat' : 'Nouveau cigare';
 
   const header = (
@@ -273,24 +290,37 @@ export default function NewItem() {
 
   const manualLabel = query.trim() ? `Créer « ${query.trim()} »` : 'Saisie manuelle';
 
+  // Guided flow: 1 Cigare (catalog or manual) · 2 Photo · 3 Détails. Restock / preset open on Détails.
+  const guided = !restock && !preset && step !== 'done';
+  const stepIndex = step === 'photo' ? 1 : step === 'details' ? 2 : 0;
+  const saveLabel = target ? `Ajouter ${qty} au stock` : narrow ? 'Enregistrer' : 'Enregistrer dans ma cave';
+  const footer =
+    step === 'manual' ? (
+      <StepFooter onBack={back} label="Continuer" disabled={!manualValid} onPress={() => setStep('photo')} />
+    ) : step === 'photo' ? (
+      <StepFooter onBack={back} label={hasPhoto ? 'Continuer' : 'Passer'} onPress={() => setStep('details')} />
+    ) : step === 'details' ? (
+      <StepFooter onBack={guided ? back : undefined} label={saveLabel} icon="checkmark" disabled={!identity.brand} onPress={save} />
+    ) : null;
+
   return (
     <View style={styles.root}>
       {header}
+      {guided && (
+        <View style={styles.content}>
+          <StepIndicator steps={STEPS} current={stepIndex} />
+        </View>
+      )}
       <ScrollView
+        style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}>
-        {(step === 'manual' || (step === 'details' && !preset && !restock)) && (
-          <Pressable onPress={back} style={styles.backLink} hitSlop={8} accessibilityRole="button">
-            <Ionicons name="chevron-back" size={16} color={colors.gold} />
-            <Text style={styles.backText}>{step === 'manual' ? 'Retour au catalogue' : 'Changer de cigare'}</Text>
-          </Pressable>
-        )}
+        contentContainerStyle={[styles.content, { paddingBottom: footer ? spacing.xxl : insets.bottom + spacing.xxxl }]}>
 
         {step === 'pick' && (
           <Stagger key="pick" dir={dir}>
-            <T variant="h2" style={{ marginTop: spacing.xl }}>Quel cigare ?</T>
+            <T variant="h2" style={{ marginTop: guided ? spacing.sm : spacing.xl }}>Quel cigare ?</T>
             <View style={styles.search}>
               <Ionicons name="search" size={18} color={colors.textFaint} />
               <TextInput
@@ -380,7 +410,51 @@ export default function NewItem() {
                 <Chip key={s} label={s} selected={strength === s} onPress={() => setStrength(s)} />
               ))}
             </ChipGroup>
-            <Button label="Continuer" icon="arrow-forward" size="lg" disabled={!manualValid} onPress={() => setStep('details')} />
+          </Stagger>
+        )}
+
+        {step === 'photo' && (
+          <Stagger key={`photo-${catalog?.id ?? 'manual'}`} dir={dir} style={formStyles.section}>
+            <View>
+              <T variant="h2">Photo du cigare</T>
+              <T variant="small" numberOfLines={1}>{identity.brand} · {identity.line}</T>
+            </View>
+            <PhotoPicker
+              source={photoSource}
+              badge={!photoUris[0] && catalogImg ? 'Photo du catalogue' : !photoUris[0] && existing?.photoUri ? 'Photo de votre cave' : undefined}
+              onCamera={() => replaceMain('camera')}
+              onLibrary={() => replaceMain('library')}
+              onRemove={photoUris.length ? () => setPhotoUris((current) => current.slice(1)) : undefined}
+              hint="Photographiez votre cigare ou sa boîte."
+            />
+            {photoUris.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoPreviewRow}>
+                {photoUris.map((uri, index) => (
+                  <View key={uri} style={styles.photoPreview}>
+                    <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    <View style={styles.photoLabel}>
+                      <Text style={styles.photoLabelText}>{index === 0 ? 'Principale' : `Photo ${index + 1}`}</Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Supprimer la photo ${index + 1}`}
+                      onPress={() => setPhotoUris((current) => current.filter((_, i) => i !== index))}
+                      style={styles.photoRemove}>
+                      <Ionicons name="close" size={14} color={colors.text} />
+                    </Pressable>
+                  </View>
+                ))}
+                {photoUris.length < MAX_USER_PHOTOS && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ajouter une photo"
+                    onPress={() => void addPhotos('library')}
+                    style={[styles.photoPreview, styles.photoAdd]}>
+                    <Ionicons name="add" size={28} color={colors.gold} />
+                  </Pressable>
+                )}
+              </ScrollView>
+            )}
           </Stagger>
         )}
 
@@ -425,68 +499,13 @@ export default function NewItem() {
                   ))}
                 </ChipGroup>
 
-                <MoreToggle open={more || photoUris.length > 0 || !!notes} onToggle={() => setMore((o) => !o)} label="Photo et notes" />
-                {(more || photoUris.length > 0 || !!notes) && (
-                  <Stagger style={{ gap: spacing.lg }}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoPreviewRow}>
-                      {photoUris.map((uri, index) => (
-                        <View key={uri} style={styles.photoPreview}>
-                          <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                          <View style={styles.photoLabel}>
-                            <Text style={styles.photoLabelText}>{index === 0 ? 'Principale' : `Photo ${index + 1}`}</Text>
-                          </View>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Supprimer la photo ${index + 1}`}
-                            onPress={() => setPhotoUris((current) => current.filter((_, i) => i !== index))}
-                            style={styles.photoRemove}>
-                            <Ionicons name="close" size={14} color={colors.text} />
-                          </Pressable>
-                        </View>
-                      ))}
-                      {photoUris.length < MAX_USER_PHOTOS && (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Ajouter une photo"
-                          onPress={() => void addPhotos('library')}
-                          style={[styles.photoPreview, styles.photoAdd]}>
-                          <Ionicons name="add" size={28} color={colors.gold} />
-                        </Pressable>
-                      )}
-                    </ScrollView>
-                    {/* Native camera or gallery (same pickers as the cigar sheet). */}
-                    <View style={formStyles.actions}>
-                      <Button
-                        label="Prendre une photo"
-                        icon="camera-outline"
-                        variant="secondary"
-                        style={formStyles.actionShort}
-                        disabled={photoUris.length >= MAX_USER_PHOTOS}
-                        onPress={() => void addPhotos('camera')}
-                      />
-                      <Button
-                        label="Choisir dans la galerie"
-                        icon="images-outline"
-                        variant="secondary"
-                        style={formStyles.actionShort}
-                        disabled={photoUris.length >= MAX_USER_PHOTOS}
-                        onPress={() => void addPhotos('library')}
-                      />
-                    </View>
-                    <T variant="small">{photoUris.length}/{MAX_USER_PHOTOS} photos · Vous pouvez sélectionner plusieurs photos dans la galerie.</T>
-                    <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Cave, occasion, cadeau…" />
-                  </Stagger>
+                <MoreToggle open={more || !!notes} onToggle={() => setMore((o) => !o)} label="Notes" />
+                {(more || !!notes) && (
+                  <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Cave, occasion, cadeau…" />
                 )}
               </>
             )}
 
-            <Button
-              label={target ? `Ajouter ${qty} au stock` : narrow ? 'Enregistrer' : 'Enregistrer dans ma cave'}
-              icon="checkmark"
-              size="lg"
-              onPress={save}
-              disabled={!identity.brand}
-            />
           </Stagger>
         )}
 
@@ -511,6 +530,7 @@ export default function NewItem() {
           </Stagger>
         )}
       </ScrollView>
+      {footer}
     </View>
   );
 }

@@ -97,6 +97,8 @@ export interface Humidor {
   targetHumidityMax: number;
   targetTempMin: number;
   targetTempMax: number;
+  /** Photo of the humidor (JPEG data URI), taken at creation. */
+  photoUri?: string;
   createdAt: string;
 }
 

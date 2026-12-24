@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card, EmptyState, IconButton, Screen, T, TopBar } from '@/components/ui';
+import { AMBIENCE_IMAGES } from '@/data/editorial-images';
 import { QuickReading, staleLabel } from '@/components/cellar/quick-reading';
 import { useSnackbar, type Snack } from '@/components/undo-snackbar';
-import { AMBIENCE_IMAGES } from '@/data/editorial-images';
 import { isInRange, latestReading, stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Humidor, HumidorReading } from '@/types';
@@ -72,25 +72,25 @@ const HumidorCard = memo(function HumidorCard({ row, index, onSnack }: { row: HR
   // Only a problem is worth words: out of range, stale or never measured. In range = a green dot.
   const warn = !reading ? 'Jamais relevé' : stale ?? (!ok ? 'Hors plage' : undefined);
   return (
-    <Card padded={false}>
+    <Card padded={false} style={styles.card}>
+      {/* Own photo, else the ambience image, always under a strong dark gradient: the text stands out. */}
+      <Image
+        source={h.photoUri ? { uri: h.photoUri } : AMBIENCE_IMAGES.humidors[index % AMBIENCE_IMAGES.humidors.length]}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={0}
+      />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.72)', 'rgba(0,0,0,0.85)']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Ouvrir ${h.name}${reading ? `, ${reading.humidity} % d’humidité, ${ok ? 'dans la plage' : 'hors plage'}` : ''}`}
         onPress={() => router.push({ pathname: '/humidor/[id]', params: { id: h.id } })}
         style={({ pressed }) => [styles.hBody, pressed && { opacity: 0.85 }]}>
-        {/* Same ambience photos as the Home climate cards, darkened for legibility. */}
-        <Image
-          source={AMBIENCE_IMAGES.humidors[index % AMBIENCE_IMAGES.humidors.length]}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          transition={0}
-          cachePolicy="memory-disk"
-        />
-        <LinearGradient
-          colors={['rgba(8,6,4,0.2)', 'rgba(8,6,4,0.42)', 'rgba(8,6,4,0.78)']}
-          locations={[0, 0.5, 1]}
-          style={StyleSheet.absoluteFill}
-        />
         <View style={styles.hHead}>
           <View style={[styles.dot, { backgroundColor: tone }]} />
           <T variant="h3" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>{h.name}</T>
@@ -154,6 +154,8 @@ function Metric({ icon, value, label }: { icon: 'water-outline' | 'thermometer-o
 
 const styles = StyleSheet.create({
   grid: { gap: spacing.lg, marginTop: spacing.md },
+  // Photo + gradient cover the whole card (body and « Relevé » row): no coffee band underneath.
+  card: { overflow: 'hidden', backgroundColor: '#000' },
   hBody: { padding: spacing.xl, paddingBottom: spacing.lg, gap: spacing.lg, overflow: 'hidden' },
   hHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   dot: { width: 8, height: 8, borderRadius: 4 },
