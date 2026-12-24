@@ -37,7 +37,7 @@ async function search(q: string): Promise<WebImage | null> {
   const url =
     'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*' +
     `&generator=search&gsrnamespace=6&gsrlimit=10&gsrsearch=${encodeURIComponent(`${q} filetype:bitmap`)}` +
-    '&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=720';
+    '&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=500';
   const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
   const j = (await r.json()) as {
     query?: { pages?: Record<string, { index: number; imageinfo?: { thumburl?: string; descriptionurl: string; extmetadata?: Record<string, { value: string }> }[] }> };
