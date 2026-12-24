@@ -77,8 +77,7 @@ Tout le texte est en français.
 Catalogue de l'app (renvoie catalogId uniquement si c'est exactement ce cigare, même format) :
 ${CATALOG.map((c) => `- ${c.id}: ${c.name}`).join('\n')}`;
 
-// « latest » alias: Google keeps it on the current Flash model, so retired versions never break the scan.
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const GEMINI_URL = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 export class ScanError extends Error {
@@ -125,7 +124,8 @@ async function callGemini(image, mediaType, withSchema, model = GEMINI_MODEL) {
 }
 
 // Busy (503) or retired (404) model: try the next one, so a scan rarely fails.
-const MODELS = [...new Set([GEMINI_MODEL, 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest'])];
+// Measured: 3.5 Flash-Lite answers in 1–4 s; Flash takes 4–24 s and is often overloaded.
+const MODELS = [...new Set([GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-flash-latest'])];
 
 export async function scanCigar(image, mediaType) {
   let last;
