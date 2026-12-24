@@ -8,12 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconGlyph } from '@/components/icons';
 import { tap } from '@/components/ui';
 import { PhoneConnectSheet } from '@/components/phone-connect';
-import { useWalletStats, WalletDelta, WalletDock, WalletDockContext, WalletSheet } from '@/components/wallet-pill';
 import { Glass } from '@/components/ui/glass';
 import { SIDEBAR_MARGIN, SIDEBAR_W, useIsDesktop, useSidebarCollapsed, useSidebarWidth } from '@/lib/layout';
 import { useStockAlerts } from '@/lib/alerts';
 import { badgeText, useStockBadge } from '@/lib/app-badge';
-import { money } from '@/lib/format';
 import { useStore } from '@/store';
 import { colors, fonts, gradients, radius, shadow } from '@/theme';
 
@@ -42,16 +40,14 @@ export default function TabsLayout() {
   const narrow = useWindowDimensions().width < NARROW_MAX;
   // Stock alerts → count bubble on "Cigares" (PWA app badge / title prefix: see StockToast, mounted at the root).
   const badge = useStockBadge();
+  const warmTabs = useWarmTabs();
   if (!onboarded) return <Redirect href="/onboarding" />;
 
   if (desktop) return <DesktopTabs badge={badge} />;
 
   return (
-    <WalletDockContext.Provider value>
-    <Tabs style={{ flex: 1, backgroundColor: colors.bg }} options={useWarmTabs()}>
+    <Tabs style={{ flex: 1, backgroundColor: colors.bg }} options={warmTabs}>
       <TabSlot style={{ flex: 1 }} />
-      {/* Portfolio pill: always visible, centred above the glass tab bar. */}
-      <WalletDock bottom={Math.max(insets.bottom, 12) + 70 + 10} />
       <TabList asChild>
         <View nativeID="pt-tabbar" style={StyleSheet.flatten([styles.bar, shadow, narrow && styles.barNarrow, { bottom: Math.max(insets.bottom, 12) }])}>
           {/* iPhone-style glass: Liquid Glass on iOS 26, system blur elsewhere, backdrop-filter on web. */}
@@ -70,7 +66,6 @@ export default function TabsLayout() {
         </View>
       </TabList>
     </Tabs>
-    </WalletDockContext.Provider>
   );
 }
 
@@ -197,6 +192,7 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
   const width = useSidebarWidth();
   const updateSettings = useStore((s) => s.updateSettings);
   const [tip, setTip] = useState<Tip>(null);
+  const warmTabs = useWarmTabs();
   const ctx = {
     collapsed,
     show: (label: string, target: unknown) => {
@@ -213,7 +209,7 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
 
   return (
     <TipCtx.Provider value={ctx}>
-      <Tabs style={{ flex: 1, backgroundColor: colors.bg }} options={useWarmTabs()}>
+      <Tabs style={{ flex: 1, backgroundColor: colors.bg }} options={warmTabs}>
         <TabSlot style={[{ flex: 1, marginLeft: width + SIDEBAR_MARGIN }, widthTransition]} />
         <TabList asChild>
           <View nativeID="pt-sidebar" style={StyleSheet.flatten([styles.sidebar, collapsed && styles.sidebarCollapsed, { width }, widthTransition])}>
@@ -241,7 +237,6 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
                 </View>
               </Pressable>
             </View>
-            <SideWallet />
             {!collapsed && <Text style={styles.sideCaption}>Navigation</Text>}
             {TABS.map((t) => (
               <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
@@ -301,57 +296,6 @@ function SideItem({ icon, label, badge = 0, badgeOut, collapsed, isFocused, onPr
         </>
       )}
     </Pressable>
-  );
-}
-
-/** Portfolio summary under the brand: value, cigars, 30-day additions. Collapsed: wallet icon + tooltip. */
-function SideWallet() {
-  const { collapsed, show, hide } = useContext(TipCtx);
-  const s = useWalletStats();
-  const currency = useStore((st) => st.settings.currency);
-  const [open, setOpen] = useState(false);
-  if (s.empty) return null;
-  const value = money(s.value, currency);
-  const label = `Portefeuille : ${value}, ${s.count} cigare${s.count > 1 ? 's' : ''}`;
-  return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={() => {
-          hide();
-          setOpen(true);
-        }}
-        onHoverIn={(e) => show(`Portefeuille · ${value}`, e.currentTarget)}
-        onHoverOut={hide}
-        style={(st) => {
-          const { pressed, hovered } = st as PressState;
-          return [collapsed ? styles.walletMini : styles.wallet, hovered && styles.walletHover, pressed && { opacity: 0.8 }];
-        }}>
-        {collapsed ? (
-          <Icon name="wallet" size={21} color={colors.gold} fillOpacity={0.26} />
-        ) : (
-          <>
-            <View style={styles.walletHead}>
-              <View style={styles.walletCoin}>
-                <Icon name="wallet" size={16} color={colors.gold} fillOpacity={0.3} />
-              </View>
-              <Text style={styles.walletCaption}>Portefeuille</Text>
-              <Icon name="chevron" size={13} color={colors.textFaint} strokeWidth={2} />
-            </View>
-            <Text style={styles.walletValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-            <View style={styles.walletMetaRow}>
-              <Icon name="cigar" size={15} color={colors.gold} fillOpacity={0.3} />
-              <Text style={styles.walletMeta} numberOfLines={1}>
-                {s.count} cigare{s.count > 1 ? 's' : ''} · {s.refs} réf.
-              </Text>
-            </View>
-            <WalletDelta value={s.value} count={s.count} style={{ top: 12, right: 12 }} />
-          </>
-        )}
-      </Pressable>
-      <WalletSheet visible={open} onClose={() => setOpen(false)} />
-    </>
   );
 }
 

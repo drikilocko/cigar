@@ -23,7 +23,6 @@ import { CinemaHero, HeroBack } from '@/components/cinema-hero';
 import { MoreToggle } from '@/components/more-toggle';
 import { ConsumptionChart } from '@/components/consumption-chart';
 import { useItemGallery } from '@/lib/photo-gallery';
-import { WalletPill } from '@/components/wallet-pill';
 import { FavButton } from '@/components/fav-button';
 import { Icon } from '@/components/icons';
 import { StockBadge } from '@/components/stock-badge';
@@ -195,7 +194,6 @@ export default function ItemDetail() {
         caption={[item.vitola, item.country].filter(Boolean).join(' · ')}
         topRight={
           <>
-            <WalletPill variant={winWidth < 360 ? 'icon' : winWidth < 380 ? 'compact' : undefined} size={44} />
             <StockBadge item={item} corner={false} />
           </>
         }

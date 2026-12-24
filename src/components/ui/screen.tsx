@@ -5,7 +5,7 @@ import { Children, isValidElement, useRef, useState, type ReactNode, type RefObj
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Measure, WalletPill } from '@/components/wallet-pill';
+import { Measure } from '@/components/wallet-pill';
 import { AMBIENCE_IMAGES } from '@/data/editorial-images';
 import { DESKTOP_GUTTER, PAGE_GUTTER, useIsDesktop } from '@/lib/layout';
 import { useSmoothScroll } from '@/lib/smooth-scroll';
@@ -118,8 +118,6 @@ export function TopBar({ title, right, onBack }: { title?: string; right?: React
   const [titleW, setTitleW] = useState(0);
   const [rightW, setRightW] = useState(0);
   const padH = desktop ? DESKTOP_GUTTER - 4 : PAGE_GUTTER;
-  // back (40) + gap · title · gap · [pill · gap(8)] · right
-  const budget = barW ? barW - padH * 2 - 40 - spacing.md - titleW - spacing.md - (right ? rightW + spacing.sm : 0) - 4 : -1;
   return (
     <View
       onLayout={w(setBarW)}
@@ -138,7 +136,6 @@ export function TopBar({ title, right, onBack }: { title?: string; right?: React
         </Measure>
       )}
       <View style={styles.topRight}>
-        <WalletPill budget={budget} />
         {right && (
           <View onLayout={w(setRightW)} style={styles.topActions}>
             {right}
@@ -156,7 +153,6 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
   const [rowW, setRowW] = useState(0);
   const [titleW, setTitleW] = useState(0);
   const [rightW, setRightW] = useState(0);
-  const budget = rowW && titleW ? rowW - titleW - spacing.md - (right ? rightW + spacing.sm : 0) - 2 : -1;
   return (
     <View style={styles.pageTitle} onLayout={w(setRowW)}>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -166,7 +162,6 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
         <T variant="hero" style={narrow && styles.heroNarrow}>{title}</T>
       </Measure>
       <View style={styles.pageRight}>
-        <WalletPill budget={budget} />
         {right && (
           <View onLayout={w(setRightW)} style={styles.topActions}>
             {right}

@@ -8,7 +8,6 @@ import { CatalogCard, ConsumeHost, Rail, StrengthMeter, browse, compact } from '
 import { CinemaHero, HeroBack } from '@/components/cinema-hero';
 import { MoreToggle } from '@/components/more-toggle';
 import { ConsumptionChart } from '@/components/consumption-chart';
-import { WalletPill } from '@/components/wallet-pill';
 import {
   Banner,
   Button,
@@ -160,7 +159,6 @@ export default function CigarDetail() {
           shade={cigar.wrapperShade}
           title={[cigar.brand, cigar.line]}
           caption={[cigar.vitola, cigar.country, cigar.strength].join(' · ')}
-          topRight={<WalletPill variant={winW < 380 ? 'compact' : undefined} size={44} />}
           side={
             <>
               <GlassIcon icon="share-outline" label="Partager" onPress={share} />

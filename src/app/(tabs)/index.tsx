@@ -8,7 +8,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { Icon, type IconGlyph } from '@/components/icons';
 import { CigarRowCard, ConsumeSheet, buildRows, useStockActions } from '@/components/cellar/cigar-list';
 import { Rail, useCardWidth } from '@/components/discover';
-import { Glass, Screen, Stars, T, tap } from '@/components/ui';
+import { Glass, Screen, Stars, StickyBar, T, tap } from '@/components/ui';
+import { WalletPill } from '@/components/wallet-pill';
 import { Avatar } from '@/components/avatar';
 import { MoreToggle } from '@/components/more-toggle';
 import { AMBIENCE_IMAGES } from '@/data/editorial-images';
@@ -40,6 +41,7 @@ export default function Home() {
   const { triggered } = useStockAlerts();
   const desktop = useIsDesktop();
   const compact = useCompact();
+  const winW = useWindowDimensions().width;
   const [more, setMore] = useState(false);
 
   const { value, count } = useMemo(
@@ -58,7 +60,7 @@ export default function Home() {
   const restock = useMemo(() => buildRows(triggered.slice(0, 10).map((a) => a.item), logs), [triggered, logs]);
 
   const lastLog = logs[0];
-  const avatar = compact ? 44 : 50;
+  const avatar = compact || winW < 460 ? 40 : 50;
 
   const actions = (
     <View style={{ gap: spacing.md, flexGrow: 1 }}>
@@ -96,8 +98,10 @@ export default function Home() {
     );
 
   return (
-    <Screen tabs>
-      {/* Header: profile photo + name (→ Réglages), stock alerts. */}
+    <Screen tabs stickyHeaderIndices={[0]}>
+      {/* Sticky header: profile photo + name (→ Réglages), portfolio (top right), stock alerts.
+          The portfolio lives only here now. */}
+      <StickyBar style={styles.stickyHead}>
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
@@ -108,10 +112,12 @@ export default function Home() {
           }}
           style={({ pressed }) => [styles.profile, pressed && styles.pressed]}>
           <Avatar size={avatar} />
-          <Text style={[styles.name, compact && styles.nameCompact]} numberOfLines={1}>
+          <Text style={[styles.name, (compact || winW < 460) && styles.nameCompact]} numberOfLines={1}>
             {settings.userName || greeting()}
           </Text>
         </Pressable>
+        {/* Phones: short value (« 408 € ») so the name keeps its room. */}
+        <WalletPill variant={winW < 360 ? 'icon' : winW < 460 ? 'compact' : 'full'} />
         <HeaderButton
           label={triggered.length ? `Alertes de stock : ${triggered.length} à racheter` : 'Alertes de stock'}
           onPress={() => router.push('/alerts')}>
@@ -123,6 +129,8 @@ export default function Home() {
           )}
         </HeaderButton>
       </View>
+      </StickyBar>
+      <View style={{ height: spacing.lg }} />
 
       {desktop ? (
         <View style={styles.desktopRow}>
@@ -421,7 +429,8 @@ const card = {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
 
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg, marginBottom: spacing.xxl },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stickyHead: { paddingVertical: spacing.sm },
   profile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginRight: spacing.xs },
   name: { flexShrink: 1, fontFamily: fonts.display, fontSize: 26, lineHeight: 31, letterSpacing: -0.5, color: colors.text },
   nameCompact: { fontSize: 21, lineHeight: 26 },
