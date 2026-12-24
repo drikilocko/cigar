@@ -24,9 +24,11 @@ const FONT_FACES = FONTS.map(
 const PRELOAD_FONTS = ['IBMPlexMono_400Regular', 'SpaceGrotesk_700Bold'];
 
 const CRITICAL_CSS = `
-html,body{background:#0F0B08;color:#F6ECDF;margin:0;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+html,body{background:#000000;color:#F6ECDF;margin:0;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 body::before{content:"Vitola";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px/1 SpaceGrotesk_700Bold,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-1px;color:#E6BA6C;z-index:0}
-#root{position:relative;z-index:1}
+html,body{height:100%;overflow:hidden}
+body{position:fixed;inset:0;width:100%}
+#root{position:fixed;inset:0;z-index:1;overflow:hidden;overscroll-behavior:none}
 input,textarea{font-size:16px}
 *{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}
 @supports (corner-shape:superellipse(1.6)){*{corner-shape:superellipse(1.6)}}
@@ -37,13 +39,13 @@ export default function Root({ children }: PropsWithChildren) {
   // SDK 58: scripts, CSS, favicon and metadata arrive through the server document context.
   const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
   return (
-    <html {...htmlAttributes} lang="fr" style={{ backgroundColor: '#0F0B08' }}>
+    <html {...htmlAttributes} lang="fr" style={{ backgroundColor: '#000000' }}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="description" content="Vitola — votre cave à cigares, vos humidors et votre journal de dégustation." />
-        <meta name="theme-color" content="#0F0B08" />
+        <meta name="theme-color" content="#000000" />
         <meta name="color-scheme" content="dark" />
 
         <link rel="manifest" href="/manifest.json" />
@@ -62,7 +64,7 @@ export default function Root({ children }: PropsWithChildren) {
         <style dangerouslySetInnerHTML={{ __html: CRITICAL_CSS }} />
         {headNodes}
       </head>
-      <body {...bodyAttributes} style={{ backgroundColor: '#0F0B08' }}>
+      <body {...bodyAttributes} style={{ backgroundColor: '#000000' }}>
         {children}
         {bodyNodes}
       </body>

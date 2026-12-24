@@ -27,8 +27,8 @@ type Origin = { card: HTMLElement; src: string; nw: number; nh: number; radius: 
 type Pending = Origin & { rect: Rect; t: number };
 
 const web = Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined';
-const OPEN_MS = 820;
-const CLOSE_MS = 720;
+const OPEN_MS = 520;
+const CLOSE_MS = 480;
 /** Hard stop: whatever happens, the overlay never outlives this (never leaves the page locked). */
 const SAFETY_MS = 3200;
 
@@ -38,6 +38,8 @@ let busy = false;
 const origins = new WeakMap<HTMLElement, Origin>();
 /** Mounted heroes, in mount order (the visible one is the last visible). */
 const heroes: HTMLElement[] = [];
+/** Image blocks of every mounted product card (their parent is the card root). */
+const cards = new Set<HTMLElement>();
 
 const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -62,13 +64,20 @@ function visible(el: HTMLElement) {
   return el.isConnected && el.getClientRects().length > 0;
 }
 
-/** Runs `frame(p, ms)` with p eased from `from` to `to` over `dur` ms. */
+/**
+ * Runs `frame(p, ms)` with p eased 0 → 1 over `dur` ms. Frame-based like a per-frame lerp: a
+ * long frame (the detail page rendering) advances at most 34 ms, so the motion pauses
+ * instead of jumping ahead.
+ */
 async function tween(dur: number, frame: (p: number, ms: number) => void, ease = easeOut) {
-  const t0 = await raf();
+  let last = await raf();
+  let ms = 0;
   for (;;) {
     const now = await raf();
-    const t = clamp((now - t0) / dur);
-    frame(ease(t), now - t0);
+    ms += Math.min(34, now - last);
+    last = now;
+    const t = clamp(ms / dur);
+    frame(ease(t), ms);
     if (t >= 1) return;
   }
 }
@@ -199,6 +208,59 @@ function cardRadius(el: HTMLElement) {
   return parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
 }
 
+/** Card side: registers a card image block, so the other cards can be pushed away by a morph. */
+export function useMorphCard(ref: RefObject<unknown>) {
+  useEffect(() => {
+    if (!web) return;
+    const el = ref.current;
+    if (!(el instanceof HTMLElement)) return;
+    cards.add(el);
+    return () => void cards.delete(el);
+  }, [ref]);
+}
+
+/**
+ * The other cards on screen, pushed out of the way by the growing card (same progress p):
+ * same row → out to the left / right, rows above / below → out to the top / bottom (with a
+ * slight spread sideways), fading a little. transform / opacity only. Measure with p = 0.
+ */
+function neighbours(card: HTMLElement) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const c = card.getBoundingClientRect();
+  const cx = c.left + c.width / 2;
+  const cy = c.top + c.height / 2;
+  const list: { el: HTMLElement; tx: number; ty: number; restore: () => void }[] = [];
+  for (const img of cards) {
+    const el = img.parentElement;
+    if (img === card || !el || !img.isConnected || el.contains(card)) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
+    const nx = r.left + r.width / 2;
+    const ny = r.top + r.height / 2;
+    let tx = 0;
+    let ty = 0;
+    if (Math.abs(ny - cy) < c.height / 2) tx = nx < cx ? -(r.right + 16) : vw - r.left + 16;
+    else {
+      ty = ny < cy ? -(r.bottom + 16) : vh - r.top + 16;
+      tx = (nx - cx) * 0.35;
+    }
+    list.push({ el, tx, ty, restore: stash(el, ['transform', 'opacity', 'will-change']) });
+  }
+  list.forEach((n) => (n.el.style.willChange = 'transform, opacity'));
+  return {
+    set(p: number) {
+      for (const n of list) {
+        n.el.style.transform = `translate3d(${n.tx * p}px,${n.ty * p}px,0)`;
+        n.el.style.opacity = String(1 - 0.5 * p);
+      }
+    },
+    restore() {
+      list.forEach((n) => n.restore());
+    },
+  };
+}
+
 /**
  * Card side: call right before navigating to a detail page. `el` = the card's image block
  * (its ref on web is the DOM element). No-op on native / reduced motion / no loaded photo.
@@ -212,6 +274,13 @@ export function captureMorph(el: unknown) {
   pending = { card: el, src: img.currentSrc || img.src, nw: img.naturalWidth, nh: img.naturalHeight, radius: cardRadius(el), rect: toRect(r), t: performance.now() };
 }
 
+/** Reads and clears the capture (a function: the bundler must not alias the module variable). */
+function takePending() {
+  const p = pending;
+  pending = null;
+  return p;
+}
+
 /** Hero side: registers the hero and plays the open morph when it was opened from a card. */
 export function useHeroMorph(ref: RefObject<unknown>) {
   useLayoutEffect(() => {
@@ -219,8 +288,7 @@ export function useHeroMorph(ref: RefObject<unknown>) {
     const el = ref.current;
     if (!(el instanceof HTMLElement)) return;
     heroes.push(el);
-    const p = pending;
-    pending = null;
+    const p = takePending();
     if (p && performance.now() - p.t < 1200 && !busy) void runOpen(el, p);
     return () => {
       const i = heroes.indexOf(el);
@@ -231,8 +299,21 @@ export function useHeroMorph(ref: RefObject<unknown>) {
 
 async function runOpen(hero: HTMLElement, o: Pending) {
   busy = true;
+  // Screen wraps its children in a scroll <Reveal> (fade + rise + scale): the hero must be in its
+  // final place at once (it is under the overlay anyway); the rest of the page keeps its reveal,
+  // which is the "content fades in + rises" part of the morph.
+  const settled = settle(hero);
+  // Keep the list painted (and the detail screen transparent) BEFORE measuring: one layout only.
+  const under = underlay(o.card, hero);
+  under?.hold();
+  const screen = under?.screen ?? null;
+  const restoreScreen = screen ? stash(screen, ['opacity']) : () => {};
+  if (screen) screen.style.opacity = '0';
   const heroRect = toRect(hero.getBoundingClientRect());
   if (!heroRect.w || !heroRect.h) {
+    settled();
+    restoreScreen();
+    under?.release(true);
     busy = false;
     return;
   }
@@ -240,17 +321,10 @@ async function runOpen(hero: HTMLElement, o: Pending) {
   ov.setCard(o.rect, o.radius);
   ov.set(0);
   origins.set(hero, o);
-  const under = underlay(o.card, hero);
-  under?.hold();
-  const screen = under?.screen ?? null;
-  const restoreScreen = screen ? stash(screen, ['opacity']) : () => {};
+  const push = under ? neighbours(o.card) : null;
   const restoreCard = stash(o.card, ['opacity']);
   o.card.style.opacity = '0';
   if (screen) screen.style.opacity = '0';
-  // Page content under the hero: rises 16 px while fading in.
-  const content = hero.parentElement;
-  const restoreContent = content ? stash(content, ['transform']) : () => {};
-  if (content) content.style.transform = 'translate3d(0,16px,0)';
   // Hero copy / controls (everything but the photo pager and the shades) appear at the hand-off.
   const extras = [...hero.children].slice(1).filter((c): c is HTMLElement => c instanceof HTMLElement && !getComputedStyle(c).backgroundImage.includes('gradient'));
   const restoreExtras = extras.map((c) => stash(c, ['opacity', 'transform', 'transition']));
@@ -268,8 +342,9 @@ async function runOpen(hero: HTMLElement, o: Pending) {
     ov.remove();
     restoreCard();
     restoreScreen();
-    restoreContent();
+    settled();
     under?.release(true);
+    push?.restore();
     restoreExtras.forEach((r) => r());
     unlock();
   };
@@ -279,23 +354,25 @@ async function runOpen(hero: HTMLElement, o: Pending) {
       if (done) return;
       under?.hold();
       ov.set(p);
-      if (screen) screen.style.opacity = String(clamp(ms / 360));
-      if (content) content.style.transform = `translate3d(0,${16 * (1 - easeOut(clamp(ms / 600)))}px,0)`;
+      push?.set(p);
+      // Detail page fades in over the last ~60 %.
+      if (screen) screen.style.opacity = String(clamp((ms / OPEN_MS - 0.4) / 0.6));
     });
     if (done) return;
     // The real hero photo is the same (cached) source: make sure it painted before handing off.
     const real = hero.querySelector('img');
     for (let i = 0; i < 20 && real && !(real.complete && real.naturalWidth); i++) await wait(20);
     under?.release(true);
+    push?.restore();
     restoreCard();
     restoreScreen();
-    restoreContent();
+    settled();
     extras.forEach((c) => {
       c.style.transform = 'translate3d(0,16px,0)';
     });
     await raf();
     extras.forEach((c) => {
-      c.style.transition = 'opacity 600ms cubic-bezier(.2,.7,.2,1), transform 600ms cubic-bezier(.2,.7,.2,1)';
+      c.style.transition = 'opacity 360ms cubic-bezier(.2,.7,.2,1), transform 360ms cubic-bezier(.2,.7,.2,1)';
       c.style.opacity = '1';
       c.style.transform = 'translate3d(0,0,0)';
     });
@@ -303,11 +380,26 @@ async function runOpen(hero: HTMLElement, o: Pending) {
     ov.root.style.opacity = '0';
     ov.root.style.pointerEvents = 'none';
     unlock();
-    await wait(620);
+    await wait(380);
   } finally {
     clearTimeout(safety);
     finish();
   }
+}
+
+/**
+ * Puts the hero's <Reveal> wrapper (if any) in its final state with no transition. Only the
+ * transition is restored afterwards: opacity / transform are left at their final values, which
+ * are the ones React sets once the reveal has played (never restore a stale "hidden" state).
+ */
+function settle(hero: HTMLElement) {
+  const w = hero.parentElement;
+  if (!w || !/transform|opacity/.test(w.style.transitionProperty)) return () => {};
+  const restore = stash(w, ['transition-property']);
+  w.style.transitionProperty = 'none';
+  w.style.opacity = '1';
+  w.style.transform = 'none';
+  return restore;
 }
 
 function topHero() {
@@ -368,9 +460,11 @@ async function runClose(hero: HTMLElement, o: Origin, navigate: () => void, dx: 
   let under: ReturnType<typeof underlay> = null;
   let restoreCard = () => {};
   let restoreScreen = () => {};
+  let push: ReturnType<typeof neighbours> | null = null;
   const finish = () => {
     lock.remove();
     ov?.remove();
+    push?.restore();
     restoreCard();
     restoreScreen();
     under?.release(!navigated);
@@ -409,19 +503,23 @@ async function runClose(hero: HTMLElement, o: Origin, navigate: () => void, dx: 
     ov.setCard(cardRect, cardRadius(o.card));
     restoreCard = stash(o.card, ['opacity']);
     o.card.style.opacity = '0';
+    // The other cards wait off-screen and slide back in as the hero shrinks.
+    push = neighbours(o.card);
+    push.set(1);
     // The overlay first covers the hero (copy fades away under it), unless a swipe already moved it.
     if (dx) {
       if (screen) screen.style.opacity = '0';
       ov.set(1);
     } else {
       ov.set(1, 0);
-      await tween(140, (p) => ov!.set(1, p), (t) => t);
+      await tween(100, (p) => ov!.set(1, p), (t) => t);
     }
     await tween(CLOSE_MS, (p, ms) => {
       under?.hold();
       ov!.set(1 - p);
+      push?.set(1 - p);
       if (dx) ov!.root.style.transform = `translate3d(${dx * (1 - p)}px,0,0)`;
-      if (screen) screen.style.opacity = String(1 - clamp(ms / 300));
+      if (screen) screen.style.opacity = String(1 - clamp(ms / 220));
     });
     restoreCard();
     restoreCard = () => {};

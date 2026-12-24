@@ -41,7 +41,7 @@ export default function NewHumidor() {
           : undefined;
   const valid = name.trim().length > 0 && !rangeError && cap > 0;
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/cellar'));
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/humidor'));
 
   const save = () => {
     if (!valid) return;

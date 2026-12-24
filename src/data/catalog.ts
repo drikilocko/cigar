@@ -3,220 +3,303 @@ import type { CatalogCigar } from '@/types';
 /**
  * Local seed catalog (MVP). Will be replaced by the Supabase `cigars` table.
  * Prices are indicative per-cigar retail values.
+ *
+ * Contenu : exactement les références visibles dans les 5 vidéos de référence (Cigar Scanner
+ * « KLARO HUMIDOR » + collection Cedar). Les prix montrés dans les vidéos (U.S. MSRP ou prix payé,
+ * en USD) sont repris tels quels ; les autres prix viennent de MSRP relevés chez les détaillants US.
+ * Les notes (rating / ratingCount) ne sont renseignées que lorsque la vidéo les affiche ; sinon
+ * valeur neutre 4.0 / 0 avis.
  */
 export const CATALOG: CatalogCigar[] = [
-  {
-    id: 'padron-1964-exclusivo', brand: 'Padrón', line: '1964 Anniversary Exclusivo', vitola: 'Robusto',
-    lengthIn: 5.5, ringGauge: 50, country: 'Nicaragua', wrapper: 'Nicaragua (Natural, box-pressed)', wrapperShade: 'Colorado Maduro',
-    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Moyenne-Corsée',
-    flavors: ['Cacao', 'Café', 'Poivre', 'Boisé'], priceSingle: 16.4, priceBox: 410, boxCount: 25,
-    rating: 4.7, ratingCount: 1820,
-    description: 'Robusto pressé carré issu de tabacs nicaraguayens vieillis quatre ans. La fumée, dense et régulière, mêle cacao, café et une pointe poivrée sur fond boisé.',
-    pairings: ['Rhum vieux', 'Espresso'],
-    currency: 'USD',
-    // Sources: https://www.neptunecigar.com/cigars/padron-1964-anniversary-exclusivo · https://www.cigarsinternational.com/product/padron-1964-anniversary-series/K9E-PM-1009.html · https://www.holts.com/cigars/staff-picks/padron-1964-anniversary.html
-  },
-  {
-    id: 'arturo-fuente-hemingway', brand: 'Arturo Fuente', line: 'Hemingway Short Story', vitola: 'Perfecto',
-    lengthIn: 4, ringGauge: 49, country: 'République dominicaine', wrapper: 'Cameroun', wrapperShade: 'Colorado',
-    binder: 'République dominicaine', filler: 'République dominicaine', strength: 'Moyenne',
-    flavors: ['Cèdre', 'Crème', 'Café', 'Épices'], priceSingle: 7.79, priceBox: 194.78, boxCount: 25,
-    rating: 4.5, ratingCount: 1430,
-    description: 'Petit figurado à tête pointue roulé dans une cape Cameroun. Il offre en une demi-heure une fumée crémeuse, des notes de cèdre et de café relevées d\'épices douces.',
-    pairings: ['Café', 'Porto tawny'],
-    currency: 'USD',
-    // Sources: https://www.neptunecigar.com/cigars/arturo-fuente-hemingway-short-story · https://www.cigarsinternational.com/product/arturo-fuente-hemingway/AMA-PM.html · https://www.holts.com/cigars/staff-picks/arturo-fuente-hemingway.html
-  },
-  {
-    id: 'oliva-serie-v-melanio', brand: 'Oliva', line: 'Serie V Melanio', vitola: 'Robusto',
-    lengthIn: 5, ringGauge: 52, country: 'Nicaragua', wrapper: 'Équateur Sumatra', wrapperShade: 'Colorado',
-    binder: 'Nicaragua', filler: 'Nicaragua (Jalapa)', strength: 'Moyenne-Corsée',
-    flavors: ['Cacao', 'Café', 'Crème', 'Épices'], priceSingle: 15.14, priceBox: 151.36, boxCount: 10,
-    rating: 4.6, ratingCount: 980,
-    description: 'Robusto légèrement pressé à cape Sumatra d\'Équateur sur des tabacs de Jalapa. Ample et équilibré, il déroule cacao, café et une texture crémeuse ponctuée d\'épices.',
-    pairings: ['Bourbon', 'Chocolat noir'],
-    currency: 'USD',
-    // Sources: https://neptunecigar.com/cigars/oliva-serie-v-melanio-robusto · https://www.cigarsinternational.com/product/oliva-serie-v-melanio/1OD-PM.html · https://www.holts.com/specials/weekend-roast/oliva-serie-v-melanio.html
-  },
-  // Prix : U.S. MSRP relevés dans la vidéo de référence (WhatsApp 2026-12-23 15.38.24) — $11.63 / boîte $418.42 de 36.
+  /* ---------------- Cigar Scanner — « KLARO HUMIDOR » ---------------- */
+  // Prix et note : vidéo (Cigar Scanner) — $11.63 / boîte $418.42 de 36, 3.85 (194 avis).
   {
     id: 'oliva-serie-v-lancero', brand: 'Oliva', line: 'Serie V Lancero', vitola: 'Lancero',
     lengthIn: 7, ringGauge: 38, country: 'Nicaragua', wrapper: 'Équateur Habano Sun Grown', wrapperShade: 'Colorado Maduro',
     binder: 'Nicaragua', filler: 'Nicaragua (ligero de Jalapa)', strength: 'Corsée',
     flavors: ['Poivre', 'Café', 'Cacao', 'Cuir'], priceSingle: 11.63, priceBox: 418.42, boxCount: 36,
-    rating: 4.3, ratingCount: 744,
+    rating: 3.85, ratingCount: 194,
     description: 'Format long et fin qui concentre la cape Habano équatorienne autour d\'un cœur de ligero nicaraguayen. Intense, il joue sur le poivre, le café serré et le cuir.',
     pairings: ['Whisky tourbé'],
     currency: 'USD',
     // Sources: https://neptunecigar.com/cigars/oliva-serie-v-lancero · https://mikescigars.com/oliva-serie-v-lancero · https://www.cigarsinternational.com/product/oliva-serie-v/1OB-PM.html
   },
-  // Prix : U.S. MSRP relevés dans la vidéo de référence (WhatsApp 2026-12-23 15.33.49) — $27.20 / boîte $544 de 20.
+  // Prix et note : vidéo (Cigar Scanner) — $27.20 / boîte $544 de 20, 3.99 (136 avis).
   {
     id: 'davidoff-winston-churchill-late-hour', brand: 'Davidoff', line: 'Winston Churchill The Late Hour', vitola: 'Robusto',
     lengthIn: 5, ringGauge: 52, country: 'République dominicaine', wrapper: 'Équateur Habano', wrapperShade: 'Maduro',
     binder: 'Mexique (San Andrés)', filler: 'Rép. dom. / Nicaragua (Condega Visus affiné en fûts de scotch)', strength: 'Moyenne-Corsée',
     flavors: ['Cuir', 'Cacao', 'Café', 'Épices'], priceSingle: 27.2, priceBox: 544, boxCount: 20,
-    rating: 4.3, ratingCount: 512,
+    rating: 3.99, ratingCount: 136,
     description: 'Robusto du soir dont une partie du tabac nicaraguayen repose en fûts ayant contenu du whisky du Speyside. Sombre et velouté, il associe cuir, cacao et café avec une finale épicée.',
     pairings: ['Scotch single malt'],
     currency: 'USD',
     // Sources: https://www.neptunecigar.com/cigars/davidoff-winston-churchill-late-hour-robusto · https://atlanticcigar.com/davidoff-winston-churchill-the-late-hour-robusto · https://us.davidoffgeneva.com/davidoff-cigars/davidoff-winston-churchill-late-hour/
   },
+  // Prix et note : vidéo (Cigar Scanner) — $62 / boîte $1240 de 20, 4.87 (3 avis).
   {
-    id: 'davidoff-signature-2000', brand: 'Davidoff', line: 'Signature 2000', vitola: 'Petit Corona',
-    lengthIn: 5, ringGauge: 43, country: 'République dominicaine', wrapper: 'Équateur Connecticut', wrapperShade: 'Claro',
+    id: 'peter-james-emergence-toro-elegance', brand: 'Peter James', line: 'Emergence Toro Elegance', vitola: 'Toro',
+    lengthIn: 6.5, ringGauge: 50, country: 'République dominicaine', wrapper: 'Équateur Corojo hybride (Loja)', wrapperShade: 'Colorado',
+    binder: 'Brésil (Mata Fina)', filler: 'Rép. dom. (Piloto Cubano) / Nicaragua / États-Unis', strength: 'Moyenne-Corsée',
+    flavors: ['Boisé', 'Cèdre', 'Épices', 'Cacao'], priceSingle: 62, priceBox: 1240, boxCount: 20,
+    rating: 4.87, ratingCount: 3,
+    description: 'Premier cigare de Peter James Cigar Co., roulé en très petites quantités par un seul binôme de rouleurs. Sa cape Corojo de Loja, longuement fermentée, apporte une douceur terreuse que la sous-cape brésilienne relève d\'une touche cacaotée.',
+    currency: 'USD',
+    // Sources: https://halfwheel.com/peter-james-cigar-co-announces-emergence-as-first-cigar-release/436535 · https://cigarinspector.com/?p=83133 · https://luxurycigarclub.com/products/peter-james-emergence
+  },
+  // Prix et note : vidéo (Cigar Scanner) — $14 / boîte $140 de 10, 4.07 (3 avis). Aussi visible dans Cedar sous « Anunnaki Robusto ».
+  {
+    id: 'don-emmanuel-anunnaki-ki', brand: 'Don Emmanuel', line: 'Anunnaki Ki', vitola: 'Robusto',
+    lengthIn: 5, ringGauge: 50, country: 'République dominicaine', wrapper: 'République dominicaine', wrapperShade: 'Colorado',
+    binder: 'Mexique (San Andrés Negro)', filler: 'République dominicaine (cinq régions)', strength: 'Moyenne-Corsée',
+    flavors: ['Cuir', 'Crème', 'Terre', 'Épices'], priceSingle: 14, priceBox: 140, boxCount: 10,
+    rating: 4.07, ratingCount: 3,
+    description: 'Robusto de la ligne Anunnaki, assemblage dominicain de cinq terroirs sous une sous-cape mexicaine San Andrés. Texture crémeuse, cœur de cuir et progression régulière vers une intensité soutenue.',
+    currency: 'USD',
+    // Sources: https://halfwheel.com/don-emmanuel-ships-annunaki-enki/480738/ · https://stogiepress.com/cigar_review/cigar-review-don-emmanuel-cigars-anunnaki-anu-toro-rated-91/ · https://luxurycigarclub.com/products/don-emmanuel-anunnaki
+  },
+  // Prix et note : vidéo (Cigar Scanner) — $15 / boîte $150 de 10, 4.16 (9 avis). Aussi visible dans Cedar sous « Anunnaki Toro ».
+  {
+    id: 'don-emmanuel-anunnaki-anu', brand: 'Don Emmanuel', line: 'Anunnaki Anu', vitola: 'Toro',
+    lengthIn: 6, ringGauge: 52, country: 'République dominicaine', wrapper: 'République dominicaine', wrapperShade: 'Colorado',
+    binder: 'Mexique (San Andrés Negro)', filler: 'République dominicaine (cinq régions)', strength: 'Moyenne-Corsée',
+    flavors: ['Cuir', 'Crème', 'Boisé', 'Épices'], priceSingle: 15, priceBox: 150, boxCount: 10,
+    rating: 4.16, ratingCount: 9,
+    description: 'Le toro de la gamme Anunnaki : même mélange dominicain, plus de longueur pour laisser la sous-cape San Andrés installer ses notes terreuses. Fumée ronde, cuir et bois sur fond crémeux.',
+    currency: 'USD',
+    // Sources: https://stogiepress.com/cigar_review/cigar-review-don-emmanuel-cigars-anunnaki-anu-toro-rated-91/ · https://halfwheel.com/don-emmanuel-ships-annunaki-enki/480738/
+  },
+  // Prix et note : vidéo (fil social Cigar Scanner) — $26 / boîte $255 (10 tubes), 4.14 (76 avis).
+  {
+    id: 'padron-1926-no-90-tubo-maduro', brand: 'Padrón', line: '1926 Serie No. 90 Tubo Maduro', vitola: 'Robusto',
+    lengthIn: 5.5, ringGauge: 52, country: 'Nicaragua', wrapper: 'Nicaragua Maduro', wrapperShade: 'Maduro',
+    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Corsée',
+    flavors: ['Cacao', 'Café', 'Terre', 'Poivre'], priceSingle: 26, priceBox: 255, boxCount: 10,
+    rating: 4.14, ratingCount: 76,
+    description: 'Seul module rond de la Serie 1926, présenté dans un tube rouge pour sa version maduro. Tabacs nicaraguayens longuement vieillis : cacao amer, café et terre, avec une pointe poivrée.',
+    currency: 'USD',
+    // Sources: https://atlanticcigar.com/padron-1926-series-no-90-tubo-maduro · https://halfwheel.com/padron-1926-serie-no-90-maduro · https://cigarking.com/padron-1926-no-90-tubo-maduro-5-5x52-box-10
+  },
+
+  /* ---------------- Cedar — collection (34 cigares) ---------------- */
+  {
+    id: 'horacio-premium-petit-gordo', brand: 'Horacio', line: 'Premium Cigar', vitola: 'Gordo',
+    lengthIn: 4.5, ringGauge: 56, country: 'Nicaragua', wrapper: 'Équateur', wrapperShade: 'Colorado Maduro',
+    binder: 'Costa Rica', filler: 'Nicaragua', strength: 'Corsée',
+    flavors: ['Cuir', 'Café', 'Cacao', 'Cèdre'], priceSingle: 15,
+    rating: 3, ratingCount: 1,
+    description: 'Petit format épais de la maison suisse Horacio, roulé à Estelí. Cape équatorienne colorado maduro et sous-cape du Costa Rica pour une fumée riche, entre cuir, café et cacao.',
+    currency: 'USD',
+    // Format exact et prix non vérifiés. Sources: https://www.neptunecigar.com/cigar/horacio · https://www.cigarworld.de/en/horacio
+  },
+  {
+    id: 'villiger-year-of-the-snake-perfecto', brand: 'Villiger', line: 'Year of the Snake 2025', vitola: 'Perfecto',
+    lengthIn: 6, ringGauge: 58, country: 'Nicaragua', wrapper: 'Équateur Maduro', wrapperShade: 'Maduro',
+    binder: 'Mexique', filler: 'Nicaragua', strength: 'Moyenne',
+    flavors: ['Cacao', 'Caramel', 'Café', 'Cèdre'], priceSingle: 12,
+    rating: 4, ratingCount: 0,
+    description: 'Perfecto en édition limitée célébrant l\'année du Serpent. La cape maduro équatorienne apporte une douceur cacaotée et caramélisée, soutenue par une fumée de corps moyen aux accents de cèdre.',
+    currency: 'USD',
+    // Prix non vérifié. Sources: https://cigartrader.com/brand/villiger-year-of-the-snake · https://itscigar30.com/products/villiger-year-of-the-snake-2025 · https://mycigarpack.com/products/villiger-year-of-the-snake
+  },
+  // Prix : vidéo (Cedar, prix payé) — $15.80 ; boîte de 24 : MSRP détaillant.
+  {
+    id: 'oliva-serie-v-double-toro', brand: 'Oliva', line: 'Serie V Double Toro', vitola: 'Gordo',
+    lengthIn: 6, ringGauge: 60, country: 'Nicaragua', wrapper: 'Équateur Habano Sun Grown', wrapperShade: 'Colorado Maduro',
+    binder: 'Nicaragua', filler: 'Nicaragua (ligero de Jalapa)', strength: 'Corsée',
+    flavors: ['Poivre', 'Café', 'Cacao', 'Cuir'], priceSingle: 15.8, priceBox: 361.2, boxCount: 24,
+    rating: 4, ratingCount: 0,
+    description: 'Le gros module de la Serie V : 60 de cepo qui arrondissent l\'intensité du ligero de Jalapa. Fumée dense et généreuse, café noir, cacao et poivre, avec un fond de cuir.',
+    currency: 'USD',
+    // Sources: https://www.neptunecigar.com/cigars/oliva-serie-v-double-toro · https://www.gothamcigars.com/oliva-serie-v-double-toro
+  },
+  {
+    id: 'aganorsa-jfr-lunatic-880', brand: 'Aganorsa Leaf', line: 'JFR Lunatic Habano 880', vitola: 'Gordo',
+    lengthIn: 8, ringGauge: 80, country: 'Nicaragua', wrapper: 'Équateur Habano', wrapperShade: 'Colorado',
+    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Moyenne-Corsée',
+    flavors: ['Boisé', 'Épices', 'Cuir', 'Café'], priceSingle: 12.99, priceBox: 311.76, boxCount: 24,
+    rating: 4, ratingCount: 0,
+    description: 'Format géant de 8 pouces pour 80 de cepo, à réserver aux longues soirées. Tabacs nicaraguayens de la famille Fernández sous cape Habano d\'Équateur : bois, épices et cuir sur plusieurs heures.',
+    currency: 'USD',
+    // Sources: https://www.cigarsinternational.com/product/aganorsa-jfr-lunatic-habano/CFS-PM.html · https://www.cigarsdirect.com/collections/jfr/products/jfr-lunatic-habano-880
+  },
+  {
+    id: 'el-septimo-rebelde-blue', brand: 'El Septimo', line: 'Luxus Rebelde Blue', vitola: 'Toro',
+    lengthIn: 5.5, ringGauge: 56, country: 'Costa Rica', wrapper: 'Non communiqué (millésime 2007)', wrapperShade: 'Maduro',
+    binder: 'République dominicaine', filler: 'Rép. dom. / Nicaragua / Honduras / Costa Rica', strength: 'Moyenne-Corsée',
+    flavors: ['Cèdre', 'Poivre', 'Boisé', 'Terre'], priceSingle: 30, priceBox: 600, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Cigare de luxe costaricien de la Luxus Collection, sous une cape sombre gardée secrète. Cèdre, poivre, herbes et écorce composent un profil sec et boisé d\'intensité moyenne à soutenue.',
+    currency: 'USD',
+    // Sources: https://www.coronacigar.com/el-septimo-the-luxus-collection-rebelde-blue · https://oxfordcigarcompany.com/el-septimo-rebelde-blue · https://tobacconistofgreenwich.com/product/el-septimo-luxus-collection-rebelde-blue
+  },
+  {
+    id: 'davidoff-signature-no-2', brand: 'Davidoff', line: 'Signature No. 2', vitola: 'Panatela',
+    lengthIn: 6, ringGauge: 38, country: 'République dominicaine', wrapper: 'Équateur Connecticut', wrapperShade: 'Claro',
     binder: 'Équateur', filler: 'République dominicaine', strength: 'Légère-Moyenne',
+    flavors: ['Crème', 'Cèdre', 'Noisette', 'Boisé'], priceSingle: 16.5, priceBox: 412.5, boxCount: 25,
+    rating: 4, ratingCount: 0,
+    description: 'Panetela fine de la ligne Signature, pensée pour une dégustation élégante d\'une quarantaine de minutes. Cape Connecticut claire, notes de crème, de cèdre et de noisette.',
+    pairings: ['Champagne'],
+    currency: 'USD',
+    // Sources: https://us.davidoffgeneva.com/davidoff-signature-no-2/ · https://bespokeunit.com/articles/cigars/davidoff-signature-no-2/ · https://cigarcountry.com/product/davidoff-signature-no-2/
+  },
+  // Vidéo (Cedar) : « Davidoff Signature — Corona » = Signature 2000 (format corona 5 x 43).
+  {
+    id: 'davidoff-signature-2000', brand: 'Davidoff', line: 'Signature 2000', vitola: 'Corona',
+    lengthIn: 5, ringGauge: 43, country: 'République dominicaine', wrapper: 'Équateur Connecticut', wrapperShade: 'Claro',
+    binder: 'République dominicaine', filler: 'République dominicaine', strength: 'Légère-Moyenne',
     flavors: ['Crème', 'Cèdre', 'Café', 'Boisé'], priceSingle: 18.7, priceBox: 467.5, boxCount: 25,
     rating: 4.2, ratingCount: 620,
-    description: 'Petit corona classique à cape Connecticut claire, pensé pour une pause courte. Doux et précis, il reste sur la crème, le cèdre et un léger café.',
+    description: 'Corona classique à cape Connecticut claire, pensé pour une pause courte. Doux et précis, il reste sur la crème, le cèdre et un léger café.',
     pairings: ['Cappuccino', 'Champagne'],
     currency: 'USD',
-    // Sources: https://www.neptunecigar.com/cigars/davidoff-signature-2000 · https://www.holts.com/cigars/staff-picks/davidoff-signature.html · https://www.cigarsinternational.com/p/davidoff-signature-series-cigars/1512828/
+    // Sources: https://jamesfox.ie/products/davidoff-signature-2000 · https://www.neptunecigar.com/cigars/davidoff-signature-2000 · https://www.cigarsinternational.com/p/davidoff-signature-series-cigars/1512828/
+  },
+  // Vidéo (Cedar) : cape Connecticut Shade, pays Rép. dom., prix payé $27.80, note 5/5 (1 dégustation).
+  {
+    id: 'davidoff-winston-churchill-churchill', brand: 'Davidoff', line: 'Winston Churchill', vitola: 'Churchill',
+    lengthIn: 7, ringGauge: 48, country: 'République dominicaine', wrapper: 'Équateur (Connecticut Shade)', wrapperShade: 'Colorado Claro',
+    binder: 'Mexique (San Andrés)', filler: 'Rép. dom. / Nicaragua', strength: 'Moyenne',
+    flavors: ['Crème', 'Noisette', 'Cèdre', 'Épices'], priceSingle: 27.8,
+    rating: 5, ratingCount: 1,
+    description: 'Le grand format de la ligne Winston Churchill, hommage au Premier ministre britannique. Long et régulier, il s\'ouvre sur une crème prononcée puis des fruits secs grillés et des épices douces.',
+    pairings: ['Cognac'],
+    currency: 'USD',
+    // Sources: https://us.davidoffgeneva.com/davidoff-winston-churchill-the-original-series-churchill · https://halfwheel.com/davidoff-winston-churchill-churchill/80558/ · https://www.cigaraficionado.com/ratings/23497/name/davidoff-winston-churchill-churchill
   },
   {
-    id: 'my-father-le-bijou', brand: 'My Father', line: 'Le Bijou 1922 Torpedo', vitola: 'Torpedo',
-    lengthIn: 6.125, ringGauge: 52, country: 'Nicaragua', wrapper: 'Nicaragua Habano Oscuro', wrapperShade: 'Oscuro',
-    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Corsée',
-    flavors: ['Poivre', 'Cacao', 'Cuir', 'Terre'], priceSingle: 12.7, priceBox: 292.1, boxCount: 23,
-    rating: 4.6, ratingCount: 870,
-    description: 'Torpedo pressé à cape Habano très sombre et huileuse, entièrement nicaraguayen. Corsé mais bien construit, il libère poivre noir, cacao, cuir et terre.',
-    pairings: ['Rhum agricole vieux'],
+    id: 'rocky-patel-vintage-1990-robusto', brand: 'Rocky Patel', line: 'Vintage 1990', vitola: 'Robusto',
+    lengthIn: 5.5, ringGauge: 50, country: 'Honduras', wrapper: 'Honduras Broadleaf (vieilli)', wrapperShade: 'Maduro',
+    binder: 'Nicaragua', filler: 'Rép. dom. / Nicaragua', strength: 'Moyenne-Corsée',
+    flavors: ['Cacao', 'Café', 'Noisette', 'Caramel'], priceSingle: 11.4, priceBox: 228, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Robusto à cape broadleaf hondurienne longuement vieillie, sombre et légèrement sucrée. Le cacao et le café dominent, adoucis par des touches de noisette et de caramel.',
     currency: 'USD',
-    // Sources: https://neptunecigar.com/cigars/my-father-le-bijou-1922-torpedo · https://holts.com/cigars/staff-picks/my-father-le-bijou-1922.html · https://jrcigars.com/item/my-father-le-bijou-1922/torpedo/MFLBTO.html
+    // Sources: https://neptunecigar.com/cigars/rocky-patel-vintage-1990-robusto · https://www.cigarplace.biz/rocky-patel-vintage-1990-robusto.html · https://atlanticcigar.com/rocky-patel-vintage-1990-robusto-1
   },
+  // Vidéo : millésime lu « 1999 ? » (chiffres flous) — lecture à confirmer.
+  {
+    id: 'rocky-patel-vintage-1999-robusto', brand: 'Rocky Patel', line: 'Vintage 1999 Connecticut', vitola: 'Robusto',
+    lengthIn: 5.5, ringGauge: 50, country: 'Honduras', wrapper: 'Connecticut Shade (vieillie)', wrapperShade: 'Claro',
+    binder: 'Nicaragua', filler: 'Rép. dom. / Nicaragua', strength: 'Légère-Moyenne',
+    flavors: ['Crème', 'Noisette', 'Cèdre', 'Miel'], priceSingle: 11.5, priceBox: 230, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Version claire de la famille Vintage : cape Connecticut vieillie plusieurs années sur un mélange dominicain et nicaraguayen. Doux et crémeux, il évoque la noisette, le cèdre et le miel.',
+    currency: 'USD',
+    // Prix non vérifié. Sources: https://www.cigarsinternational.com/product/rocky-patel-vintage-1999-connecticut/VKC-PM.html · https://cigarcountry.com/brand/vintage-1999-connecticut
+  },
+  // Prix : vidéo (Cedar, prix payé) — $14 ; boîte : MSRP détaillant.
   {
     id: 'rocky-patel-vintage-2003', brand: 'Rocky Patel', line: 'Vintage 2003 Cameroon', vitola: 'Robusto',
     lengthIn: 5.5, ringGauge: 50, country: 'Honduras', wrapper: 'Cameroun (vieilli)', wrapperShade: 'Colorado',
     binder: 'Nicaragua', filler: 'Rép. dom. / Nicaragua', strength: 'Moyenne',
-    flavors: ['Épices', 'Boisé', 'Cuir', 'Crème'], priceSingle: 12, priceBox: 240, boxCount: 20,
+    flavors: ['Épices', 'Boisé', 'Cuir', 'Crème'], priceSingle: 14, priceBox: 240, boxCount: 20,
     rating: 4.2, ratingCount: 690,
     description: 'Robusto hondurien habillé d\'une cape Cameroun patinée par plusieurs années de repos. Moelleux, il propose des épices douces, du bois et une touche de cuir crémeux.',
     currency: 'USD',
     // Sources: https://www.neptunecigar.com/cigars/rocky-patel-vintage-2003-robusto · https://cigarcountry.com/brand/vintage-2003-cameroon/ · https://www.cigarsinternational.com/product/rocky-patel-vintage-2003-cameroon/VKE-PM.html
   },
   {
-    id: 'cohiba-siglo-vi', brand: 'Cohiba', line: 'Siglo VI', vitola: 'Toro',
-    lengthIn: 5.9, ringGauge: 52, country: 'Cuba', wrapper: 'Cuba', wrapperShade: 'Colorado',
-    binder: 'Cuba', filler: 'Cuba', strength: 'Moyenne-Corsée',
-    flavors: ['Miel', 'Cèdre', 'Épices', 'Crème'], priceSingle: 118, priceBox: 2950, boxCount: 25,
-    rating: 4.6, ratingCount: 1210,
-    description: 'Le plus grand module de la Línea 1492, au format Cañonazo de 150 mm. Rond et généreux, il évolue du miel et du cèdre vers des épices chaudes sur une texture crémeuse.',
-    pairings: ['Cognac XO'],
-    currency: 'EUR',
-    // Sources: https://www.dominiquelondon.be/shop/8114-cohiba-siglo-vi-box-of-25-cigars-8114 · https://www.evi.gv.at/b/pi/bmh-dnb · https://www.cgarsltd.co.uk/cohiba-siglo-cigar-box-p-78.html
-  },
-  {
-    id: 'montecristo-no2', brand: 'Montecristo', line: 'No. 2', vitola: 'Torpedo',
-    lengthIn: 6.1, ringGauge: 52, country: 'Cuba', wrapper: 'Cuba', wrapperShade: 'Colorado Claro',
-    binder: 'Cuba', filler: 'Cuba', strength: 'Moyenne-Corsée',
-    flavors: ['Cacao', 'Café', 'Cèdre', 'Épices'], priceSingle: 31, priceBox: 775, boxCount: 25,
-    rating: 4.5, ratingCount: 2100,
-    description: 'La pirámide de référence de La Havane, 156 mm pour 52 de cepo. Sa pointe concentre les arômes : cacao, café et cèdre, avec des épices qui montent au dernier tiers.',
-    pairings: ['Rhum cubain 7 ans'],
-    currency: 'EUR',
-    // Sources: https://findok.bmf.gv.at/findok/iwg/84/84622/84622.1.pdf · https://www.evi.gv.at/b/pi/bmh-dnb · https://www.dominiquelondon.be/shop/18766-montecristo-no-2-aged-2019-box-of-25-cigars-18766
-  },
-  {
-    id: 'romeo-julieta-churchill', brand: 'Romeo y Julieta', line: 'Churchill', vitola: 'Churchill',
-    lengthIn: 7, ringGauge: 47, country: 'Cuba', wrapper: 'Cuba', wrapperShade: 'Colorado Claro',
-    binder: 'Cuba', filler: 'Cuba (Vuelta Abajo)', strength: 'Moyenne',
-    flavors: ['Cèdre', 'Floral', 'Miel', 'Terre'], priceSingle: 34.5, priceBox: 862.5, boxCount: 25,
-    rating: 4.4, ratingCount: 1340,
-    description: 'Le grand classique de Romeo y Julieta : un Churchill long et élégant, aux notes de cèdre, de miel et de fleurs, avec un fond légèrement terreux. Idéal pour une longue dégustation.',
-    currency: 'EUR',
-    // Sources: https://www.douane.gouv.fr/sites/default/files/2026-12/04/Maquette%20JORF%201er%20janvier%202027.pdf · https://www.cigaraficionado.com/ratings/19757/name/romeo-y-julieta-churchill · https://www.havanahouse.co.uk/?p=64259
-  },
-  {
-    id: 'hoyo-epicure-2', brand: 'Hoyo de Monterrey', line: 'Epicure No. 2', vitola: 'Robusto',
-    lengthIn: 4.9, ringGauge: 50, country: 'Cuba', wrapper: 'Cuba', wrapperShade: 'Claro',
-    binder: 'Cuba', filler: 'Cuba (Vuelta Abajo)', strength: 'Légère-Moyenne',
-    flavors: ['Crème', 'Floral', 'Noisette', 'Miel'], priceSingle: 22, priceBox: 550, boxCount: 25,
-    rating: 4.4, ratingCount: 960,
-    description: 'Un robusto cubain tout en douceur : crème, noisette et touches florales, avec une fumée soyeuse. Une excellente porte d\'entrée vers les Habanos.',
-    currency: 'EUR',
-    // Sources: https://www.douane.gouv.fr/sites/default/files/2026-12/04/Maquette%20JORF%201er%20janvier%202027.pdf · https://spades.com.mt/products/hoyo-de-monterrey-epicure-no-2-cigar-box-of-25 · https://www.havanahouse.co.uk/?p=63823
-  },
-  {
-    id: 'liga-privada-no9', brand: 'Drew Estate', line: 'Liga Privada No. 9', vitola: 'Robusto',
-    lengthIn: 5, ringGauge: 54, country: 'Nicaragua', wrapper: 'Connecticut River Valley Broadleaf', wrapperShade: 'Oscuro',
-    binder: 'Brésil (Mata Fina)', filler: 'Nicaragua / Honduras', strength: 'Corsée',
-    flavors: ['Café', 'Cacao', 'Terre', 'Cuir'], priceSingle: 17.5, priceBox: 420, boxCount: 24,
-    rating: 4.6, ratingCount: 1150,
-    description: 'Sous sa cape broadleaf très sombre, le No. 9 dégage une fumée épaisse et grasse, entre café torréfié, chocolat noir et terre. Un cigare intense pour amateurs confirmés.',
-    pairings: ['Stout', 'Espresso'],
+    id: 'gurkha-cellar-reserve-kraken-xo', brand: 'Gurkha', line: 'Cellar Reserve 15 ans Kraken XO', vitola: 'Gordo',
+    lengthIn: 6, ringGauge: 60, country: 'République dominicaine', wrapper: 'Criollo 98', wrapperShade: 'Colorado Maduro',
+    binder: 'Rép. dom. (Olor)', filler: 'Rép. dom. (tabacs vieillis 15 ans)', strength: 'Moyenne-Corsée',
+    flavors: ['Boisé', 'Cuir', 'Épices', 'Café'], priceSingle: 13, priceBox: 260, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Gordo de la Cellar Reserve, dont le cœur dominicain a reposé quinze ans avant roulage. Sous la cape Criollo 98, une fumée boisée et cuirée, relevée d\'épices et de café torréfié.',
     currency: 'USD',
-    // Sources: https://drewestate.com/products/liga-privada/liga-privada-no-9/ · https://www.holts.com/specials/top-shelf-showcase/liga-privada-9-by-drew-estate.html · https://www.cigarplace.biz/all-brands/liga-privada-cigars/liga-privada-no-9.html
+    // Sources: https://atlanticcigar.com/gurkha-cellar-reserve-15-year-kraken-xo-gordo · https://www.neptunecigar.com/cigars/gurkha-cellar-reserve-15-years-kraken · https://www.cigaraficionado.com/ratings/15255/name/gurkha-cellar-reserve-15-kraken-xo-toro
   },
   {
-    id: 'acid-kuba-kuba', brand: 'Drew Estate', line: 'Acid Kuba Kuba', vitola: 'Robusto',
-    lengthIn: 5, ringGauge: 54, country: 'Nicaragua', wrapper: 'Sumatra', wrapperShade: 'Colorado',
-    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Légère-Moyenne',
-    flavors: ['Floral', 'Vanille', 'Miel', 'Épices'], priceSingle: 11.8, priceBox: 283.2, boxCount: 24,
-    rating: 3.9, ratingCount: 820,
-    description: 'Cigare infusé d\'huiles botaniques et d\'herbes, au parfum sucré très marqué et à la fumée crémeuse. Une expérience aromatique à part, loin des cigares classiques.',
+    id: 'gurkha-cellar-reserve-edicion-especial-kraken', brand: 'Gurkha', line: 'Cellar Reserve Edición Especial Kraken', vitola: 'Gordo',
+    lengthIn: 6, ringGauge: 60, country: 'République dominicaine', wrapper: 'Corojo', wrapperShade: 'Colorado',
+    binder: 'République dominicaine', filler: 'Rép. dom. (tabacs vieillis 18 ans)', strength: 'Moyenne-Corsée',
+    flavors: ['Boisé', 'Épices', 'Cuir', 'Fruits secs'], priceSingle: 14, priceBox: 280, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Variante Edición Especial de la Cellar Reserve, avec des tabacs dominicains de dix-huit ans sous une cape Corojo. Plus épicée que l\'original, elle garde un fond boisé et des fruits secs.',
     currency: 'USD',
-    // Sources: https://www.holts.com/cigars/all-cigar-brands/acid-kuba-kuba.html · https://atlanticcigar.com/acid-kuba-kuba-10-pack · https://www.cigarsinternational.com/product/acid-cigars-by-drew-estate/AIA-PM.html
+    // Sources: https://elementvape.com/gurkha-cellar-reserve-18-year-edicion-especial-kraken · https://thecigarstore.com/Cigars/Gurkha-Cellar-Reserve-Cigars/Gurkha-Cellar-Reserve-18-Year-Edicion-Especial-Kraken.htm · https://www.cigarsdirect.com/collections/gurkha-cellar-reserve-edicion-especial/products/gurkha-cellar-reserve-edicion-especial-kraken
   },
   {
-    id: 'ajf-new-world', brand: 'AJ Fernandez', line: 'New World Oscuro', vitola: 'Toro',
-    lengthIn: 6.5, ringGauge: 55, country: 'Nicaragua', wrapper: 'Nicaragua Oscuro', wrapperShade: 'Oscuro',
-    binder: 'Nicaragua (Jalapa)', filler: 'Nicaragua (Estelí, Condega, Ometepe)', strength: 'Moyenne-Corsée',
-    flavors: ['Café', 'Cacao', 'Poivre', 'Terre'], priceSingle: 8.7, priceBox: 182.7, boxCount: 21,
-    rating: 4.3, ratingCount: 540,
-    description: 'Un toro légèrement pressé, 100 % nicaraguayen, qui mêle café, cacao et poivre noir sur un fond terreux. Beaucoup de caractère pour un prix très raisonnable.',
+    id: 'gurkha-cellar-reserve-limitada-kraken', brand: 'Gurkha', line: 'Cellar Reserve Limitada Kraken', vitola: 'Gordo',
+    lengthIn: 6, ringGauge: 60, country: 'République dominicaine', wrapper: 'Brésil Arapiraca Maduro', wrapperShade: 'Maduro',
+    binder: 'Rép. dom. (Olor)', filler: 'Rép. dom. (tabacs vieillis 15 ans)', strength: 'Moyenne-Corsée',
+    flavors: ['Cacao', 'Café', 'Cuir', 'Épices'], priceSingle: 13.5, priceBox: 270, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Même cœur dominicain de quinze ans que la Cellar Reserve, mais habillé d\'une cape maduro brésilienne d\'Arapiraca. Plus sombre et plus sucrée : cacao, café et cuir.',
     currency: 'USD',
-    // Sources: https://www.cigarsinternational.com/product/new-world-by-aj-fernandez/CI-W6-NWB-PM.html · https://www.gothamcigars.com/aj-fernandez-new-world-toro/ · https://atlanticcigar.com/new-world-oscuro-by-aj-fernandez-gobernador-toro
+    // Sources: https://www.cigarplace.biz/all-brands/gurkha-cigars/gurkha-cellar-reserve-limitada.html · https://www.gothamcigars.com/gurkha-cellar-reserve-limitada-15-year-kraken · https://halfwheel.com/gurkha-ships-cellar-reserve-limitada/44926/
   },
   {
-    id: 'perdomo-champagne', brand: 'Perdomo', line: 'Reserve 10th Champagne', vitola: 'Robusto',
-    lengthIn: 5, ringGauge: 54, country: 'Nicaragua', wrapper: 'Équateur Connecticut', wrapperShade: 'Claro',
-    binder: 'Nicaragua (graine cubaine)', filler: 'Nicaragua (graine cubaine)', strength: 'Légère-Moyenne',
-    flavors: ['Crème', 'Café', 'Noisette', 'Caramel'], priceSingle: 11.25, priceBox: 281.25, boxCount: 25,
-    rating: 4.3, ratingCount: 760,
-    description: 'Cape Connecticut dorée reposée en fûts de bourbon et tabacs vieillis six ans : un robusto onctueux aux notes de café au lait, de noisette et de caramel.',
-    currency: 'USD',
-    // Sources: https://perdomocigars.com/10th-anniversary-champagne · https://www.cigarsinternational.com/product/perdomo-reserve-10th-anniv.-champagne/WGB-PM.html · https://www.holts.com/cigars/staff-picks/perdomo-10th-anniversary-champagne.html
-  },
-  {
-    id: 'plasencia-alma-fuerte', brand: 'Plasencia', line: 'Alma Fuerte Robustus', vitola: 'Robusto',
-    lengthIn: 5.25, ringGauge: 52, country: 'Nicaragua', wrapper: 'Nicaragua (Jalapa)', wrapperShade: 'Colorado Maduro',
-    binder: 'Nicaragua', filler: 'Nicaragua (Jalapa, Estelí, Condega, Ometepe)', strength: 'Moyenne-Corsée',
-    flavors: ['Fruits secs', 'Cuir', 'Terre', 'Poivre'], priceSingle: 22.99, priceBox: 229.9, boxCount: 10,
-    rating: 4.5, ratingCount: 410,
-    description: 'Puro nicaraguayen pressé assemblant quatre régions du pays : raisins secs, cuir et bois, puis une finale de poivre noir. Riche et ample sans être brutal.',
-    currency: 'USD',
-    // Sources: https://www.cigarsinternational.com/product/plasencia-1865-alma-fuerte/PF1-PM.html · https://www.cigaraficionado.com/ratings/26108/name/plasencia-alma-fuerte-robustus-i · https://halfwheel.com/plasencia-adding-robusto-to-alma-fuerte-line
-  },
-  {
-    id: 'la-aroma-de-cuba-mi-amor', brand: 'La Aroma de Cuba', line: 'Mi Amor Belicoso', vitola: 'Belicoso',
-    lengthIn: 5.5, ringGauge: 54, country: 'Nicaragua', wrapper: 'Mexique San Andrés', wrapperShade: 'Maduro',
+    id: 'aj-fernandez-amar-toro', brand: 'AJ Fernandez', line: 'Amar', vitola: 'Toro',
+    lengthIn: 6, ringGauge: 56, country: 'Nicaragua', wrapper: 'Nicaragua Habano', wrapperShade: 'Colorado Maduro',
     binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Moyenne-Corsée',
-    flavors: ['Cacao', 'Café', 'Caramel', 'Épices'], priceSingle: 9.75, priceBox: 243.75, boxCount: 25,
-    rating: 4.3, ratingCount: 390,
-    description: 'Un belicoso à cape maduro mexicaine aux reflets rougeâtres, gourmand et épicé : cacao, café et sucre caramélisé dans une fumée dense.',
+    flavors: ['Cacao', 'Café', 'Poivre', 'Boisé'], priceSingle: 11.2, priceBox: 224, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Puro nicaraguayen roulé à l\'usine San Lotano, sous une cape Habano couleur chocolat. Le toro laisse s\'exprimer cacao et café, ponctués de poivre et de bois.',
     currency: 'USD',
-    // Sources: https://www.cigarsinternational.com/product/la-aroma-de-cuba-mi-amor/6BD-PM.html · https://www.jrcigars.com/item/la-aroma-de-cuba-mi-amor/belicoso/lacmb · https://www.holts.com/cigars/staff-picks/la-aroma-de-cuba-mi-amor.html
+    // Prix non vérifié. Sources: https://www.cigars.com/item/amar-by-aj-fernandez/toro/AJAMT.html · https://cigarcountry.com/product/aj-fernandez-amar-toro/ · https://ajfernandez.cigaraficionado.com/
   },
   {
-    id: 'partagas-serie-d4', brand: 'Partagás', line: 'Serie D No. 4', vitola: 'Robusto',
-    lengthIn: 4.9, ringGauge: 50, country: 'Cuba', wrapper: 'Cuba', wrapperShade: 'Colorado',
-    binder: 'Cuba', filler: 'Cuba (Vuelta Abajo)', strength: 'Corsée',
-    flavors: ['Terre', 'Cuir', 'Poivre', 'Café'], priceSingle: 23.8, priceBox: 595, boxCount: 25,
-    rating: 4.6, ratingCount: 1900,
-    description: 'Référence absolue du robusto cubain : puissant et terreux, il développe cuir, café torréfié et poivre, avec une longue finale boisée.',
-    pairings: ['Rhum ambré'],
-    currency: 'EUR',
-    // Sources: https://www.douane.gouv.fr/sites/default/files/2026-12/04/Maquette%20JORF%201er%20janvier%202027.pdf · https://www.cigars-connect.com/en/cuban-cigar-prices-in-france-will-increase-on-february-1-2026/ · https://jamesfox.ie/products/partagas-serie-d-no-4
+    id: 'aj-fernandez-amar-robusto', brand: 'AJ Fernandez', line: 'Amar', vitola: 'Robusto',
+    lengthIn: 5.5, ringGauge: 54, country: 'Nicaragua', wrapper: 'Nicaragua Habano', wrapperShade: 'Colorado Maduro',
+    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Moyenne-Corsée',
+    flavors: ['Cacao', 'Café', 'Épices', 'Cuir'], priceSingle: 10.4, priceBox: 208, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Version robusto d\'Amar, plus concentrée : la cape Habano nicaraguayenne y livre rapidement cacao et café, avec des épices et une touche de cuir en finale.',
+    currency: 'USD',
+    // Sources: https://www.holts.com/cigars/new-arrivals/aj-fernandez-amar.html · https://mikescigars.com/amar-by-aj-fernandez-robusto · https://www.cigarsinternational.com/product/amar-by-aj-fernandez/AMR-PM.html
   },
   {
-    id: 'ashton-vsg', brand: 'Ashton', line: 'VSG Robusto', vitola: 'Robusto',
-    lengthIn: 5.5, ringGauge: 50, country: 'République dominicaine', wrapper: 'Équateur Sumatra Sun Grown', wrapperShade: 'Colorado Maduro',
-    binder: 'République dominicaine', filler: 'République dominicaine', strength: 'Moyenne-Corsée',
-    flavors: ['Boisé', 'Épices', 'Cuir', 'Fruits secs'], priceSingle: 16, priceBox: 384, boxCount: 24,
-    rating: 4.4, ratingCount: 480,
-    description: 'Cape Sumatra équatorienne cultivée au soleil sur un cœur dominicain vieilli : bois, épices douces, cuir et fruits secs, avec une construction irréprochable.',
+    id: 'oliva-serie-v-melanio-toro', brand: 'Oliva', line: 'Serie V Melanio', vitola: 'Toro',
+    lengthIn: 6, ringGauge: 52, country: 'Nicaragua', wrapper: 'Équateur Sumatra', wrapperShade: 'Colorado',
+    binder: 'Nicaragua', filler: 'Nicaragua (Jalapa)', strength: 'Moyenne-Corsée',
+    flavors: ['Cacao', 'Café', 'Crème', 'Épices'], priceSingle: 18.52, priceBox: 185.22, boxCount: 10,
+    rating: 4, ratingCount: 0,
+    description: 'Toro légèrement pressé à cape Sumatra d\'Équateur sur des tabacs de Jalapa. Ample et équilibré, il déroule cacao, café et une texture crémeuse ponctuée d\'épices.',
+    pairings: ['Bourbon', 'Chocolat noir'],
     currency: 'USD',
-    // Sources: https://www.cigarsinternational.com/product/ashton-vsg/A4A-PM.html · https://www.neptunecigar.com/cigars/ashton-vsg-robusto · https://www.jrcigars.com/item/ashton-vsg/robusto/ASVR.html
+    // Sources: https://www.holts.com/cigars/staff-picks/oliva-serie-v-melanio.html · https://www.cigarsinternational.com/product/oliva-serie-v-melanio/1OD-PM.html
+  },
+  {
+    id: 'oliva-serie-v-melanio-double-toro', brand: 'Oliva', line: 'Serie V Melanio Double Toro', vitola: 'Gordo',
+    lengthIn: 6, ringGauge: 60, country: 'Nicaragua', wrapper: 'Équateur Sumatra', wrapperShade: 'Colorado',
+    binder: 'Nicaragua', filler: 'Nicaragua (Jalapa)', strength: 'Moyenne-Corsée',
+    flavors: ['Cacao', 'Café', 'Crème', 'Boisé'], priceSingle: 19.5, priceBox: 195, boxCount: 10,
+    rating: 4, ratingCount: 0,
+    description: 'Le grand format pressé de la Melanio, 6 pouces pour 60 de cepo. Plus de fraîcheur et de rondeur que le toro, avec le même registre cacao, café crème et bois.',
+    currency: 'USD',
+    // Prix non vérifié. Sources: https://neptunecigar.com/cigars/oliva-serie-v-melanio-double-toro · https://tobacconistofgreenwich.com/product/oliva-serie-v-melanio-double-toro/ · https://halfwheel.com/oliva-serie-v-melanio-double-toro-prerelease/47659
+  },
+  {
+    id: 'my-father-la-gran-oferta-robusto', brand: 'My Father', line: 'La Gran Oferta', vitola: 'Robusto',
+    lengthIn: 5, ringGauge: 50, country: 'Nicaragua', wrapper: 'Équateur Habano Rosado', wrapperShade: 'Colorado',
+    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Moyenne-Corsée',
+    flavors: ['Poivre', 'Noisette', 'Cacao', 'Caramel'], priceSingle: 8.6, priceBox: 172, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Robusto de la famille García à cape Habano Rosado équatorienne. Le poivre noir ouvre, l\'amande et le chocolat suivent, avant une finale qui rappelle le caramel salé.',
+    currency: 'USD',
+    // Sources: https://www.cigaraficionado.com/ratings/21439/name/my-father-la-gran-oferta-robusto · https://neptunecigar.com/cigars/my-father-la-gran-oferta-robusto · https://www.holts.com/cigars/all-cigar-brands/my-father-la-gran-oferta.html
+  },
+  {
+    id: 'oliva-serie-v-135th-anniversary', brand: 'Oliva', line: 'Serie V 135th Anniversary', vitola: 'Perfecto',
+    lengthIn: 5.5, ringGauge: 54, country: 'Nicaragua', wrapper: 'Équateur Habano Sun Grown', wrapperShade: 'Colorado Maduro',
+    binder: 'Nicaragua', filler: 'Nicaragua', strength: 'Corsée',
+    flavors: ['Cacao', 'Café', 'Épices', 'Cuir'], priceSingle: 10, priceBox: 120, boxCount: 12,
+    rating: 4, ratingCount: 0,
+    description: 'Édition limitée célébrant 135 ans de la famille Oliva dans le tabac, en perfecto effilé côté pied. Le profil Serie V, puissant et chocolaté, y gagne en concentration dès l\'allumage.',
+    currency: 'USD',
+    // Sources: https://neptunecigar.com/cigars/oliva-serie-v-135th-anniversary-edicion-limitada · https://halfwheel.com/oliva-serie-v-135th-anniversary-edicion-limitada/403894 · https://www.holts.com/clubhouse/node/1578
+  },
+  {
+    id: 'cao-pilon-robusto', brand: 'CAO', line: 'Pilón', vitola: 'Robusto',
+    lengthIn: 5, ringGauge: 52, country: 'Nicaragua', wrapper: 'Équateur Habano', wrapperShade: 'Colorado',
+    binder: 'Nicaragua', filler: 'Nicaragua (Estelí, Ometepe)', strength: 'Moyenne-Corsée',
+    flavors: ['Épices', 'Boisé', 'Café', 'Caramel'], priceSingle: 6.5, priceBox: 130, boxCount: 20,
+    rating: 4, ratingCount: 0,
+    description: 'Hommage à la fermentation traditionnelle en pilón, plus lente que les méthodes modernes. Les tabacs d\'Estelí et d\'Ometepe donnent un robusto épicé et boisé, adouci par une note sucrée.',
+    currency: 'USD',
+    // Prix : MSRP de lancement. Sources: https://halfwheel.com/cao-pilon-robusto · https://www.cigars-connect.com/en/cao-pilon-robusto · https://blindmanspuff.com/?p=44612
   },
 ];
 

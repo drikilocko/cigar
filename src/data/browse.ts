@@ -178,7 +178,7 @@ export type BrowseParams = Filters & { q?: string; sort?: SortKey; all?: '1' };
 
 let nonce = 0;
 
-/** Params for router.navigate({ pathname: '/discover', params }) — opens Découvrir pre-filtered. */
+/** Params for router.navigate({ pathname: '/cigares', params: { ...params, view: 'explore' } }) — opens Découvrir pre-filtered. */
 export const browseParams = (p: BrowseParams) => {
   const out: Record<string, string> = {};
   Object.entries(p).forEach(([k, v]) => {

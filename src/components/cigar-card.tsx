@@ -10,7 +10,7 @@ import { FavButton } from '@/components/fav-button';
 import { StockBadge } from '@/components/stock-badge';
 import { tap } from '@/components/ui/primitives';
 import { alertOutline, alertState, type AlertState } from '@/lib/alerts';
-import { captureMorph } from '@/lib/hero-morph';
+import { captureMorph, useMorphCard } from '@/lib/hero-morph';
 import { colors, fonts, radius, wrapperColors } from '@/theme';
 import type { CollectionItem, WrapperShade } from '@/types';
 
@@ -214,6 +214,7 @@ export const CigarCard = memo(function CigarCard({
   const stack = width < 160; // mono names need ~12 chars of room beside the price
   // Web: the photo grows into the detail page's hero (lib/hero-morph). Fallback art: plain transition.
   const imgRef = useRef<ComponentRef<typeof View>>(null);
+  useMorphCard(imgRef);
   const hasPhoto = !!(photoUri || image);
   return (
     <Reveal auto>

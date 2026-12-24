@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "vitola",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0E0D0C",
+    "backgroundColor": "#000000",
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.vitola.app",
@@ -21,7 +21,7 @@
     "android": {
       "package": "com.vitola.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0E0D0C",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -38,8 +38,8 @@
       "favicon": "./assets/images/favicon.png",
       "name": "Vitola — Cave à cigares",
       "shortName": "Vitola",
-      "themeColor": "#0E0D0C",
-      "backgroundColor": "#0E0D0C",
+      "themeColor": "#000000",
+      "backgroundColor": "#000000",
       "display": "standalone",
       "lang": "fr"
     },
@@ -53,7 +53,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0E0D0C",
+          "backgroundColor": "#000000",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }

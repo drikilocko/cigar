@@ -52,7 +52,7 @@ export default function HumidorDetail() {
   const [draftKind, setDraftKind] = useState<Humidor['kind']>('Armoire');
 
   const backToList = () =>
-    router.canGoBack() ? router.back() : router.replace({ pathname: '/cellar', params: { tab: 'humidors' } });
+    router.canGoBack() ? router.back() : router.replace('/humidor');
 
   const readings = useMemo(
     () => allReadings.filter((r) => r.humidorId === id).sort((a, b) => a.at.localeCompare(b.at)),
@@ -82,7 +82,7 @@ export default function HumidorDetail() {
           title="Humidor introuvable"
           body="Il a peut-être été supprimé."
           action="Voir mes humidors"
-          onAction={() => router.replace({ pathname: '/cellar', params: { tab: 'humidors' } })}
+          onAction={() => router.replace('/humidor')}
         />
       </Screen>
     );
@@ -163,7 +163,7 @@ export default function HumidorDetail() {
       'Supprimer',
       () => {
         removeHumidor(humidor.id);
-        router.replace({ pathname: '/cellar', params: { tab: 'humidors' } });
+        router.replace('/humidor');
       },
     );
 

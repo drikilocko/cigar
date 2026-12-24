@@ -39,7 +39,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
 
 export default function Tools() {
   return (
-    <Screen header={<TopBar title="Outils" onBack={backOr('/discover')} />}>
+    <Screen header={<TopBar title="Outils" onBack={backOr('/cigares?view=explore')} />}>
       {GROUPS.map((g, gi) => (
         <View key={g.title} style={gi === 0 && { marginTop: -spacing.lg }}>
           <SectionHeader title={g.title} />

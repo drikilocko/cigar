@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Stagger } from '@/components/ui/stagger';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -99,6 +100,7 @@ export function MoveSheet({
           </View>
 
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+            <Stagger offset={1}>
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: all }}
@@ -153,6 +155,7 @@ export function MoveSheet({
                 <Chip label="Sans humidor" selected={dest === null} onPress={() => setDest(null)} />
               </View>
             )}
+            </Stagger>
           </ScrollView>
 
           <View style={[styles.footer, { paddingBottom: (desktop ? 0 : insets.bottom) + spacing.lg }]}>
@@ -185,7 +188,7 @@ function Check({ on }: { on: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(6,4,2,0.62)' },
+  backdrop: { backgroundColor: 'rgba(15,11,8,0.74)', ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(10px) saturate(120%)' } as object) : null) },
   hostPhone: { justifyContent: 'flex-end', alignItems: 'center' },
   hostDesktop: { justifyContent: 'center', alignItems: 'center', padding: spacing.xxl },
   sheet: {

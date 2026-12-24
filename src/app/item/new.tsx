@@ -173,7 +173,7 @@ export default function NewItem() {
     setStep('manual');
   };
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/cellar'));
+  const close = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'cave' } }));
 
   const manualValid = brand.trim().length > 0 && line.trim().length > 0;
   const name = `${identity.brand} ${identity.line}`.trim();

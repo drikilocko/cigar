@@ -47,7 +47,7 @@ export default function AlertsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen header={<TopBar title="Alertes de stock" onBack={() => (router.canGoBack() ? router.back() : router.replace('/cellar'))} />}>
+    <Screen header={<TopBar title="Alertes de stock" onBack={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'cave' } }))} />}>
       {/* Summary — one line, no box */}
       <View style={styles.summary}>
         <View style={[styles.sumIcon, triggered.length > 0 && { backgroundColor: colors.emberSoft }]}>

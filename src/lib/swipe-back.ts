@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { swipeMorphBack } from '@/lib/hero-morph';
 
 /** Tab roots: nothing to go back to. */
-const ROOTS = new Set(['/', '/discover', '/cellar', '/journal', '/onboarding']);
+const ROOTS = new Set(['/', '/cigares', '/discover', '/cellar', '/journal', '/onboarding']);
 
 function goBack() {
   if (router.canGoBack()) router.back();

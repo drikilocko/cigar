@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 
 export const colors = {
   // Espresso-black base with warm undertones (not neutral grey)
-  bg: '#0F0B08',
+  bg: '#000000',
   bgElevated: '#16110D',
   surface: '#1C1611',
   surfaceHigh: '#261E17',

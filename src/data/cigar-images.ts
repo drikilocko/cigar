@@ -1,26 +1,109 @@
 /**
  * Real photos of catalog cigars — ONLY openly licensed images (Wikimedia Commons /
- * CC0 / CC BY / CC BY-SA …), stored in assets/cigars/. Each entry keeps its
- * licence + author for attribution (shown on the cigar page).
- * Cigars without a licensed photo fall back to the illustration.
+ * Flickr CC0 / CC BY / CC BY-SA / public domain), stored in assets/cigars/. Each entry keeps
+ * its licence + author for attribution (shown on the cigar page).
+ * `kind: 'exact'` = the photo shows this exact reference; `'brand'` = same brand / line,
+ * not necessarily the same vitola.
+ * `gallery` = up to 2 secondary photos (same rules, same credit fields).
+ * Photos are cigar-only (no hands). Cigars without a licensed photo fall back to the illustration.
  */
-export type CigarImage = {
-  src: number;
+export type CigarImageCredit = {
   kind: 'exact' | 'brand';
   license: string;
   author: string;
   sourceUrl: string;
 };
 
+export type CigarGalleryImage = CigarImageCredit & { src: number };
+
+export type CigarImage = CigarImageCredit & {
+  src: number;
+  /** Secondary photos (max 2), shown after the main one. */
+  gallery?: CigarGalleryImage[];
+};
+
+const DAVIDOFF_WP = 'Black plague (Wikipedia)';
+
 export const CIGAR_IMAGES: Record<string, CigarImage> = {
-  'padron-1964-exclusivo': { src: require('../../assets/cigars/padron-1964-exclusivo.jpg'), kind: 'brand', license: 'Public domain', author: 'Magnetic Rag', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Padroncigars.jpg' },
-  'davidoff-signature-2000': { src: require('../../assets/cigars/davidoff-signature-2000.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: 'Geographer', sourceUrl: 'https://commons.wikimedia.org/wiki/File:A_Dominican-made_Davidoff_Ambassadrice_cigar.jpg' },
-  'my-father-le-bijou': { src: require('../../assets/cigars/my-father-le-bijou.jpg'), kind: 'brand', license: 'CC BY-SA 4.0', author: 'Frank Schulenburg', sourceUrl: 'https://commons.wikimedia.org/wiki/File:My_Father_Cigars_(2025)-104A4031.jpg' },
-  'cohiba-siglo-vi': { src: require('../../assets/cigars/cohiba-siglo-vi.jpg'), kind: 'brand', license: 'CC BY-SA 4.0', author: 'Erspert', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Cohiba_Siglo_II_y_Cohiba_BNK_52.jpg' },
-  'montecristo-no2': { src: require('../../assets/cigars/montecristo-no2.jpg'), kind: 'brand', license: 'CC BY-SA 4.0', author: 'Thermos', sourceUrl: 'https://commons.wikimedia.org/wiki/File:MonteCristo_Cigar.jpg' },
-  'romeo-julieta-churchill': { src: require('../../assets/cigars/romeo-julieta-churchill.jpg'), kind: 'exact', license: 'CC BY-SA 3.0', author: 'M Turner', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Romeo_y_julieta_churchills_2.jpg' },
-  'partagas-serie-d4': { src: require('../../assets/cigars/partagas-serie-d4.jpg'), kind: 'exact', license: 'CC BY-SA 3.0', author: 'Geographer', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Partag%C3%A1s_Serie_D_No._4.jpg' },
-  'ashton-vsg': { src: require('../../assets/cigars/ashton-vsg.jpg'), kind: 'exact', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/23549027238/' },
+  'oliva-serie-v-lancero': {
+    src: require('../../assets/cigars/oliva-serie-v-lancero.jpg'), kind: 'exact', license: 'CC BY 2.0', author: 'Stefan Johansson (Flickr: stefan-json)', sourceUrl: 'https://www.flickr.com/photos/stefan-json/11889877083/',
+    gallery: [
+      { src: require('../../assets/cigars/oliva-serie-v-double-toro.jpg'), kind: 'brand', license: 'CC BY-SA 2.0', author: 'Juu (Flickr: ritzlej)', sourceUrl: 'https://www.flickr.com/photos/ritzlej/6701204313/' },
+    ],
+  },
+  'oliva-serie-v-double-toro': {
+    src: require('../../assets/cigars/oliva-serie-v-double-toro.jpg'), kind: 'brand', license: 'CC BY-SA 2.0', author: 'Juu (Flickr: ritzlej)', sourceUrl: 'https://www.flickr.com/photos/ritzlej/6701204313/',
+  },
+  'oliva-serie-v-melanio-toro': {
+    src: require('../../assets/cigars/oliva-serie-v-melanio-toro.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/23620931608/',
+    gallery: [
+      { src: require('../../assets/cigars/oliva-serie-v-melanio-toro-2.jpg'), kind: 'brand', license: 'CC BY-SA 2.0', author: 'lordwixx (Flickr)', sourceUrl: 'https://www.flickr.com/photos/37622026@N06/21930709901/' },
+    ],
+  },
+  'oliva-serie-v-melanio-double-toro': {
+    src: require('../../assets/cigars/oliva-serie-v-melanio-double-toro.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/37425407346/',
+    gallery: [
+      { src: require('../../assets/cigars/oliva-serie-v-melanio-double-toro-2.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/23620936288/' },
+    ],
+  },
+  'davidoff-signature-2000': {
+    src: require('../../assets/cigars/davidoff-signature-2000.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: 'Geographer', sourceUrl: 'https://commons.wikimedia.org/wiki/File:A_Dominican-made_Davidoff_Ambassadrice_cigar.jpg',
+    gallery: [
+      { src: require('../../assets/cigars/davidoff-signature-2000-2.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: DAVIDOFF_WP, sourceUrl: 'https://commons.wikimedia.org/wiki/File:Davidoff2000.jpg' },
+      { src: require('../../assets/cigars/davidoff-signature-2000-3.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: DAVIDOFF_WP, sourceUrl: 'https://commons.wikimedia.org/wiki/File:Davidoff1000.jpg' },
+    ],
+  },
+  'davidoff-signature-no-2': {
+    src: require('../../assets/cigars/davidoff-signature-no-2.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: DAVIDOFF_WP, sourceUrl: 'https://commons.wikimedia.org/wiki/File:Davidoff1.jpg',
+    gallery: [
+      { src: require('../../assets/cigars/davidoff-signature-no-2-2.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: DAVIDOFF_WP, sourceUrl: 'https://commons.wikimedia.org/wiki/File:DavidoffTubos.jpg' },
+    ],
+  },
+  'davidoff-winston-churchill-late-hour': {
+    src: require('../../assets/cigars/davidoff-winston-churchill-late-hour.jpg'), kind: 'brand', license: 'CC BY-SA 4.0', author: 'Wortulo', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Davidoff_Cigar_Gran_Cru_No.2.jpg',
+    gallery: [
+      { src: require('../../assets/cigars/davidoff-winston-churchill-late-hour-2.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'Accidental Nomad (Flickr: paintballphotos)', sourceUrl: 'https://www.flickr.com/photos/paintballphotos/49733567367/' },
+    ],
+  },
+  'davidoff-winston-churchill-churchill': {
+    src: require('../../assets/cigars/davidoff-winston-churchill-churchill.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: DAVIDOFF_WP, sourceUrl: 'https://commons.wikimedia.org/wiki/File:Davidoff80Ani.jpg',
+    gallery: [
+      { src: require('../../assets/cigars/davidoff-winston-churchill-churchill-2.jpg'), kind: 'brand', license: 'CC BY-SA 3.0', author: DAVIDOFF_WP, sourceUrl: 'https://commons.wikimedia.org/wiki/File:Davidoff3000.jpg' },
+    ],
+  },
+  'padron-1926-no-90-tubo-maduro': {
+    src: require('../../assets/cigars/padron-1926-no-90-tubo-maduro.jpg'), kind: 'brand', license: 'Public domain', author: 'Magnetic Rag', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Padroncigars.jpg',
+    gallery: [
+      { src: require('../../assets/cigars/padron-1926-no-90-tubo-maduro-2.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'Stephan Ridgway (Flickr: sridgway)', sourceUrl: 'https://www.flickr.com/photos/sridgway/8170740013/' },
+    ],
+  },
+  'my-father-la-gran-oferta-robusto': {
+    src: require('../../assets/cigars/my-father-la-gran-oferta-robusto.jpg'), kind: 'brand', license: 'CC BY-SA 4.0', author: 'Frank Schulenburg', sourceUrl: 'https://commons.wikimedia.org/wiki/File:My_Father_Cigars_(2025)-104A4031.jpg',
+  },
+  'cao-pilon-robusto': {
+    src: require('../../assets/cigars/cao-pilon-robusto.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/37364049696/',
+    gallery: [
+      { src: require('../../assets/cigars/cao-pilon-robusto-2.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/37364044236/' },
+      { src: require('../../assets/cigars/cao-pilon-robusto-3.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/37364039036/' },
+    ],
+  },
+  'rocky-patel-vintage-1990-robusto': {
+    src: require('../../assets/cigars/rocky-patel-vintage-1990-robusto.jpg'), kind: 'brand', license: 'CC BY-SA 2.0', author: 'cigardig (Flickr)', sourceUrl: 'https://www.flickr.com/photos/cigardig/5788066868/',
+  },
+  'aj-fernandez-amar-robusto': {
+    src: require('../../assets/cigars/aj-fernandez-amar-robusto.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/36726733093/',
+  },
+  'aj-fernandez-amar-toro': {
+    src: require('../../assets/cigars/aj-fernandez-amar-toro.jpg'), kind: 'brand', license: 'CC BY 2.0', author: 'durdaneta (Flickr: diego440)', sourceUrl: 'https://www.flickr.com/photos/diego440/36726739423/',
+  },
 };
 
 export const cigarImage = (catalogId?: string) => (catalogId ? CIGAR_IMAGES[catalogId] : undefined);
+
+/** Main photo followed by its secondary photos (gallery), in display order. */
+export const cigarImages = (catalogId?: string): CigarGalleryImage[] => {
+  const img = cigarImage(catalogId);
+  if (!img) return [];
+  const { gallery = [], ...main } = img;
+  return [main, ...gallery];
+};

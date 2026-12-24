@@ -35,7 +35,7 @@ import { money, relativeDays } from '@/lib/format';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 
-const goBack = () => (router.canGoBack() ? router.back() : router.replace('/discover'));
+const goBack = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'explore' } }));
 
 /** Height of the floating action bar (without the safe-area inset). */
 const BAR_H = 76;
@@ -107,7 +107,7 @@ export default function CigarDetail() {
           title="Cigare introuvable"
           body="Ce cigare n’existe pas ou plus dans le catalogue."
           action="Parcourir le catalogue"
-          onAction={() => router.replace({ pathname: '/discover', params: { all: '1' } })}
+          onAction={() => router.replace({ pathname: '/cigares', params: { view: 'explore' } })}
         />
       </Screen>
     );

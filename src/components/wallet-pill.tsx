@@ -1,4 +1,6 @@
 import { router } from 'expo-router';
+import { Stagger } from '@/components/ui/stagger';
+import { MotionModal } from '@/components/ui/motion-modal';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -320,8 +322,8 @@ function SheetBody({ onClose }: { onClose: () => void }) {
   const narrow = useWindowDimensions().width < 380;
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer le portefeuille" />
+    <MotionModal onClose={onClose} backdropLabel="Fermer le portefeuille">
+      {(close) => (
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
         <Glass strong radius={28} />
         <View style={styles.grabber} />
@@ -330,12 +332,13 @@ function SheetBody({ onClose }: { onClose: () => void }) {
             <Icon name="wallet" size={20} color={colors.gold} fillOpacity={0.3} />
           </View>
           <Text style={styles.title}>Portefeuille</Text>
-          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer" style={styles.close}>
+          <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer" style={styles.close}>
             <Text style={styles.closeX}>×</Text>
           </Pressable>
         </View>
 
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+          <Stagger offset={1}>
           <View style={styles.hero}>
             <Text style={styles.big} numberOfLines={1} adjustsFontSizeToFit>{money(shown, currency)}</Text>
             {s.added > 0 && (
@@ -409,9 +412,11 @@ function SheetBody({ onClose }: { onClose: () => void }) {
               ))}
             </View>
           )}
+          </Stagger>
         </ScrollView>
       </View>
-    </Modal>
+      )}
+    </MotionModal>
   );
 }
 

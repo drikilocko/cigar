@@ -65,7 +65,7 @@ export default function Finder() {
 
   const next = () => setStep((s) => Math.min(TOTAL, s + 1));
   const back = () =>
-    step === 0 ? (router.canGoBack() ? router.back() : router.replace('/discover')) : setStep((s) => s - 1);
+    step === 0 ? (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'explore' } })) : setStep((s) => s - 1);
   const restart = () => {
     setForces([]);
     setFlavors([]);

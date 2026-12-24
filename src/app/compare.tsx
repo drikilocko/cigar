@@ -54,18 +54,18 @@ export default function CompareScreen() {
     tap();
     useCompare.getState().remove(id);
     const next = cigars.filter((c) => c.id !== id).map((c) => c.id);
-    if (next.length < 2) backOr('/discover')();
+    if (next.length < 2) backOr('/cigares?view=explore')();
     else router.setParams({ ids: next.join(',') });
   };
 
   if (n < 2) {
     return (
-      <Screen header={<TopBar title="Comparer" onBack={backOr('/discover')} />}>
+      <Screen header={<TopBar title="Comparer" onBack={backOr('/cigares?view=explore')} />}>
         <View style={styles.empty}>
           <Ionicons name="git-compare-outline" size={30} color={colors.gold} />
           <T variant="h3" style={{ textAlign: 'center' }}>Choisissez 2 ou 3 cigares</T>
           <T variant="small" style={{ textAlign: 'center' }}>Appuyez longuement sur une carte.</T>
-          <Button label="Ouvrir Découvrir" icon="compass-outline" onPress={() => router.navigate('/discover')} />
+          <Button label="Explorer le catalogue" icon="compass-outline" onPress={() => router.navigate({ pathname: '/cigares', params: { view: 'explore' } })} />
         </View>
       </Screen>
     );
@@ -94,7 +94,7 @@ export default function CompareScreen() {
   );
 
   return (
-    <Screen header={<TopBar title="Comparer" onBack={backOr('/discover')} />}>
+    <Screen header={<TopBar title="Comparer" onBack={backOr('/cigares?view=explore')} />}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

@@ -9,7 +9,7 @@ import { colors, spacing } from '@/theme';
 
 export default function GuidesIndex() {
   return (
-    <Screen header={<TopBar title="Guides" onBack={backOr('/discover')} />}>
+    <Screen header={<TopBar title="Guides" onBack={backOr('/cigares?view=explore')} />}>
       <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
         {GUIDES.map((g) => (
           <Card

@@ -30,6 +30,14 @@ export function StickyBar({ children, style }: { children: ReactNode; style?: St
 }
 
 const styles = StyleSheet.create({
-  wrap: { zIndex: 10 },
+  // Slight iPhone-style (continuous) rounding at the bottom of the pinned bar; the glass is
+  // clipped to it so the blur follows the curve.
+  wrap: {
+    zIndex: 10,
+    overflow: 'hidden',
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 18,
+    borderCurve: 'continuous',
+  },
   inner: { paddingVertical: spacing.sm, gap: spacing.sm },
 });

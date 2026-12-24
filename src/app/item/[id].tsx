@@ -92,7 +92,7 @@ export default function ItemDetail() {
     setDraftPrice(lastPriceStr(item));
     setEditing(true);
   }, [item]);
-  const backToCellar = () => (router.canGoBack() ? router.back() : router.replace('/cellar'));
+  const backToCellar = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'cave' } }));
 
   const derived = useMemo(() => {
     if (!item) return null;
@@ -112,7 +112,7 @@ export default function ItemDetail() {
           title="Cigare introuvable"
           body="Il a peut-être été supprimé de votre cave."
           action="Retour à ma cave"
-          onAction={() => router.replace('/cellar')}
+          onAction={() => router.replace({ pathname: '/cigares', params: { view: 'cave' } })}
         />
       </Screen>
     );
@@ -137,7 +137,7 @@ export default function ItemDetail() {
     confirmAction('Supprimer ce cigare ?', `${item.brand} ${item.line} sera retiré de votre cave. Vos dégustations seront conservées.`, 'Supprimer', () => {
       removeItem(item.id);
       if (router.canGoBack()) router.back();
-      else router.replace('/cellar');
+      else router.replace({ pathname: '/cigares', params: { view: 'cave' } });
     });
 
 

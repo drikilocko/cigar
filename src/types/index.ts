@@ -233,4 +233,6 @@ export interface Settings {
   autoStockAlerts?: boolean;
   /** Desktop web: icon-only sidebar. Absent = automatic (collapsed below 1200 px). */
   sidebarCollapsed?: boolean;
+  /** Cigares tab: last segment shown (absent = Ma cave when the cave has cigars, else Explorer). */
+  cigaresView?: 'cave' | 'explore';
 }

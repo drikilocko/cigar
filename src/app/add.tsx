@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { T, tap, type IconName } from '@/components/ui';
+import { MotionModal } from '@/components/ui/motion-modal';
+import { Stagger } from '@/components/ui/stagger';
 import { colors, fonts, radius, spacing } from '@/theme';
 
 /** Quick-action sheet opened by the central "+" button. One tap to every creation flow. */
@@ -17,38 +19,42 @@ const ACTIONS: { icon: IconName; title: string; href: '/scan' | '/log/new' | '/i
 
 export default function AddSheet() {
   const insets = useSafeAreaInsets();
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
-    <View style={styles.root}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>
-        <View style={styles.handle} />
-        <T variant="h2" style={{ marginBottom: spacing.md }}>Que voulez-vous faire ?</T>
-        {ACTIONS.map((a) => (
-          <Pressable
-            key={a.href}
-            accessibilityRole="button"
-            accessibilityLabel={a.title}
-            onPress={() => {
-              tap();
-              // Swap the sheet for the destination in one navigation (no back()+timer race):
-              // the stack becomes [tabs, destination], so "Retour" lands back on the tabs.
-              router.replace(a.href);
-            }}
-            style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
-            <View style={styles.icon}>
-              <Ionicons name={a.icon} size={22} color={colors.gold} />
-            </View>
-            <Text style={styles.title}>{a.title}</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-          </Pressable>
-        ))}
+    <MotionModal onClose={leave}>
+      <View style={styles.root} pointerEvents="box-none">
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>
+          <View style={styles.handle} />
+          <Stagger>
+            <T variant="h2" style={{ marginBottom: spacing.md }}>Que voulez-vous faire ?</T>
+            {ACTIONS.map((a) => (
+              <Pressable
+                key={a.href}
+                accessibilityRole="button"
+                accessibilityLabel={a.title}
+                onPress={() => {
+                  tap();
+                  // Swap the sheet for the destination in one navigation (no back()+timer race):
+                  // the stack becomes [tabs, destination], so "Retour" lands back on the tabs.
+                  router.replace(a.href);
+                }}
+                style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
+                <View style={styles.icon}>
+                  <Ionicons name={a.icon} size={22} color={colors.gold} />
+                </View>
+                <Text style={styles.title}>{a.title}</Text>
+                <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+              </Pressable>
+            ))}
+          </Stagger>
+        </View>
       </View>
-    </View>
+    </MotionModal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
+  root: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.bgElevated,
     borderTopLeftRadius: radius.xl + 6,

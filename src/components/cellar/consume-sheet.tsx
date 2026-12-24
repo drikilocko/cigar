@@ -9,6 +9,7 @@
  * The place is captured automatically as soon as the sheet opens (same helper as a tasting),
  * and a 5 s "Annuler" snackbar (MoveUndoToast, mounted at the root) can revert the move.
  */
+import { StaggerElement } from '@/components/ui/stagger';
 import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -89,7 +90,7 @@ export function MoveUndoToast() {
   const clear = useUndo((s) => s.clear);
   const undoMove = useStore((s) => s.undoMove);
   // Mounted at the root: on phone tab screens, stay above the wallet dock.
-  const docked = ['/', '/discover', '/cellar', '/journal'].includes(usePathname());
+  const docked = ['/', '/cigares', '/journal'].includes(usePathname());
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   const [anim] = useState(() => new Animated.Value(0));
@@ -275,8 +276,16 @@ export function ConsumeSheet({
   );
 
   /* ---- Navigation ---- */
-  const next = () => setStepIdx((i) => Math.min(i + 1, steps.length - 1));
-  const back = () => setStepIdx((i) => Math.max(0, i - 1));
+  // Direction of the last step change: « Suivant » slides the new step in from the right, back from the left.
+  const [dir, setDir] = useState(0);
+  const next = () => {
+    setDir(1);
+    setStepIdx((i) => Math.min(i + 1, steps.length - 1));
+  };
+  const back = () => {
+    setDir(-1);
+    setStepIdx((i) => Math.max(0, i - 1));
+  };
   const pickQty = (n: number) => {
     tap();
     setQty(Math.max(1, Math.min(stock, n)));
@@ -601,7 +610,7 @@ export function ConsumeSheet({
                 </View>
               )}
             </View>
-            {body}
+            <StaggerElement key={step} element={body} dir={dir} offset={1} />
           </ScrollView>
 
           <View style={[styles.footer, { paddingBottom: (desktop ? 0 : insets.bottom) + spacing.lg }]}>
@@ -795,7 +804,7 @@ function LocationRow({
 /* ---------------- Styles ---------------- */
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(6,4,2,0.62)' },
+  backdrop: { backgroundColor: 'rgba(15,11,8,0.74)', ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(10px) saturate(120%)' } as object) : null) },
   hostPhone: { justifyContent: 'flex-end', alignItems: 'center' },
   hostDesktop: { justifyContent: 'center', alignItems: 'center', padding: spacing.xxl },
   sheet: {

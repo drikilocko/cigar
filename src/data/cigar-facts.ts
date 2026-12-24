@@ -13,6 +13,22 @@ export const BRAND_HISTORY: Record<string, string> = {
     'Fondée en 1964 à Miami par José Orlando Padrón, exilé cubain, la maison roule ses cigares à Estelí (Nicaragua). Les séries Anniversary, au format « box-pressed », ont fait sa réputation.',
   'Arturo Fuente':
     'Née en 1912 à Ybor City (Tampa) grâce à Arturo Fuente, la famille produit aujourd’hui à Santiago, en République dominicaine. Carlito Fuente y a créé l’OpusX, l’un des cigares les plus recherchés au monde.',
+  'Aganorsa Leaf':
+    'Groupe de planteurs nicaraguayens issu de Casa Fernández, fondé par Eduardo Fernández. Il cultive ses propres tabacs dans les vallées de Jalapa et d’Estelí et signe notamment la gamme JFR.',
+  CAO:
+    'Fondée en 1968 dans le Tennessee par Cano A. Ozgener, d’abord pour des pipes en écume, la marque est passée au cigare dans les années 1990. Elle appartient à General Cigar depuis 2007.',
+  'Don Emmanuel':
+    'Jeune maison de cigares dominicains dont la ligne Anunnaki, aux noms empruntés à la mythologie sumérienne, assemble des tabacs de plusieurs régions de la République dominicaine.',
+  'El Septimo':
+    'Maison de luxe reprise en 2016 par Zaya Younan, qui produit au Costa Rica des cigares en séries limitées aux bagues très travaillées.',
+  Gurkha:
+    'Marque née en 1887 selon sa propre histoire, relancée en 1989 par Kaizad Hansotia. Connue pour ses éditions de luxe, elle fait rouler en République dominicaine et au Nicaragua.',
+  Horacio:
+    'Marque suisse créée par trois chefs cuisiniers passionnés de tabac, dont les cigares sont roulés à Estelí, au Nicaragua.',
+  'Peter James':
+    'Peter James Cigar Co. est une coentreprise avec Luciano Cigars ; Emergence, lancé en 2024, est son premier cigare, produit en très petites quantités.',
+  Villiger:
+    'Maison familiale suisse fondée en 1888 par Jean Villiger. Connue pour ses cigarillos, elle propose aussi des cigares roulés main, dont des éditions limitées annuelles.',
   Ashton:
     'Créée en 1985 par Robert Levin, propriétaire d’une boutique historique de Philadelphie. Les Ashton sont fabriqués par la famille Fuente en République dominicaine.',
   Cohiba:
@@ -49,7 +65,7 @@ export const brandHistory = (brand: string) => BRAND_HISTORY[brand];
 
 /* ---------------- Specs ---------------- */
 
-const BOX_PRESSED = new Set(['padron-1964-exclusivo', 'my-father-le-bijou']);
+const BOX_PRESSED = new Set(['oliva-serie-v-melanio-toro', 'oliva-serie-v-melanio-double-toro']);
 
 export function specs(c: CatalogCigar) {
   return {

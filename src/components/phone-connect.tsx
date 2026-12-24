@@ -1,4 +1,6 @@
 import QRCode from 'qrcode';
+import { Stagger } from '@/components/ui/stagger';
+import { MotionModal } from '@/components/ui/motion-modal';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -50,16 +52,14 @@ function Qr({ text, size }: { text: string; size: number }) {
 export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const lan = useLanUrls(visible);
   const [pick, setPick] = useState(0);
-  if (!visible) return null;
   const urls = lan?.urls ?? [];
   const cur = urls[Math.min(pick, urls.length - 1)];
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer" />
+    <MotionModal visible={visible} onClose={onClose} centered>
       <View style={styles.center} pointerEvents="box-none">
         <View style={styles.card}>
           <Glass strong radius={28} />
-          <View style={styles.layer}>
+          <Stagger style={styles.layer}>
             <View style={styles.head}>
               <View style={styles.headIcon}>
                 <Icon name="phone" size={20} color={colors.gold} fillOpacity={0.3} />
@@ -103,10 +103,10 @@ export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onCl
                 {urls.length > 1 && <Text style={styles.hint}>Ça ne s’ouvre pas ? Essayez une autre adresse ci-dessus.</Text>}
               </>
             )}
-          </View>
+          </Stagger>
         </View>
       </View>
-    </Modal>
+    </MotionModal>
   );
 }
 

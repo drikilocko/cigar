@@ -20,16 +20,16 @@ import { colors, fonts, gradients, radius, shadow } from '@/theme';
 /** Below this width (iPhone SE 1st gen, small Androids) the phone bar tightens up. */
 const NARROW_MAX = 350;
 
-const TABS: { name: string; href: '/' | '/discover' | '/cellar' | '/journal'; icon: IconGlyph; label: string }[] = [
+/** Cigares = Ma cave + Explorer (one page, segmented). */
+const TABS: { name: string; href: '/' | '/cigares' | '/journal'; icon: IconGlyph; label: string }[] = [
   { name: 'index', href: '/', icon: 'home', label: 'Accueil' },
-  { name: 'discover', href: '/discover', icon: 'compass', label: 'Découvrir' },
-  { name: 'cellar', href: '/cellar', icon: 'humidor', label: 'Ma cave' },
+  { name: 'cigares', href: '/cigares', icon: 'humidor', label: 'Cigares' },
   { name: 'journal', href: '/journal', icon: 'journal', label: 'Journal' },
 ];
 
 /**
  * Navigation.
- * - Phone: floating glass tab bar, 4 places + central "+".
+ * - Phone: floating glass tab bar: Accueil · Cigares · "+" · Scan · Journal (Scan opens the scanner).
  * - Desktop (web ≥ 900 px): glass sidebar on the left; content uses the full width.
  *
  * expo-router/ui rule: TabList must be a DIRECT child of Tabs, and every TabTrigger a
@@ -40,7 +40,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   const narrow = useWindowDimensions().width < NARROW_MAX;
-  // Stock alerts → count bubble on "Ma cave" (PWA app badge / title prefix: see StockToast, mounted at the root).
+  // Stock alerts → count bubble on "Cigares" (PWA app badge / title prefix: see StockToast, mounted at the root).
   const badge = useStockBadge();
   if (!onboarded) return <Redirect href="/onboarding" />;
 
@@ -59,13 +59,11 @@ export default function TabsLayout() {
           <TabTrigger name="index" href="/" asChild>
             <TabButton icon="home" label="Accueil" />
           </TabTrigger>
-          <TabTrigger name="discover" href="/discover" asChild>
-            <TabButton icon="compass" label="Découvrir" />
+          <TabTrigger name="cigares" href="/cigares" asChild>
+            <TabButton icon="humidor" label="Cigares" badge={badge.count} badgeOut={badge.out} />
           </TabTrigger>
           <AddButton />
-          <TabTrigger name="cellar" href="/cellar" asChild>
-            <TabButton icon="humidor" label="Ma cave" badge={badge.count} badgeOut={badge.out} />
-          </TabTrigger>
+          <ScanButton />
           <TabTrigger name="journal" href="/journal" asChild>
             <TabButton icon="journal" label="Journal" />
           </TabTrigger>
@@ -133,6 +131,28 @@ function TabButton({ icon, label, badge = 0, badgeOut, isFocused, onPress, ...re
       </View>
       <Text style={[styles.label, isFocused && styles.labelActive, narrow && styles.labelNarrow]} numberOfLines={1}>
         {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Scan: same look as a tab, but opens the full-screen scanner (a pushed page, not a tab). */
+function ScanButton() {
+  const narrow = useWindowDimensions().width < NARROW_MAX;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Scanner un cigare"
+      onPress={() => {
+        tap();
+        router.push('/scan');
+      }}
+      style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}>
+      <View style={[styles.iconWrap, narrow && { width: 40 }]}>
+        <Icon name="scan" size={22} color={colors.textMuted} />
+      </View>
+      <Text style={[styles.label, narrow && styles.labelNarrow]} numberOfLines={1}>
+        Scan
       </Text>
     </Pressable>
   );
@@ -229,7 +249,7 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
                   icon={t.icon}
                   label={t.label}
                   collapsed={collapsed}
-                  {...(t.name === 'cellar' ? { badge: badge.count, badgeOut: badge.out } : null)}
+                  {...(t.name === 'cigares' ? { badge: badge.count, badgeOut: badge.out } : null)}
                 />
               </TabTrigger>
             ))}

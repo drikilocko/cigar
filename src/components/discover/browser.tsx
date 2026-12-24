@@ -53,6 +53,7 @@ import { FilterSheet } from './filter-sheet';
 import { useGridWidth } from '@/components/cellar/cigar-list';
 
 import { CatalogCard, ConsumeHost, Rail, backOr, openCigar, useGutter } from './index';
+import { CaveMatches, GroupHead, setCigaresQuery, useCigaresQuery } from '@/components/cigares/shared';
 
 const TOP_RATED = [...CATALOG].sort((a, b) => b.rating - a.rating).slice(0, 6);
 const BEGINNER = CATALOG.filter((c) => c.strength === 'Légère' || c.strength === 'Légère-Moyenne').sort((a, b) => b.rating - a.rating).slice(0, 6);
@@ -99,7 +100,17 @@ function useIdle() {
  * /browse page (`results`: always a result list, opened from a cigar page, a guide, a tool…).
  * Criteria live in the URL (reload / share keeps them) and in « Récemment ».
  */
-export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
+export function DiscoverView({
+  mode,
+  head,
+  onSeeCave,
+}: {
+  mode: 'tab' | 'results';
+  /** Tab mode: page header (Cigares title + segmented control) instead of the « Découvrir » title. */
+  head?: ReactNode;
+  /** Tab mode: « Tout voir » of the « Dans ma cave » search group. */
+  onSeeCave?: () => void;
+}) {
   const isResults = mode === 'results';
   const gutter = useGutter();
   const desktop = useIsDesktop();
@@ -115,7 +126,12 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
   const params = useLocalSearchParams<CriteriaParams>();
   const paramKey = CRITERIA_KEYS.map((k) => params[k] ?? '').join('|');
   const urlKey = useMemo(() => criteriaKey(criteriaFromParams(params)), [paramKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [c, setC] = useState<Criteria>(() => criteriaFromParams(params));
+  const [c, setC] = useState<Criteria>(() => {
+    const init = criteriaFromParams(params);
+    // Cigares tab: the search text is shared with Ma cave (it wins over a stale URL `q`).
+    const shared = useCigaresQuery.getState().q;
+    return !isResults && shared != null ? { ...init, q: shared } : init;
+  });
   const [sheet, setSheet] = useState(false);
   const key = criteriaKey(c);
   // Latest criteria for the URL handlers below (declared first: effects run in order).
@@ -124,6 +140,15 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
     cRef.current = c;
   });
   const q = useDeferredValue(c.q);
+
+  /* ---- Tab mode: keep the search text in sync with the shared Cigares search ---- */
+  const sharedQ = useCigaresQuery((s) => s.q);
+  useEffect(() => {
+    if (!isResults) setCigaresQuery(c.q);
+  }, [c.q, isResults]);
+  useEffect(() => {
+    if (!isResults && sharedQ != null && sharedQ !== cRef.current.q) setC((cur) => ({ ...cur, q: sharedQ }));
+  }, [sharedQ, isResults]);
 
   const patch = useCallback((p: Partial<Criteria>) => setC((cur) => ({ ...cur, ...p })), []);
   const setFilter = useCallback((k: FilterKey, v: string | undefined) => setC((cur) => ({ ...cur, filters: { ...cur.filters, [k]: v } })), []);
@@ -251,7 +276,7 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
       <View style={{ flex: 1 }}>
         <Screen
           tabs={!isResults}
-          header={isResults ? <TopBar title={criteriaLabel(c)} onBack={backOr('/discover')} /> : undefined}
+          header={isResults ? <TopBar title={criteriaLabel(c)} onBack={backOr('/cigares')} /> : undefined}
           stickyHeaderIndices={[1]}
           onScroll={onScroll}
           scrollEventThrottle={32}
@@ -260,12 +285,16 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
           <View onLayout={(e) => (titleH.current = e.nativeEvent.layout.height)}>
             {!isResults && (
               <>
-                <PageTitle
-                  title="Découvrir"
-                  right={<IconButton icon="construct-outline" label="Outils & guides" onPress={() => router.push('/tools')} />}
-                />
-                {/* Feel it before searching: one big image first, the search bar right under it. */}
-                {!browsing && <Feature />}
+                {head ?? (
+                  <PageTitle
+                    title="Découvrir"
+                    right={<IconButton icon="construct-outline" label="Outils & guides" onPress={() => router.push('/tools')} />}
+                  />
+                )}
+                {/* Feel it before searching: one big image first, the search bar right under it.
+                    Cigares tab (`head`): the shared search stays right under the segmented control,
+                    so the image moves below it. */}
+                {!browsing && !head && <Feature />}
               </>
             )}
           </View>
@@ -373,6 +402,9 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
 
           {browsing ? (
             <View>
+              {!isResults && onSeeCave && q.trim().length > 0 && (
+                <CaveMatches q={q} onAll={onSeeCave} footer={<GroupHead title="Catalogue" />} />
+              )}
               <View style={styles.resultsHead}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.resultsCount}>
@@ -428,7 +460,14 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
               )}
             </View>
           ) : (
-            <Home currency={currency} favorites={favorites} onApply={apply} onShowAll={showAll} />
+            <View>
+              {head && (
+                <View style={{ marginTop: spacing.md }}>
+                  <Feature />
+                </View>
+              )}
+              <Home currency={currency} favorites={favorites} onApply={apply} onShowAll={showAll} />
+            </View>
           )}
         </Screen>
         <CompareBar bottom={barBottom} />

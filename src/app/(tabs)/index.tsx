@@ -126,7 +126,7 @@ export default function Home() {
             {ready.map((r) => (
               <CigarRowCard key={r.item.id} row={r} width={cardW} currency={settings.currency} onMinus={setConsume} onPlus={increment} />
             ))}
-            <SeeMoreTile cardW={cardW} label="Voir plus dans Ma cave" onPress={() => router.push('/cellar')} />
+            <SeeMoreTile cardW={cardW} label="Voir plus dans Ma cave" onPress={() => router.navigate({ pathname: '/cigares', params: { view: 'cave' } })} />
           </Rail>
         </>
       )}
@@ -229,7 +229,7 @@ function ValueCard({ value, count }: { value: string; count: number }) {
       accessibilityLabel={`Valeur de la cave : ${value}, ${count} cigare${count > 1 ? 's' : ''}`}
       onPress={() => {
         tap();
-        router.push('/cellar');
+        router.navigate({ pathname: '/cigares', params: { view: 'cave' } });
       }}
       style={({ pressed }) => [styles.value, compact && { padding: spacing.lg, minHeight: 168 }, pressed && styles.pressed]}>
       <LinearGradient colors={gradients.card} style={StyleSheet.absoluteFill} />

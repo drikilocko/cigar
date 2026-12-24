@@ -34,7 +34,7 @@ export default function FavoritesScreen() {
   const current = TABS.find((t) => t.key === tab)!;
 
   return (
-    <Screen header={<TopBar title="Mes favoris" onBack={() => (router.canGoBack() ? router.back() : router.replace('/discover'))} />}>
+    <Screen header={<TopBar title="Mes favoris" onBack={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'explore' } }))} />}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.seg}>
         {TABS.map((t) => {
           const on = t.key === tab;
@@ -70,7 +70,7 @@ export default function FavoritesScreen() {
           </T>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.navigate('/discover')}
+            onPress={() => router.navigate({ pathname: '/cigares', params: { view: 'explore' } })}
             style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}>
             <Icon name="compass" size={18} color={colors.onGold} />
             <Text style={styles.ctaTxt}>Parcourir le catalogue</Text>

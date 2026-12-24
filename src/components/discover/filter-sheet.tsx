@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { Stagger } from '@/components/ui/stagger';
+import { MotionModal } from '@/components/ui/motion-modal';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -49,8 +51,7 @@ export function FilterSheet({
   }, [visible, query, filters, only]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer les filtres" />
+    <MotionModal visible={visible} onClose={onClose} backdropLabel="Fermer les filtres">
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
         <Glass strong radius={28} />
         <View style={styles.grabber} />
@@ -62,6 +63,7 @@ export function FilterSheet({
         </View>
 
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.lg }} showsVerticalScrollIndicator={false}>
+          <Stagger offset={1}>
           <Section title="Trier par">
             {SORTS.map((s) => (
               <Opt key={s.key} label={s.label} on={sort === s.key} onPress={() => setSort(s.key)} />
@@ -104,6 +106,7 @@ export function FilterSheet({
               </Section>
             );
           })}
+          </Stagger>
         </ScrollView>
 
         <View style={styles.footer}>
@@ -115,7 +118,7 @@ export function FilterSheet({
           />
         </View>
       </View>
-    </Modal>
+    </MotionModal>
   );
 }
 
