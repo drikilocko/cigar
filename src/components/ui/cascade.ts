@@ -14,6 +14,8 @@
  *   are left alone; their siblings still cascade.
  * - prefers-reduced-motion: nothing.
  */
+import { slideRemaining } from '@/lib/page-transition';
+
 const web = typeof window !== 'undefined' && typeof document !== 'undefined';
 export const reducedMotion = web && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,.75,.2,1)';
@@ -79,6 +81,7 @@ export function cascade(root: Element | null | undefined, delay = 0, distance = 
   if (items.length < 2) return; // a single piece already moves with its block
   const n = Math.min(items.length, MAX_ITEMS);
   const step = Math.max(22, Math.min(55, BUDGET_MS / n));
+  delay += Math.round(slideRemaining() * 0.7);
   items.forEach((el, i) => {
     try {
       el.animate([{ offset: 0, opacity: 0.01, transform: `translateY(${distance}px)` }], {

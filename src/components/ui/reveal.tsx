@@ -3,6 +3,7 @@ import { Animated, Easing, Platform, Text, View, type StyleProp, type TextStyle,
 
 import { useTranslated } from '@/i18n/auto-text';
 
+import { slideRemaining } from '@/lib/page-transition';
 import { cascade, markOwn } from './cascade';
 
 const web = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -184,6 +185,7 @@ export function Reveal({
       const col = Math.max(0, Math.round((r.left / Math.max(1, window.innerWidth)) * 5));
       d = Math.min(col, 6) * 80;
     } else d = Date.now() - epoch > LATE_MS ? 0 : Math.min(index, 6) * 70;
+    d += Math.round(slideRemaining() * 0.7);
     setDelay(d);
     if (inner) cascade(el, d + 110);
   });

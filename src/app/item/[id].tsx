@@ -21,6 +21,7 @@ import {
 import { ConsumeSheet, moveMeta, moveTitle } from '@/components/cellar/consume-sheet';
 import { CinemaHero, HeroBack } from '@/components/cinema-hero';
 import { MoreToggle } from '@/components/more-toggle';
+import { ConsumptionChart } from '@/components/consumption-chart';
 import { useItemGallery } from '@/lib/photo-gallery';
 import { WalletPill } from '@/components/wallet-pill';
 import { FavButton } from '@/components/fav-button';
@@ -325,6 +326,8 @@ export default function ItemDetail() {
         </View>
         <IconButton icon="refresh" label="Remettre l’horloge de repos à zéro" onPress={onResetClock} />
       </View>
+
+      <ConsumptionChart itemIds={[item.id]} catalogId={item.catalogId} />
 
       <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Voir plus" />
       {more && (

@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Line, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 import { T } from '@/components/ui';
 import { colors, fonts } from '@/theme';
@@ -8,7 +8,7 @@ import type { HumidorReading } from '@/types';
 import { lazyDateFormat } from '@/i18n/lang';
 
 const H = 180;
-const PAD = { top: 14, right: 12, bottom: 24, left: 34 };
+const PAD = { top: 14, right: 4, bottom: 24, left: 4 };
 
 /** Humidity line chart with the target band shaded. Readings must be sorted ascending by date. */
 const TICK_FMT = lazyDateFormat({ day: 'numeric', month: 'short' });
@@ -71,8 +71,7 @@ export const HumidityChart = memo(function HumidityChart({
     const pts = readings.map((r) => ({ x: x(r.at), y: y(r.humidity), ok: r.humidity >= min && r.humidity <= max }));
     const line = smoothLine(pts);
     const area = pts.length > 1 ? `${line} L${pts[pts.length - 1].x},${PAD.top + innerH} L${pts[0].x},${PAD.top + innerH} Z` : '';
-    const ticks = [lo, Math.round((lo + hi) / 2), hi];
-    return { pts, line, area, ticks, y, innerW, bandTop: y(max), bandBottom: y(min), t0, t1 };
+    return { pts, line, area, y, innerW, bandTop: y(max), bandBottom: y(min), t0, t1 };
   }, [w, readings, min, max]);
 
   const fmt = (ms: number) => TICK_FMT.format(new Date(ms));
@@ -99,19 +98,9 @@ export const HumidityChart = memo(function HumidityChart({
             fill={colors.success}
             opacity={0.12}
           />
-          {geo.ticks.map((t) => (
-            <Line key={t} x1={PAD.left} x2={w - PAD.right} y1={geo.y(t)} y2={geo.y(t)} stroke={colors.border} strokeDasharray="3,4" />
-          ))}
-          {geo.ticks.map((t) => (
-            <SvgText key={`l${t}`} x={PAD.left - 6} y={geo.y(t) + 4} fill={colors.textFaint} fontSize={10} fontFamily={fonts.medium} textAnchor="end">
-              {`${t}%`}
-            </SvgText>
-          ))}
           {geo.area ? <Path d={geo.area} fill="url(#hfill)" /> : null}
-          <Path d={geo.line} stroke={colors.gold} strokeWidth={2.2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-          {geo.pts.map((p, i) => (
-            <Circle key={i} cx={p.x} cy={p.y} r={3.5} fill={p.ok ? colors.gold : colors.ember} stroke={colors.surface} strokeWidth={1.5} />
-          ))}
+          <Path d={geo.line} stroke={colors.gold} strokeWidth={2.4} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+          {geo.pts.length === 1 && <Circle cx={geo.pts[0].x} cy={geo.pts[0].y} r={3.5} fill={colors.gold} />}
           <SvgText x={PAD.left} y={H - 6} fill={colors.textFaint} fontSize={10} fontFamily={fonts.medium}>
             {fmt(geo.t0)}
           </SvgText>

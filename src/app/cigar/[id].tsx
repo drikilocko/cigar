@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CatalogCard, ConsumeHost, Rail, StrengthMeter, browse, compact } from '@/components/discover';
 import { CinemaHero, HeroBack } from '@/components/cinema-hero';
 import { MoreToggle } from '@/components/more-toggle';
+import { ConsumptionChart } from '@/components/consumption-chart';
 import { WalletPill } from '@/components/wallet-pill';
 import {
   Banner,
@@ -55,6 +56,7 @@ export default function CigarDetail() {
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const gallery = useCatalogGallery(id);
+  const consumptionIds = useMemo(() => items.filter((i) => i.catalogId === id).map((i) => i.id), [items, id]);
 
   const owned = useMemo(() => {
     const mine = items.filter((i) => i.catalogId === id);
@@ -244,6 +246,8 @@ export default function CigarDetail() {
             <Chip key={f} label={f} onPress={() => browse({ flavor: f })} />
           ))}
         </View>
+
+        <ConsumptionChart itemIds={consumptionIds} catalogId={cigar.id} />
 
         <MoreToggle open={more} onToggle={() => setMore((o) => !o)} />
         {more && (

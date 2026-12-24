@@ -115,8 +115,25 @@ export function useSwipeBack() {
       setPage(moved);
       setPage(window.innerWidth, 180);
       setTimeout(() => {
+        // Bug fixed: we used to snap #root back after 2 frames, but the previous page takes
+        // ~200–270 ms to render → the OLD page flashed back on screen, then got replaced.
+        // Now the page stays off-screen until the URL has changed AND the new page has painted,
+        // then it glides in from the left (iOS parallax) — one continuous movement.
+        const from = location.pathname;
         goBack();
-        requestAnimationFrame(() => requestAnimationFrame(() => setPage(0)));
+        const t0 = performance.now();
+        const wait = () => {
+          if (location.pathname === from && performance.now() - t0 < 900) return requestAnimationFrame(wait);
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              setPage(-Math.round(window.innerWidth * 0.28));
+              const el = page();
+              if (el) el.style.boxShadow = '';
+              requestAnimationFrame(() => setPage(0, 260));
+            }),
+          );
+        };
+        requestAnimationFrame(wait);
       }, 170);
     };
 

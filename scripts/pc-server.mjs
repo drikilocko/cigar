@@ -18,6 +18,7 @@ import { createServer } from 'node:http';
 import { exec } from 'node:child_process';
 import { extname, join, normalize, dirname } from 'node:path';
 import { networkInterfaces } from 'node:os';
+import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -242,6 +243,26 @@ function lanUrls() {
   return out.sort((a, b) => b.score - a.score).map(({ url, name }) => ({ url, name }));
 }
 
+const COMPRESSIBLE = new Set(['.js', '.css', '.html', '.json', '.svg', '.map', '.txt', '.webmanifest']);
+const zcache = new Map();
+function pickEncoding(accept = '') {
+  if (/\bbr\b/.test(accept)) return 'br';
+  if (/\bgzip\b/.test(accept)) return 'gzip';
+  return null;
+}
+function compressed(file, enc) {
+  const { mtimeMs, size } = statSync(file);
+  const key = `${enc}:${file}`;
+  const hit = zcache.get(key);
+  if (hit && hit.mtimeMs === mtimeMs && hit.size === size) return hit.body;
+  const raw = readFileSync(file);
+  const body = enc === 'br'
+    ? brotliCompressSync(raw, { params: { [zc.BROTLI_PARAM_QUALITY]: 9, [zc.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+    : gzipSync(raw, { level: 9 });
+  zcache.set(key, { mtimeMs, size, body });
+  return body;
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/scan') return handleScan(req, res);
@@ -259,10 +280,23 @@ const server = createServer(async (req, res) => {
   }
   const ext = extname(file);
   const immutable = file.includes(`${join('_expo', 'static')}`) || file.includes(join('assets', ''));
-  res.writeHead(200, {
+  const headers = {
     'Content-Type': TYPES[ext] ?? 'application/octet-stream',
     'Cache-Control': ext === '.html' || file.endsWith('sw.js') ? 'no-cache' : immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
-  });
+    Vary: 'Accept-Encoding',
+  };
+  // Text files are sent compressed (the 2 MB JS bundle becomes ~500 KB): the phone on Wi-Fi starts much sooner.
+  const enc = COMPRESSIBLE.has(ext) ? pickEncoding(req.headers['accept-encoding']) : null;
+  if (enc) {
+    try {
+      const body = compressed(file, enc);
+      res.writeHead(200, { ...headers, 'Content-Encoding': enc, 'Content-Length': body.length });
+      return res.end(body);
+    } catch {
+      /* file swapped mid-build: fall through to the plain stream */
+    }
+  }
+  res.writeHead(200, headers);
   // The auto-build may be swapping dist/ at this very moment: never crash, just retry later.
   createReadStream(file)
     .on('error', () => {

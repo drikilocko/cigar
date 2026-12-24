@@ -31,7 +31,7 @@ type Dir = 'fwd' | 'back' | 'none';
 type Intent = Parameters<RoutingQueueApi['enqueue']>[0];
 
 const web = Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined';
-const DUR = 400;
+const DUR = 360;
 const TABS = ['/', '/cigares', '/journal'];
 const MODALS = /^\/(add|item\/new|log\/new|humidor\/new|onboarding)(\/|$|\?)/;
 const BACK_ACTIONS = new Set(['GO_BACK', 'POP', 'POP_TO_TOP']);
@@ -40,15 +40,15 @@ const CSS = `
 ::view-transition-group(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
 html[data-pt] ::view-transition-old(root),html[data-pt] ::view-transition-new(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both;mix-blend-mode:normal;will-change:transform,opacity}
 html[data-pt=fwd]::view-transition-old(root){animation-name:pt-out-left}
-html[data-pt=fwd]::view-transition-new(root){animation-name:pt-in-right;box-shadow:-14px 0 40px rgba(0,0,0,.55)}
-html[data-pt=back]::view-transition-old(root){animation-name:pt-out-right;z-index:1;box-shadow:-14px 0 40px rgba(0,0,0,.55)}
+html[data-pt=fwd]::view-transition-new(root){animation-name:pt-in-right}
+html[data-pt=back]::view-transition-old(root){animation-name:pt-out-right;z-index:1}
 html[data-pt=back]::view-transition-new(root){animation-name:pt-in-left}
 html[data-pt=none]::view-transition-old(root),html[data-pt=none]::view-transition-new(root){animation:none}
 html[data-pt=none]::view-transition-old(root){display:none}
-@keyframes pt-out-left{to{transform:translate3d(-30%,0,0) scale(.97);opacity:.55}}
+@keyframes pt-out-left{to{transform:translate3d(-30%,0,0);opacity:.5}}
 @keyframes pt-in-right{from{transform:translate3d(100%,0,0)}}
 @keyframes pt-out-right{to{transform:translate3d(100%,0,0)}}
-@keyframes pt-in-left{from{transform:translate3d(-30%,0,0) scale(.97);opacity:.55}}
+@keyframes pt-in-left{from{transform:translate3d(-30%,0,0);opacity:.5}}
 html[data-pt-bars] #pt-tabbar{view-transition-name:pt-tabbar}
 html[data-pt-bars] *:has(+ #pt-tabbar){view-transition-name:pt-dock}
 #pt-sidebar{view-transition-name:pt-sidebar}
@@ -57,17 +57,14 @@ html[data-pt-bars] *:has(+ #pt-tabbar){view-transition-name:pt-dock}
 
 const path = () => window.location.pathname;
 const isTab = (p: string) => TABS.includes(p);
-const tick = () =>
-  new Promise<void>((r) => {
-    let done = false;
-    const f = () => {
-      if (!done) (done = true), r();
-    };
-    requestAnimationFrame(f);
-    setTimeout(f, 34);
-  });
 
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let running = false;
+let slideUntil = 0;
+/** ms left before the current page slide settles (0 when idle). Reveals start after it. */
+export function slideRemaining() {
+  return web ? Math.max(0, slideUntil - performance.now()) : 0;
+}
 /** Paths visited, newest last: browser back/forward → back when it returns to the previous one. */
 const trail: string[] = [];
 /** Tap on the tab that is already selected → no transition. */
@@ -115,6 +112,7 @@ function eligible(intent: Intent) {
 function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
   if (!eligible(intent)) return orig(intent);
   running = true;
+  slideUntil = performance.now() + DUR + 120; // refined once the direction is known
   const pop = intent.type === 'BROWSER_HISTORY_CHANGED';
   const from = pop ? popFrom : path();
   const html = document.documentElement;
@@ -125,14 +123,15 @@ function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
   const vt = (document as Document & { startViewTransition: (cb: () => Promise<void>) => { finished: Promise<void> } }).startViewTransition(async () => {
     orig(intent);
     const t0 = performance.now();
-    while (!pop && path() === from && performance.now() - t0 < 600) await tick();
+    // Rendering is frozen while this callback runs: poll fast (4 ms), never in 34 ms ticks,
+    // or the freeze becomes a visible ~200 ms hitch before the slide.
+    while (!pop && path() === from && performance.now() - t0 < 600) await wait(4);
     const to = path();
-    if (pop) for (let i = 0; i < 3; i++) await tick();
-    else if (to !== from) {
-      await tick();
-      await tick();
-    }
+    if (pop) for (let i = 0; i < 3; i++) await wait(8);
+    else if (to !== from) await wait(8);
     html.dataset.pt = direction(intent, from, to);
+    // Content reveals wait for the slide (one moving layer at a time = no dropped frames).
+    slideUntil = html.dataset.pt === 'none' ? 0 : performance.now() + DUR;
   });
   const done = () => {
     running = false;

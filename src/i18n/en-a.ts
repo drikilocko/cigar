@@ -647,6 +647,8 @@ export const enA: Record<string, string> = {
   'Photo précédente': 'Previous photo',
   'Photo suivante': 'Next photo',
   'Photo principale': 'Main photo',
+  'Consommation': 'Consumption',
+  'Consommation sur 6 mois : {n}': 'Consumption over 6 months: {n}',
   'Glissez une photo en première place pour en faire la principale': 'Drag a photo to the first spot to make it the main one',
   'Glissez pour changer l’ordre': 'Drag to reorder',
   'Définir comme principale': 'Set as main',

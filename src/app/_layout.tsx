@@ -39,6 +39,17 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     SplashScreen.hideAsync().catch(() => {});
+    // Web: fade the HTML preloader out once the first real frame is painted.
+    if (typeof document !== 'undefined') {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const boot = document.getElementById('boot');
+          if (!boot) return;
+          boot.classList.add('gone');
+          setTimeout(() => boot.remove(), 600);
+        }),
+      );
+    }
     // After first paint (web only, no-op on native). All screens ship in the main bundle
     // (app.json: expo-router asyncRoutes=false) so no tap ever waits on a chunk download.
     registerServiceWorker();
