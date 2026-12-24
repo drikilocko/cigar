@@ -34,10 +34,8 @@ const SLIDES: { icon: IconName; title: string; body: string }[] = [
 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const tight = width < 360;
-  // The art keeps a fixed share of the screen (the slide wrapper animates each block on its own).
-  const heroH = Math.round(Math.min(300, Math.max(150, height * 0.3)));
   const [i, setSlide] = useState(0);
   // Slide direction: content arrives from the right going forward, from the left going back.
   const [dir, setDir] = useState(0);
@@ -62,7 +60,13 @@ export default function Onboarding() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl }]}>
-      <LinearGradient colors={['#2A1F14', colors.bg]} style={StyleSheet.absoluteFill} />
+      {/* Full-screen photo behind everything, darkened toward the bottom so the text stays readable. */}
+      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" transition={250} />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.75)', '#000000']}
+        locations={[0, 0.3, 0.62, 1]}
+        style={StyleSheet.absoluteFill}
+      />
       <View style={styles.brand}>
         <T variant="h2" style={{ color: colors.gold }}>Sea Cave</T>
         {!last && (
@@ -71,16 +75,8 @@ export default function Onboarding() {
       </View>
 
       <Stagger key={i} dir={dir} style={styles.slide}>
-      <Pressable style={[styles.hero, { height: heroH }]} onPress={() => setI((i + 1) % SLIDES.length)} accessibilityLabel="Écran suivant">
-        <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
-        <LinearGradient
-          colors={['rgba(8,6,4,0.05)', 'rgba(8,6,4,0.2)', 'rgba(8,6,4,0.68)']}
-          locations={[0, 0.58, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={styles.badge}>
-          <Ionicons name={s.icon} size={26} color={colors.gold} />
-        </View>
+      <Pressable style={styles.badge} onPress={() => setI((i + 1) % SLIDES.length)} accessibilityLabel="Écran suivant">
+        <Ionicons name={s.icon} size={26} color={colors.gold} />
       </Pressable>
 
       <View style={{ gap: spacing.md }}>
@@ -112,19 +108,9 @@ export default function Onboarding() {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'space-between', backgroundColor: colors.bg },
   brand: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40 },
-  slide: { flex: 1, justifyContent: 'center', gap: spacing.lg },
-  hero: {
-    position: 'relative',
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.xl,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,240,220,0.14)',
-  },
+  slide: { flex: 1, justifyContent: 'flex-end', gap: spacing.lg },
   badge: {
-    position: 'absolute', bottom: 20, right: 40, width: 56, height: 56, borderRadius: radius.pill, borderCurve: 'continuous',
+    width: 56, height: 56, borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center',
   },
   dotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: spacing.lg, minHeight: 38 },

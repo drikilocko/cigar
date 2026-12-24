@@ -1,3 +1,5 @@
+import { AMBIENCE_IMAGES } from '@/data/editorial-images';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -33,7 +35,12 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + spacing.xxxl, paddingBottom: insets.bottom + spacing.xl }]}>
-      <LinearGradient colors={['#2A1F14', colors.bg]} style={StyleSheet.absoluteFill} />
+      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.15)', 'rgba(0,0,0,0.8)', '#000000']}
+        locations={[0, 0.3, 0.6, 1]}
+        style={StyleSheet.absoluteFill}
+      />
       <View style={styles.inner}>
         <Reveal index={0}>
           <Text style={styles.brand}>Sea Cave</Text>
