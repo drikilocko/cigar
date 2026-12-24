@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ConsumeSheet } from '@/components/cellar/consume-sheet';
 import { openStockIn } from '@/components/cellar/stock-in-sheet';
@@ -12,9 +12,10 @@ import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CollectionItem } from '@/types';
 
-import { CodeScanner } from './code-scanner';
+import { CodeScanner, type CodeScannerHandle } from './code-scanner';
+import { NewCodeFlow } from './new-code-flow';
 
-type Hit = { kind: 'item'; item: CollectionItem; code?: string } | { kind: 'unknown'; code: string } | { kind: 'missing' };
+type Hit = { kind: 'item'; item: CollectionItem; code?: string } | { kind: 'unknown'; code: string; snapshot: string | null } | { kind: 'missing' };
 
 /**
  * Barcode / QR mode: live camera, instant match against the cave, then one tap to smoke,
@@ -23,13 +24,14 @@ type Hit = { kind: 'item'; item: CollectionItem; code?: string } | { kind: 'unkn
 export function CodeMode() {
   const items = useStore((s) => s.items);
   const humidors = useStore((s) => s.humidors);
-  const updateItem = useStore((s) => s.updateItem);
   const [hit, setHit] = useState<Hit | null>(null);
   const [manual, setManual] = useState('');
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
   const [blocked, setBlocked] = useState(false);
 
-  const handle = (raw: string) => {
+  const scanner = useRef<CodeScannerHandle>(null);
+
+  const handle = async (raw: string) => {
     tap();
     const p = parseCode(raw);
     if (p.kind === 'humidor') {
@@ -43,18 +45,18 @@ export function CodeMode() {
       return;
     }
     const item = findByBarcode(items, p.value);
-    setHit(item ? { kind: 'item', item, code: p.value } : { kind: 'unknown', code: p.value });
+    if (item) return setHit({ kind: 'item', item, code: p.value });
+    // Grab the frame now (the box is still in view): the AI reads the name printed near the barcode.
+    const snapshot = await scanner.current?.snapshot().catch(() => null) ?? null;
+    setHit({ kind: 'unknown', code: p.value, snapshot });
   };
 
-  const link = (item: CollectionItem, code: string) => {
-    updateItem(item.id, { barcode: code });
-    setHit({ kind: 'item', item: { ...item, barcode: code }, code });
-  };
+  const openItem = useCallback((item: CollectionItem) => setHit({ kind: 'item', item }), []);
 
   return (
     <View style={{ gap: spacing.lg }}>
       <View style={styles.frame}>
-        <CodeScanner onCode={handle} paused={!!hit || !!smoke} onBlocked={setBlocked} />
+        <CodeScanner ref={scanner} onCode={handle} paused={!!hit || !!smoke} onBlocked={setBlocked} />
         {!blocked && <View pointerEvents="none" style={styles.reticle} />}
         {!hit && !blocked && (
           <View pointerEvents="none" style={styles.hint}>
@@ -80,9 +82,17 @@ export function CodeMode() {
       )}
 
       {hit && (
-        <Stagger key={hit.kind === 'item' ? hit.item.id : hit.kind === 'unknown' ? hit.code : 'missing'}>
+        <Stagger key={hit.kind === 'item' ? hit.item.id : hit.kind === 'unknown' ? hit.code : 'missing'} style={{ gap: spacing.md }}>
           {hit.kind === 'item' && <ItemHit item={hit.item} onSmoke={setSmoke} />}
-          {hit.kind === 'unknown' && <UnknownHit code={hit.code} items={items} onLink={link} />}
+          {hit.kind === 'unknown' && (
+            <NewCodeFlow
+              code={hit.code}
+              snapshot={hit.snapshot}
+              onSmoke={setSmoke}
+              onOpenItem={openItem}
+              onRestart={() => setHit(null)}
+            />
+          )}
           {hit.kind === 'missing' && <Banner icon="help-circle" tone="warning" text="Ce QR code vient d’une autre cave ou d’un cigare supprimé." />}
           <Button label="Scanner un autre code" icon="scan" variant="ghost" onPress={() => setHit(null)} />
         </Stagger>
@@ -117,45 +127,6 @@ function ItemHit({ item, onSmoke }: { item: CollectionItem; onSmoke: (i: Collect
           </View>
         </View>
       </View>
-    </Card>
-  );
-}
-
-function UnknownHit({ code, items, onLink }: { code: string; items: CollectionItem[]; onLink: (i: CollectionItem, code: string) => void }) {
-  const [q, setQ] = useState('');
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return items.filter((i) => !s || `${i.brand} ${i.line}`.toLowerCase().includes(s)).slice(0, 8);
-  }, [items, q]);
-  return (
-    <Card>
-      <T variant="caption">Code inconnu · {code}</T>
-      <T variant="h3" style={{ marginTop: spacing.xs }}>À quel cigare correspond ce code ?</T>
-      <T variant="bodyMuted" style={{ marginBottom: spacing.md }}>Associez-le une fois : les prochains scans le reconnaîtront tout de suite.</T>
-      {items.length > 6 && (
-        <TextInput value={q} onChangeText={setQ} placeholder="Chercher dans ma cave" placeholderTextColor={colors.textFaint} style={[styles.input, { marginBottom: spacing.sm }]} />
-      )}
-      {list.map((i) => (
-        <Pressable
-          key={i.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Associer à ${i.brand} ${i.line}`}
-          onPress={() => onLink(i, code)}
-          style={({ pressed }) => [styles.pick, pressed && { opacity: 0.7 }]}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.pickName} numberOfLines={1}>{i.brand} {i.line}</Text>
-            <Text style={styles.pickMeta} numberOfLines={1}>{i.vitola} · {stockOf(i)} en stock{i.barcode ? ' · déjà un code' : ''}</Text>
-          </View>
-          <Ionicons name="link-outline" size={18} color={colors.gold} />
-        </Pressable>
-      ))}
-      <Button
-        label="Nouveau cigare"
-        icon="add-circle"
-        variant="secondary"
-        style={{ marginTop: spacing.md }}
-        onPress={() => router.push({ pathname: '/item/new', params: { barcode: code } })}
-      />
     </Card>
   );
 }

@@ -46,8 +46,7 @@ export function scanApiBase(): string {
 export const SCAN_MAX = 768;
 
 /**
- * Web: draw any image/video frame to ≤768 px, black & white, JPEG 0.6 (~40–80 KB).
- * Grayscale is done by hand (ctx.filter is missing on older Safari).
+ * Web: draw any image/video frame to ≤768 px, in colour (band colours help recognition), JPEG 0.6 (~50–90 KB).
  */
 export function toScanJpeg(src: CanvasImageSource, w: number, h: number): { uri: string; base64: string } {
   const scale = Math.min(1, SCAN_MAX / Math.max(w, h));
@@ -56,18 +55,11 @@ export function toScanJpeg(src: CanvasImageSource, w: number, h: number): { uri:
   c.height = Math.max(1, Math.round(h * scale));
   const ctx = c.getContext('2d')!;
   ctx.drawImage(src, 0, 0, c.width, c.height);
-  const img = ctx.getImageData(0, 0, c.width, c.height);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const y = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
-    d[i] = d[i + 1] = d[i + 2] = y;
-  }
-  ctx.putImageData(img, 0, 0);
   const uri = c.toDataURL('image/jpeg', 0.6);
   return { uri, base64: uri.split(',')[1] ?? '' };
 }
 
-/** Prepare a picked photo for the scan: web = ≤768 px B&W JPEG; native = ≤768 px JPEG. */
+/** Prepare a picked photo for the scan: ≤768 px colour JPEG. */
 export async function prepareImage(uri: string): Promise<{ base64: string; uri: string }> {
   if (Platform.OS === 'web') {
     const img = new window.Image();
@@ -81,13 +73,13 @@ export async function prepareImage(uri: string): Promise<{ base64: string; uri: 
   return { base64: out.base64 ?? '', uri: out.uri };
 }
 
-export async function scanCigar(base64: string, signal?: AbortSignal): Promise<{ ok: true; result: ScanResult } | { ok: false; error: ScanError }> {
+export async function scanCigar(base64: string, signal?: AbortSignal, barcode?: string): Promise<{ ok: true; result: ScanResult } | { ok: false; error: ScanError }> {
   let res: Response;
   try {
     res = await fetch(`${scanApiBase()}/api/scan`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: base64, mediaType: 'image/jpeg' }),
+      body: JSON.stringify({ image: base64, mediaType: 'image/jpeg', barcode }),
       signal,
     });
   } catch {

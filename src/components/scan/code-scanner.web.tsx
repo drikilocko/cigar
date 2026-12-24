@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, T } from '@/components/ui';
+import { toScanJpeg } from '@/lib/scan';
 import { spacing } from '@/theme';
 
 /** Why the camera did not start, in words the user can act on. */
@@ -17,14 +18,22 @@ const CAM_MSG = {
   none: 'Aucune caméra détectée sur cet appareil. Saisissez le code ou utilisez votre téléphone.',
 };
 
+export type CodeScannerHandle = { snapshot: () => Promise<string | null> };
 export type CodeScannerProps = { onCode: (value: string) => void; paused?: boolean; onBlocked?: (blocked: boolean) => void };
 
 /**
  * Web live scanner. ZXing (EAN/UPC/QR/Code128) works in every browser, Safari included;
  * it is loaded only when the scanner opens. Needs https or localhost for the camera.
  */
-export function CodeScanner({ onCode, paused, onBlocked }: CodeScannerProps) {
+export const CodeScanner = forwardRef<CodeScannerHandle, CodeScannerProps>(function CodeScanner({ onCode, paused, onBlocked }, ref) {
   const host = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useImperativeHandle(ref, () => ({
+    snapshot: async () => {
+      const v = videoRef.current;
+      return v && v.videoWidth ? toScanJpeg(v, v.videoWidth, v.videoHeight).base64 : null;
+    },
+  }));
   const cb = useRef(onCode);
   const pausedRef = useRef(paused);
   useEffect(() => {
@@ -46,6 +55,7 @@ export function CodeScanner({ onCode, paused, onBlocked }: CodeScannerProps) {
     video.muted = true;
     Object.assign(video.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'cover' });
     el.appendChild(video);
+    videoRef.current = video;
     let stop: (() => void) | undefined;
     let alive = true;
     let last = { v: '', t: 0 };
@@ -77,6 +87,7 @@ export function CodeScanner({ onCode, paused, onBlocked }: CodeScannerProps) {
       alive = false;
       stop?.();
       video.remove();
+      videoRef.current = null;
     };
   }, [attempt, insecure]);
 
@@ -97,4 +108,4 @@ export function CodeScanner({ onCode, paused, onBlocked }: CodeScannerProps) {
       )}
     </View>
   );
-}
+});

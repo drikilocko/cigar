@@ -96,10 +96,11 @@ async function handleScan(req, res) {
   }
   const image = typeof payload?.image === 'string' ? payload.image.replace(/^data:[^,]+,/, '') : '';
   const mediaType = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(payload?.mediaType) ? payload.mediaType : 'image/jpeg';
-  if (!image) return sendJson(res, 400, { error: 'no_image' });
+  const barcode = typeof payload?.barcode === 'string' ? payload.barcode.replace(/\D/g, '').slice(0, 14) : '';
+  if (!image && !barcode) return sendJson(res, 400, { error: 'no_image' });
 
   try {
-    const r = await scanCigar(image, mediaType);
+    const r = await scanCigar(image, mediaType, barcode);
     return sendJson(res, r.status, r.body);
   } catch (error) {
     if (error instanceof ScanError) return sendJson(res, error.status, { error: error.code, detail: error.detail });

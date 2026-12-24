@@ -12,9 +12,10 @@ export default async function handler(req, res) {
   const body = typeof req.body === 'string' ? safeJson(req.body) : req.body;
   const image = typeof body?.image === 'string' ? body.image.replace(/^data:[^,]+,/, '') : '';
   const mediaType = MEDIA.includes(body?.mediaType) ? body.mediaType : 'image/jpeg';
-  if (!image) return res.status(400).json({ error: 'no_image' });
+  const barcode = typeof body?.barcode === 'string' ? body.barcode.replace(/\D/g, '').slice(0, 14) : '';
+  if (!image && !barcode) return res.status(400).json({ error: 'no_image' });
   try {
-    const r = await scanCigar(image, mediaType);
+    const r = await scanCigar(image, mediaType, barcode);
     return res.status(r.status).json(r.body);
   } catch (error) {
     if (error instanceof ScanError) return res.status(error.status).json({ error: error.code, detail: error.detail });
