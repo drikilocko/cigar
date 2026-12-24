@@ -26,7 +26,7 @@ export default function Feedback() {
 
   const send = () => {
     const body = `${message.trim()}\n\n— ${name.trim() || 'Anonyme'}${email.trim() ? ` <${email.trim()}>` : ''}`;
-    const url = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(`[Vitola] ${subject}`)}&body=${encodeURIComponent(body)}`;
+    const url = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(`[Sea Cave] ${subject}`)}&body=${encodeURIComponent(body)}`;
     Linking.openURL(url).catch(() => undefined);
     setSent(true);
   };

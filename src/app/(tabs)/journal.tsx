@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -18,6 +20,7 @@ import {
   T,
   tap,
 } from '@/components/ui';
+import { AMBIENCE_IMAGES } from '@/data/editorial-images';
 import { dayMonth, relativeDays } from '@/lib/format';
 import { fold } from '@/lib/text';
 import { useStore } from '@/store';
@@ -143,6 +146,11 @@ export default function Journal() {
           <>
             {/* Four figures, no boxes: big numbers carry the page. */}
             <View style={styles.stats}>
+              <Image source={AMBIENCE_IMAGES.journal} style={[StyleSheet.absoluteFill, styles.statsImage]} contentFit="cover" transition={200} />
+              <LinearGradient
+                colors={['rgba(8,6,4,0.55)', 'rgba(8,6,4,0.82)']}
+                style={StyleSheet.absoluteFill}
+              />
               <Figure value={String(logs.length)} label={logs.length > 1 ? 'séances' : 'séance'} />
               <Figure value={stats.avg ? stats.avg.toFixed(1).replace('.', ',') : '—'} label="note moy." />
               <Figure value={stats.hours >= 1 ? `${Math.round(stats.hours)} h` : `${Math.round(stats.hours * 60)} min`} label="fumées" />
@@ -216,8 +224,8 @@ export default function Journal() {
       ) : (
         <EmptyState
           icon="book-outline"
-          title="Votre journal est vide"
-          body="Notez votre prochain cigare : saveurs, note et lieu seront gardés en mémoire."
+          title="Votre journal commence ici"
+          body="Gardez une trace des saveurs, des lieux et des instants partagés."
           action="Noter une dégustation"
           onAction={newLog}
         />
@@ -440,7 +448,18 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontFamily: fonts.body, fontSize: 14 },
   chipScroller: { marginHorizontal: -PAGE_GUTTER, flexGrow: 0 },
   chipRow: { gap: spacing.sm, paddingHorizontal: PAGE_GUTTER },
-  stats: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm },
+  stats: {
+    position: 'relative',
+    overflow: 'hidden',
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  statsImage: { opacity: 0.7 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   sectionHead: {
     flexDirection: 'row',

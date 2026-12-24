@@ -8,8 +8,10 @@
  * (e.g. on « Suivant »). Web: pure CSS keyframes (compositor, no JS per frame); native:
  * Animated on the native driver. Reduced motion: no animation.
  */
-import { Children, isValidElement, useEffect, useRef, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { cascade, markOwn } from './cascade';
 
 const web = Platform.OS === 'web';
 const reduced = web && typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -26,6 +28,13 @@ function Item({ children, index, dir, style }: { children: ReactNode; index: num
   const dy = dir === 0 ? 14 : 0;
   const delay = Math.min(index, MAX_STAGGER) * GAP_MS;
   const a = useRef(new Animated.Value(web || reduced ? 1 : 0)).current;
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  // Web: the item's own texts / rows / chips follow it, a few tens of ms apart.
+  useEffect(() => {
+    if (!web || reduced) return;
+    markOwn(ref.current, 'stagger');
+    cascade(ref.current as unknown as Element, delay + 70, 8, false);
+  }, [delay]);
   useEffect(() => {
     if (web || reduced) return;
     Animated.timing(a, { toValue: 1, duration: 380, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
@@ -34,6 +43,7 @@ function Item({ children, index, dir, style }: { children: ReactNode; index: num
   if (web)
     return (
       <View
+        ref={ref}
         style={[
           style,
           {

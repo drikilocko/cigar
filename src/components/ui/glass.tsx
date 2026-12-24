@@ -18,6 +18,8 @@ export function Glass({
   strong,
   rim = true,
 }: {
+  /** Web-only perf hint (no backdrop-filter for glass that scrolls); native keeps its blur. */
+  cheap?: boolean;
   style?: StyleProp<ViewStyle>;
   radius?: number;
   /** Denser tint for surfaces that carry text over busy content (sheets). */

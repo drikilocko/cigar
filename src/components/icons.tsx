@@ -4,7 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { colors } from '@/theme';
 
 /**
- * Vitola icon set — drawn for this app (24 px grid, 1.7 stroke, round caps/joins).
+ * Sea Cave icon set — drawn for this app (24 px grid, 1.7 stroke, round caps/joins).
  * Duotone: a translucent "brass leaf" fill under a crisp outline. Active state
  * deepens the fill, so selected tabs read instantly without changing the shape.
  */

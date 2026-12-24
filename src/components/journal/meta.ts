@@ -1,4 +1,5 @@
 import type { GeoPlace, SmokeLog, SubRatings } from '@/types';
+import { lazyDateFormat } from '@/i18n/lang';
 
 export const SUB_RATINGS: { key: keyof SubRatings; label: string }[] = [
   { key: 'flavor', label: 'Saveur' },
@@ -20,9 +21,9 @@ export function durationLabel(min?: number) {
   return m ? `${h} h ${m.toString().padStart(2, '0')}` : `${h} h`;
 }
 
-const TIME_FMT = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const LONG_FMT = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-export const MONTH_FMT = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+const TIME_FMT = lazyDateFormat({ hour: '2-digit', minute: '2-digit' });
+const LONG_FMT = lazyDateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const MONTH_FMT = lazyDateFormat({ month: 'long', year: 'numeric' });
 
 export function timeLabel(iso: string) {
   return TIME_FMT.format(new Date(iso));

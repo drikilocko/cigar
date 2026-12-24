@@ -1,5 +1,5 @@
 /**
- * Vitola design system.
+ * Sea Cave design system.
  * Dark "humidor" palette: deep tobacco-charcoal surfaces, warm gold accent,
  * Space Grotesk display titles + IBM Plex Mono minimal editorial body.
  */

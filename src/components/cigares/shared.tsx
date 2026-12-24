@@ -42,7 +42,7 @@ const VIEWS: { key: CigaresView; label: string; icon: IconGlyph }[] = [
 function ViewSwitch({ value, onChange }: { value: CigaresView; onChange: (v: CigaresView) => void }) {
   return (
     <View style={styles.switch} accessibilityRole="tablist">
-      <Glass radius={radius.pill} />
+      <Glass radius={radius.pill} cheap />
       {VIEWS.map((o) => {
         const on = o.key === value;
         return (
@@ -73,7 +73,7 @@ function ViewSwitch({ value, onChange }: { value: CigaresView; onChange: (v: Cig
 export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (q: string) => void; placeholder: string }) {
   return (
     <View style={styles.search}>
-      <Glass radius={radius.pill} />
+      <Glass radius={radius.pill} cheap />
       <View style={styles.searchInner}>
         <View style={styles.layer}>
           <Icon name="search" size={19} color={colors.textMuted} />

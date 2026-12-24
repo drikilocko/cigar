@@ -48,7 +48,7 @@ export default function FavoritesScreen() {
                 setTab(t.key);
               }}
               style={[styles.segBtn, on && styles.segOn]}>
-              <Icon name={t.key === 'favorites' ? 'heart' : 'star'} size={16} color={on ? colors.onGold : colors.textMuted} active={on} />
+              <Icon name={t.key === 'favorites' ? 'heart' : 'gift'} size={16} color={on ? colors.onGold : colors.textMuted} active={on} />
               <Text style={[styles.segTxt, on && { color: colors.onGold }]} numberOfLines={1}>
                 {t.label} · {lists[t.key].length}
               </Text>

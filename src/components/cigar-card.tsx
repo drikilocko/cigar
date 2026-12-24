@@ -5,13 +5,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { CigarArt } from '@/components/cigar-art';
 import { FavButton } from '@/components/fav-button';
 import { StockBadge } from '@/components/stock-badge';
 import { tap } from '@/components/ui/primitives';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
 import { alertOutline, alertState, type AlertState } from '@/lib/alerts';
 import { captureMorph, useMorphCard } from '@/lib/hero-morph';
-import { colors, fonts, radius, wrapperColors } from '@/theme';
+import { colors, fonts, radius } from '@/theme';
 import type { CollectionItem, WrapperShade } from '@/types';
 
 /** Tint laid over a sold-out card's image. */
@@ -22,6 +22,13 @@ const stop = (e: PressEvt) => {
   e?.stopPropagation?.();
   e?.preventDefault?.();
 };
+
+/** After a long-press on a « + », swallow the press the browser may still deliver on release. */
+let longAt = 0;
+const markLong = () => {
+  longAt = Date.now();
+};
+const justLong = () => Date.now() - longAt < 700;
 
 /**
  * Red / ember 2px ring drawn as an absolute overlay, so it never changes the box size.
@@ -58,17 +65,30 @@ export function AlertRing({
 export const starTag = (rating: number) => `★ ${(Math.round(rating * 10) / 10).toFixed(1).replace('.', ',')}`;
 
 /** Glass "+" pill pinned bottom-right of a card image: same pill, size and spot as the « − n + » stepper. */
-export function CardPlus({ label, onPress }: { label: string; onPress: () => void }) {
+export function CardPlus({ label, onPress, onLongPress }: { label: string; onPress: () => void; onLongPress?: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={onLongPress ? 'Appui long : ajouter 1 sans détails' : undefined}
       hitSlop={6}
       onPress={(e) => {
         stop(e);
+        if (justLong()) return;
         tap();
         onPress();
       }}
+      onLongPress={
+        onLongPress
+          ? (e) => {
+              stop(e);
+              markLong();
+              tap();
+              onLongPress();
+            }
+          : undefined
+      }
+      delayLongPress={450}
       style={styles.stepper}>
       {({ pressed }) => (
         <View style={[styles.stepBtn, pressed && styles.stepPressed]}>
@@ -85,11 +105,14 @@ export function CardStepper({
   name,
   onMinus,
   onPlus,
+  onPlusLong,
 }: {
   count: number;
   name: string;
   onMinus: () => void;
   onPlus: () => void;
+  /** Long-press « + »: add one without the sheet. */
+  onPlusLong?: () => void;
 }) {
   const empty = count === 0;
   return (
@@ -114,11 +137,24 @@ export function CardStepper({
         hitSlop={6}
         onPress={(e) => {
           stop(e);
+          if (justLong()) return;
           tap();
           onPlus();
         }}
+        onLongPress={
+          onPlusLong
+            ? (e) => {
+                stop(e);
+                markLong();
+                tap();
+                onPlusLong();
+              }
+            : undefined
+        }
+        delayLongPress={450}
         accessibilityRole="button"
         accessibilityLabel={`Ajouter un ${name}`}
+        accessibilityHint={onPlusLong ? 'Appui long : ajouter 1 sans détails' : undefined}
         style={({ pressed }) => [styles.stepBtn, pressed && styles.stepPressed]}>
         <Ionicons name="add" size={16} color={colors.text} />
       </Pressable>
@@ -148,8 +184,10 @@ export const CigarCard = memo(function CigarCard({
   dim,
   stock,
   onIncrement,
+  onIncrementLong,
   onDecrement,
   onAdd,
+  onAddLong,
   action,
   wideAction,
   subRight,
@@ -179,9 +217,12 @@ export const CigarCard = memo(function CigarCard({
   /** In the cave: count shown in the « − n + » pill (needs onIncrement / onDecrement). */
   stock?: number;
   onIncrement?: () => void;
+  /** Long-press on the « + »: quick add of one (no sheet). */
+  onIncrementLong?: () => void;
   onDecrement?: () => void;
   /** Not in the cave: the same pill with just « + » (add to cave). */
   onAdd?: () => void;
+  onAddLong?: () => void;
   /** Override for the bottom-right control (e.g. compare check). Prefer stock/onAdd. */
   action?: ReactNode;
   /** The action is a stepper showing the count: the corner badge then only shows alerts. */
@@ -200,45 +241,40 @@ export const CigarCard = memo(function CigarCard({
   const control =
     action ??
     (stepper ? (
-      <CardStepper count={stock} name={short} onMinus={onDecrement} onPlus={onIncrement} />
+      <CardStepper count={stock} name={short} onMinus={onDecrement} onPlus={onIncrement} onPlusLong={onIncrementLong} />
     ) : onAdd ? (
-      <CardPlus label={`Ajouter ${title} à ma cave`} onPress={onAdd} />
+      <CardPlus label={`Ajouter ${title} à ma cave`} onPress={onAdd} onLongPress={onAddLong} />
     ) : null);
   // The stepper already shows the count: the corner badge then only shows a low / out alert.
   const countInPill = stepper || !!wideAction;
   // Narrow cards: the meta chip sits above the wide stepper instead of colliding with it.
   const raise = countInPill && width < 176;
-  const tint = wrapperColors[shade] ?? colors.surfaceHigh;
   const state = item ? alertState(item) : 'none';
   // Very narrow cards (2 columns at 320 px): price goes under the name so the name keeps the full width.
   const stack = width < 160; // mono names need ~12 chars of room beside the price
-  // Web: the photo grows into the detail page's hero (lib/hero-morph). Fallback art: plain transition.
+  // Web: the photo grows into the detail page's hero (lib/hero-morph).
   const imgRef = useRef<ComponentRef<typeof View>>(null);
   useMorphCard(imgRef);
-  const hasPhoto = !!(photoUri || image);
+  const effectiveImage = photoUri ? { uri: photoUri } : image ?? DEFAULT_CIGAR_IMAGE;
   return (
     <Reveal auto>
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       onPress={() => {
-        if (hasPhoto) captureMorph(imgRef.current);
+        captureMorph(imgRef.current);
         onPress();
       }}
       onLongPress={onLongPress}
       delayLongPress={400}
       style={({ pressed }) => [{ width }, pressed && { opacity: 0.9 }, style]}>
       <View ref={imgRef} style={[styles.img, { height: h }]}>
-        {photoUri || image ? (
-          <Image source={photoUri ? { uri: photoUri } : image} style={[StyleSheet.absoluteFill, dim && { opacity: 0.5 }]} contentFit="cover" transition={150} />
-        ) : (
-          <LinearGradient colors={[tint + '26', colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[StyleSheet.absoluteFill, styles.center, dim && { opacity: 0.45 }]}>
-            <View style={[styles.shadow, { width: width * 0.62, top: h * 0.6 }]} />
-            <View style={styles.art}>
-              <CigarArt shade={shade} width={Math.round(width * 0.85)} />
-            </View>
-          </LinearGradient>
-        )}
+        <Image
+          source={effectiveImage}
+          style={[StyleSheet.absoluteFill, dim && { opacity: 0.5 }]}
+          contentFit="cover"
+          transition={150}
+        />
         {/* Bottom shade melting the image into the app background (keeps the stepper legible). */}
         <LinearGradient
           pointerEvents="none"
@@ -294,8 +330,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     height: 14,
     borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    ...(Platform.OS === 'web' ? ({ filter: 'blur(9px)' } as object) : { opacity: 0.5 }),
+    // Web: soft shadow from a radial gradient (a CSS blur filter per card cost a repaint while scrolling).
+    ...(Platform.OS === 'web'
+      ? ({ height: 22, backgroundImage: 'radial-gradient(closest-side, rgba(0,0,0,0.42), rgba(0,0,0,0.18) 55%, transparent)' } as object)
+      : { backgroundColor: 'rgba(0,0,0,0.45)', opacity: 0.5 }),
   },
   ring: { position: 'absolute', borderCurve: 'continuous', zIndex: 4 },
   action: { position: 'absolute', right: 6, bottom: 6 },

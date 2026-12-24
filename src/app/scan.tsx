@@ -3,15 +3,259 @@ import { openCigar } from '@/components/discover';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Linking, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
-import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components/ui';
+import { Banner, Button, Card, Chip, CigarThumb, Glass, Screen, T, TopBar, tap } from '@/components/ui';
+import { Stagger } from '@/components/ui/stagger';
+import { search } from '@/data/browse';
 import { catalogById } from '@/data/catalog';
+import { cigarImage } from '@/data/cigar-images';
 import { money, sizeLabel } from '@/lib/format';
 import { prepareImage, scanCigar, type ScanError, type ScanResult } from '@/lib/scan';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
+import type { CatalogCigar } from '@/types';
+
+/**
+ * The in-app AI scan (photo → Claude → fiche) is parked for now: the Scan tab hands off to
+ * Google Lens instead. Flip this to `true` to bring the AI scanner back — its code is intact below.
+ */
+const AI_SCAN_ENABLED = false;
+
+export default function ScanScreen() {
+  return AI_SCAN_ENABLED ? <AiScanScreen /> : <GoogleScanScreen />;
+}
+
+/* ---------------------------------------------------------------- Google hand-off */
+
+const LENS_WEB = 'https://lens.google.com/';
+/** Google app deep link that opens Lens' camera (Android + iOS Google app). */
+const LENS_APP = 'googleapp://lens';
+/** Android Chrome: open Lens in the Google app, or lens.google.com when the app is missing. */
+const LENS_ANDROID_INTENT = `intent://lens/#Intent;scheme=googleapp;package=com.google.android.googlequicksearchbox;S.browser_fallback_url=${encodeURIComponent(LENS_WEB)};end`;
+
+const googleSearchUrl = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(`${q.trim()} cigare`)}`;
+
+function webDevice(): 'android' | 'ios' | 'desktop' {
+  if (typeof navigator === 'undefined') return 'desktop';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'android';
+  // iPadOS reports itself as a Mac: tell it apart by touch.
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1)) return 'ios';
+  return 'desktop';
+}
+
+/** New tab (kept out of reach of the opened page); same tab if a pop-up blocker refuses. */
+function openWebTab(url: string) {
+  const w = window.open(url, '_blank');
+  if (w) {
+    try {
+      w.opener = null;
+    } catch {}
+    return;
+  }
+  window.location.assign(url);
+}
+
+async function openNative(primary: string, fallback?: string) {
+  try {
+    await Linking.openURL(primary);
+  } catch {
+    if (fallback) await Linking.openURL(fallback).catch(() => {});
+  }
+}
+
+function openGoogleLens() {
+  if (Platform.OS === 'web') {
+    const d = webDevice();
+    if (d === 'android') window.location.href = LENS_ANDROID_INTENT; // falls back to lens.google.com by itself
+    else openWebTab(LENS_WEB); // iOS Safari shows an error alert on unknown schemes: stay on https
+    return;
+  }
+  void openNative(LENS_APP, LENS_WEB);
+}
+
+function openGoogleSearch(q: string) {
+  const url = googleSearchUrl(q);
+  if (Platform.OS === 'web') openWebTab(url);
+  else void openNative(url);
+}
+
+function GoogleScanScreen() {
+  const [q, setQ] = useState('');
+  const narrow = useWindowDimensions().width < 360;
+  const query = q.trim();
+  const results = useMemo(() => (query.length >= 2 ? search(query, {}, 'rating').slice(0, 5) : []), [query]);
+
+  const google = () => {
+    if (!query) return;
+    tap();
+    openGoogleSearch(query);
+  };
+
+  return (
+    <Screen header={<TopBar title="Scanner un cigare" />}>
+      <View style={[g.col, g.hero]}>
+        <Glass radius={radius.xl} />
+        <Stagger style={g.heroInner}>
+          <View style={g.lensMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+              <View key={c} style={[g.bracket, g[c]]} />
+            ))}
+            <Ionicons name="camera" size={34} color={colors.gold} />
+          </View>
+          <T variant="h2" style={g.center}>Identifier une bague</T>
+          <T variant="bodyMuted" style={g.center}>
+            Google Lens reconnaît le cigare en une photo. Revenez ensuite l’ajouter ici.
+          </T>
+          <Button label={narrow ? 'Ouvrir Google Lens' : 'Scanner avec Google Lens'} icon="logo-google" size="lg" onPress={openGoogleLens} style={g.full} />
+        </Stagger>
+      </View>
+
+      <View style={[g.col, g.orRow]}>
+        <View style={g.rule} />
+        <T variant="caption">ou par nom</T>
+        <View style={g.rule} />
+      </View>
+
+      <View style={[g.col, { gap: spacing.sm }]}>
+        <View style={g.field}>
+          <Glass radius={radius.pill} />
+          <View style={g.fieldInner}>
+            <Ionicons name="search" size={18} color={colors.textMuted} />
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              onSubmitEditing={google}
+              placeholder="Nom lu sur la bague…"
+              placeholderTextColor={colors.textFaint}
+              selectionColor={colors.gold}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="words"
+              accessibilityLabel="Nom du cigare"
+              style={g.input}
+            />
+            {q.length > 0 && (
+              <Pressable hitSlop={10} onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Effacer">
+                <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+        {query.length > 0 && (
+          <Button label="Chercher sur Google" icon="open-outline" variant="secondary" onPress={google} />
+        )}
+      </View>
+
+      {results.length > 0 ? (
+        <View style={[g.col, { gap: spacing.sm, marginTop: spacing.lg }]}>
+          <T variant="caption">Dans le catalogue</T>
+          <Stagger style={{ gap: spacing.sm }}>
+            {results.map((c) => (
+              <MatchRow key={c.id} c={c} />
+            ))}
+          </Stagger>
+        </View>
+      ) : query.length >= 2 ? (
+        <T variant="small" style={[g.col, g.hint]}>Pas dans le catalogue : Google vous le trouvera.</T>
+      ) : (
+        <T variant="small" style={[g.col, g.hint]}>Les cigares du catalogue s’affichent ici, à ajouter en un geste.</T>
+      )}
+    </Screen>
+  );
+}
+
+function MatchRow({ c }: { c: CatalogCigar }) {
+  const items = useStore((s) => s.items);
+  const mine = items.filter((i) => i.catalogId === c.id);
+  const owned = mine.find((i) => stockOf(i) > 0) ?? mine[0];
+  const count = mine.reduce((n, i) => n + stockOf(i), 0);
+  const name = `${c.brand} ${c.line}`;
+  const photo = cigarImage(c.id)?.src;
+  const add = () => {
+    tap();
+    router.push({ pathname: '/item/new', params: owned ? { catalogId: c.id, restock: owned.id } : { catalogId: c.id } });
+  };
+  return (
+    <View style={g.row}>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${name}, voir la fiche`}
+        onPress={() => {
+          tap();
+          openCigar(c.id);
+        }}
+        style={({ pressed }) => [g.rowMain, pressed && { opacity: 0.7 }]}>
+        {photo ? (
+          <Image source={photo} style={[g.thumb, { height: 48 }]} contentFit="cover" transition={150} />
+        ) : (
+          <CigarThumb shade={c.wrapperShade} height={48} style={g.thumb} />
+        )}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T variant="label" numberOfLines={2}>{name}</T>
+          <T variant="small" numberOfLines={1}>
+            {c.vitola} · {c.country}
+            {count > 0 ? ` · ${count} en cave` : ''}
+          </T>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={owned ? `Ajouter au stock : ${name}` : `Ajouter à ma cave : ${name}`}
+        hitSlop={6}
+        onPress={add}
+        style={({ pressed }) => [g.add, pressed && { transform: [{ scale: 0.92 }] }]}>
+        <Ionicons name="add" size={22} color={colors.onGold} />
+      </Pressable>
+    </View>
+  );
+}
+
+const g = StyleSheet.create({
+  hero: { marginTop: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', overflow: 'hidden' },
+  col: { width: '100%', maxWidth: 620, alignSelf: 'center' },
+  hint: { textAlign: 'center', marginTop: spacing.lg, paddingHorizontal: spacing.md },
+  heroInner: { gap: spacing.md, padding: spacing.lg, paddingTop: spacing.xxl },
+  lensMark: { alignSelf: 'center', width: 96, height: 96, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
+  bracket: { position: 'absolute', width: 24, height: 24, borderColor: colors.gold },
+  tl: { top: 0, left: 0, borderTopWidth: 2.5, borderLeftWidth: 2.5, borderTopLeftRadius: 12 },
+  tr: { top: 0, right: 0, borderTopWidth: 2.5, borderRightWidth: 2.5, borderTopRightRadius: 12 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 2.5, borderLeftWidth: 2.5, borderBottomLeftRadius: 12 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 2.5, borderRightWidth: 2.5, borderBottomRightRadius: 12 },
+  center: { textAlign: 'center' },
+  full: { marginTop: spacing.sm },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginVertical: spacing.xl },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.borderStrong },
+  field: { height: 50, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden' },
+  fieldInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg },
+  input: { flex: 1, minWidth: 0, height: '100%', fontFamily: fonts.body, fontSize: 16, color: colors.text, outlineStyle: 'none' } as object,
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.sm,
+    paddingRight: spacing.md,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  thumb: { width: 56, borderRadius: radius.sm, borderCurve: 'continuous', overflow: 'hidden' },
+  add: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+  },
+});
+
+/* ---------------------------------------------------------------- AI scan (parked) */
 
 type Phase = 'idle' | 'scanning' | 'result' | 'error';
 type Source = 'camera' | 'library';
@@ -26,7 +270,7 @@ const ERRORS: Record<ScanError, { title: string; body: string; dev?: string }> =
   offline: {
     title: 'Scan injoignable',
     body: 'Le service de scan ne répond pas. Vérifiez votre connexion puis réessayez.',
-    dev: 'Le scan passe par le serveur Vitola : lancez « npm run pc » sur le PC (même Wi-Fi que le téléphone).',
+    dev: 'Le scan passe par le serveur Sea Cave : lancez « npm run pc » sur le PC (même Wi-Fi que le téléphone).',
   },
   refused: { title: 'Photo non analysable', body: 'Essayez une autre photo du cigare ou de sa bague.' },
   rate_limited: { title: 'Trop de scans à la suite', body: 'Patientez quelques secondes puis réessayez.' },
@@ -38,7 +282,7 @@ const ERRORS: Record<ScanError, { title: string; body: string; dev?: string }> =
  * AI scan: photo of the band → Claude identifies the cigar → full sheet with
  * one-tap "Ajouter à ma cave" / "Noter une dégustation".
  */
-export default function ScanScreen() {
+function AiScanScreen() {
   const currency = useStore((s) => s.settings.currency);
   const [phase, setPhase] = useState<Phase>('idle');
   const [photo, setPhoto] = useState<string>();

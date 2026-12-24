@@ -15,17 +15,17 @@ const TABS: { key: Tab; label: string }[] = [
 
 const CONTENT: Record<Tab, { title: string; blocks: { h: string; p: string }[] }> = {
   about: {
-    title: 'Vitola',
+    title: 'Sea Cave',
     blocks: [
-      { h: 'Votre cave, simplement', p: 'Vitola vous aide à gérer votre cave à cigares, noter vos dégustations et découvrir de nouveaux cigares adaptés à vos goûts.' },
+      { h: 'Votre cave, simplement', p: 'Sea Cave vous aide à gérer votre cave à cigares, noter vos dégustations et découvrir de nouveaux cigares adaptés à vos goûts.' },
       { h: 'Le catalogue', p: `${CATALOG.length} cigares de référence avec leurs caractéristiques, des prix indicatifs et des notes de la communauté, données à titre informatif.` },
-      { h: 'Avec modération', p: 'Fumer nuit gravement à votre santé et à celle de votre entourage. Vitola s’adresse exclusivement aux adultes majeurs.' },
+      { h: 'Avec modération', p: 'Fumer nuit gravement à votre santé et à celle de votre entourage. Sea Cave s’adresse exclusivement aux adultes majeurs.' },
     ],
   },
   terms: {
     title: 'Conditions d’utilisation',
     blocks: [
-      { h: 'Usage', p: 'Vitola est réservée aux personnes majeures selon la loi de leur pays. Vous utilisez l’application sous votre propre responsabilité.' },
+      { h: 'Usage', p: 'Sea Cave est réservée aux personnes majeures selon la loi de leur pays. Vous utilisez l’application sous votre propre responsabilité.' },
       { h: 'Informations', p: 'Les prix, notes, durées et recommandations sont indicatifs. Ils peuvent varier selon le pays, le revendeur et l’année de production.' },
       { h: 'Vos contenus', p: 'Vos notes, photos et dégustations vous appartiennent. Vous pouvez les supprimer à tout moment depuis l’application.' },
     ],
@@ -33,9 +33,9 @@ const CONTENT: Record<Tab, { title: string; blocks: { h: string; p: string }[] }
   privacy: {
     title: 'Confidentialité',
     blocks: [
-      { h: 'Vos données restent sur l’appareil', p: 'Votre cave, vos dégustations, vos listes et vos réglages sont enregistrés localement sur votre téléphone. Pas de compte, pas de serveur Vitola.' },
+      { h: 'Vos données restent sur l’appareil', p: 'Votre cave, vos dégustations, vos listes et vos réglages sont enregistrés localement sur votre téléphone. Pas de compte, pas de serveur Sea Cave.' },
       { h: 'Localisation', p: 'La position n’est utilisée qu’au moment où vous notez une dégustation, et seulement si vous l’avez activée dans les réglages. Elle sert à retrouver où vous avez fumé. Sur la version web, les coordonnées sont envoyées au service gratuit OpenStreetMap pour obtenir le nom du lieu.' },
-      { h: 'Scan par IA', p: 'Lorsque vous scannez une bague, la photo est envoyée au service d’IA pour l’identifier, puis n’est pas conservée par Vitola. Sans scan, aucune image ne quitte l’appareil.' },
+      { h: 'Scan par IA', p: 'Lorsque vous scannez une bague, la photo est envoyée au service d’IA pour l’identifier, puis n’est pas conservée par Sea Cave. Sans scan, aucune image ne quitte l’appareil.' },
       { h: 'Vos droits', p: 'Supprimer l’application ou utiliser « Tout effacer » dans les réglages efface tout ce qui a été enregistré.' },
     ],
   },

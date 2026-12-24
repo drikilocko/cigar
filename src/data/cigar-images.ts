@@ -5,7 +5,7 @@
  * `kind: 'exact'` = the photo shows this exact reference; `'brand'` = same brand / line,
  * not necessarily the same vitola.
  * `gallery` = up to 2 secondary photos (same rules, same credit fields).
- * Photos are cigar-only (no hands). Cigars without a licensed photo fall back to the illustration.
+ * Photos are cigar-only (no hands). Cigars without a licensed photo use a lifestyle fallback.
  */
 export type CigarImageCredit = {
   kind: 'exact' | 'brand';

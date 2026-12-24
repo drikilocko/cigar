@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { squirclePath } from '@/lib/squircle';
+import { getLang, localeOf } from '@/i18n/lang';
 
 /**
  * "Mode PC": on a desktop browser the app runs inside an iPhone-sized device
@@ -37,7 +38,7 @@ export function shouldUsePcShell(): boolean {
 }
 
 function useClock() {
-  const fmt = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const fmt = () => new Date().toLocaleTimeString(localeOf(getLang()), { hour: '2-digit', minute: '2-digit' });
   const [t, setT] = useState(fmt);
   useEffect(() => {
     const id = setInterval(() => setT(fmt()), 15_000);
@@ -126,14 +127,14 @@ export function PcShell() {
                 </svg>
               </span>
             </div>
-            <iframe ref={frame} title="Vitola" src={src} style={css.iframe} allow="camera; geolocation; clipboard-write" />
+            <iframe ref={frame} title="Sea Cave" src={src} style={css.iframe} allow="camera; geolocation; clipboard-write" />
             <span style={css.home} />
           </div>
         </div>
       </div>
 
       <div style={css.toolbar}>
-        <span style={css.brand}>Vitola</span>
+        <span style={css.brand}>Sea Cave</span>
         <span style={css.sep} />
         <button type="button" style={css.tool} onClick={() => frame.current?.contentWindow?.location.reload()}>
           Recharger

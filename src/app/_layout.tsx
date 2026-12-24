@@ -5,8 +5,11 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import '@/i18n'; // mirrors settings.language into the UI translation layer
 import { useSwipeBack } from '@/lib/swipe-back';
+import { usePageTransitions } from '@/lib/page-transition';
 import { MoveUndoToast } from '@/components/cellar/consume-sheet';
+import { StockInHost } from '@/components/cellar/stock-in-sheet';
 import { StockToast } from '@/components/stock-toast';
 import { RootView } from '@/components/ui/root-view';
 import { registerServiceWorker } from '@/lib/pwa';
@@ -42,6 +45,7 @@ export default function RootLayout() {
   }, [ready]);
 
   useSwipeBack(); // web / PWA: swipe right → back
+  usePageTransitions(); // web: directional push slide on every navigation (View Transitions)
 
   if (!ready) return null;
 
@@ -70,6 +74,8 @@ export default function RootLayout() {
           <StockToast />
           {/* 5 s "Annuler" after a stock exit (− → sheet → Confirmer). */}
           <MoveUndoToast />
+          {/* « + » on any card: stock-in sheet (quantity → reason → details → recap). */}
+          <StockInHost />
         </ThemeProvider>
       </SafeAreaProvider>
     </RootView>

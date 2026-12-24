@@ -1,14 +1,20 @@
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Children, isValidElement, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Measure, WalletPill } from '@/components/wallet-pill';
+import { AMBIENCE_IMAGES } from '@/data/editorial-images';
 import { DESKTOP_GUTTER, PAGE_GUTTER, useIsDesktop } from '@/lib/layout';
 import { useSmoothScroll } from '@/lib/smooth-scroll';
 import { colors, spacing, TAB_BAR_CLEARANCE, type } from '@/theme';
 
 import { IconButton, T } from './primitives';
+
+// Web: pre-blurred ambience image (a live `filter: blur()` on a full-screen layer is costly in Safari).
+const WEB = Platform.OS === 'web';
 import { Reveal, RevealText } from './reveal';
 
 /**
@@ -61,6 +67,21 @@ export function Screen({
       : children;
   return (
     <View style={[styles.root, { paddingTop: header || fullBleed ? 0 : insets.top }]}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Image
+          source={WEB ? AMBIENCE_IMAGES.bodyBlur : AMBIENCE_IMAGES.body}
+          style={[StyleSheet.absoluteFill, styles.bodyImage]}
+          contentFit="cover"
+          blurRadius={WEB ? undefined : 12}
+          priority="low"
+          transition={0}
+        />
+        <LinearGradient
+          colors={['rgba(9,7,5,0.14)', 'rgba(9,7,5,0.38)', 'rgba(9,7,5,0.62)']}
+          locations={[0, 0.55, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
       {header}
       {scroll ? (
         <ScrollView
@@ -153,7 +174,8 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: 'transparent' },
+  bodyImage: { opacity: 0.3 },
   content: { paddingHorizontal: PAGE_GUTTER, width: '100%', maxWidth: 720, alignSelf: 'center' },
   contentDesktop: { paddingHorizontal: DESKTOP_GUTTER, maxWidth: '100%', alignSelf: 'stretch' },
   topBar: {

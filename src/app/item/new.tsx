@@ -17,16 +17,19 @@ import {
   formStyles,
   notify,
   parseNum,
-  pickPhoto,
   todayISO,
 } from '@/components/cellar/form';
 import { Button, Card, Chip, CigarThumb, T, tap } from '@/components/ui';
+import { Stagger } from '@/components/ui/stagger';
+import { MoreToggle } from '@/components/more-toggle';
 import { CATALOG, catalogById } from '@/data/catalog';
 import { cigarImage } from '@/data/cigar-images';
 import { money } from '@/lib/format';
+import { getPhotos } from '@/lib/photos';
 import { uid } from '@/lib/id';
 import { fold } from '@/lib/text';
 import { usePersisted } from '@/lib/use-persisted';
+import { MAX_USER_PHOTOS } from '@/lib/photo-gallery';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import { STRENGTHS, type CatalogCigar, type CollectionItem, type Strength, type Vitola, type WrapperShade } from '@/types';
@@ -78,6 +81,15 @@ export default function NewItem() {
   /** The user chose "Créer une carte séparée" although the cigar is already in the cave. */
   const [separate, setSeparate] = useState(false);
   const [saved, setSaved] = useState<Saved>();
+  /** Photo + notes are optional: folded away so the purchase is 3 fields and one button. */
+  const [more, setMore] = useState(false);
+  const ORDER: Step[] = ['pick', 'manual', 'details', 'done'];
+  const [dir, setDir] = useState(0);
+  const [prevStep, setPrevStep] = useState(step);
+  if (prevStep !== step) {
+    setPrevStep(step);
+    setDir(ORDER.indexOf(step) >= ORDER.indexOf(prevStep) ? 1 : -1);
+  }
 
   // manual identity
   const [brand, setBrand] = useState(params.brand ?? '');
@@ -92,7 +104,7 @@ export default function NewItem() {
   const [price, setPrice] = useState(
     restockLot ? (restockLot.pricePaid ? fmtNum(restockLot.pricePaid) : '') : preset ? fmtNum(preset.priceSingle) : (params.price ?? ''),
   );
-  const [photoUri, setPhotoUri] = useState<string>();
+  const [photoUris, setPhotoUris] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
 
   // Cold start on /item/new?restock=… (store hydrating): prefill once the card shows up.
@@ -174,6 +186,12 @@ export default function NewItem() {
   };
 
   const close = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'cave' } }));
+  const addPhotos = async (source: 'camera' | 'library') => {
+    const remaining = MAX_USER_PHOTOS - photoUris.length;
+    if (remaining <= 0) return;
+    const uris = await getPhotos(source, remaining);
+    if (uris.length) setPhotoUris((current) => [...current, ...uris].slice(0, MAX_USER_PHOTOS));
+  };
 
   const manualValid = brand.trim().length > 0 && line.trim().length > 0;
   const name = `${identity.brand} ${identity.line}`.trim();
@@ -200,7 +218,8 @@ export default function NewItem() {
       ...identity,
       catalogId: catalog?.id,
       humidorId,
-      photoUri,
+      photoUri: photoUris[0],
+      photos: photoUris.slice(1),
       notes: notes.trim() || undefined,
       restingSince: now,
       // Auto alert is on unless the user turned it off (undefined = default on).
@@ -221,7 +240,7 @@ export default function NewItem() {
     setCountry('');
     setQty(5);
     setPrice('');
-    setPhotoUri(undefined);
+    setPhotoUris([]);
     setNotes('');
     setPickedDate(purchasedAt);
     setStep('pick');
@@ -270,7 +289,7 @@ export default function NewItem() {
         )}
 
         {step === 'pick' && (
-          <>
+          <Stagger key="pick" dir={dir}>
             <T variant="h2" style={{ marginTop: spacing.xl }}>Quel cigare ?</T>
             <View style={styles.search}>
               <Ionicons name="search" size={18} color={colors.textFaint} />
@@ -337,11 +356,11 @@ export default function NewItem() {
                 </View>
               )}
             </View>
-          </>
+          </Stagger>
         )}
 
         {step === 'manual' && (
-          <View style={formStyles.section}>
+          <Stagger key="manual" dir={dir} style={formStyles.section}>
             <T variant="h2">Identité du cigare</T>
             <Field label="Marque" value={brand} onChangeText={setBrand} placeholder="ex. Cohiba" autoCapitalize="words" />
             <Field label="Ligne" value={line} onChangeText={setLine} placeholder="ex. Siglo VI" autoFocus={!!brand} />
@@ -362,14 +381,14 @@ export default function NewItem() {
               ))}
             </ChipGroup>
             <Button label="Continuer" icon="arrow-forward" size="lg" disabled={!manualValid} onPress={() => setStep('details')} />
-          </View>
+          </Stagger>
         )}
 
         {step === 'details' && (
-          <View style={formStyles.section}>
+          <Stagger key={`details-${catalog?.id ?? 'manual'}`} dir={dir} style={formStyles.section}>
             <Card style={styles.summary}>
               <View style={{ width: 84 }}>
-                <CigarThumb shade={identity.wrapperShade} photoUri={photoUri ?? existing?.photoUri} height={64} />
+                <CigarThumb shade={identity.wrapperShade} photoUri={photoUris[0] ?? existing?.photoUri} height={64} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 {target && <T variant="caption" numberOfLines={1}>Ajouter au stock de</T>}
@@ -406,19 +425,58 @@ export default function NewItem() {
                   ))}
                 </ChipGroup>
 
-                <View>
-                  <Button
-                    label={photoUri ? 'Changer la photo' : 'Ajouter une photo'}
-                    icon="camera-outline"
-                    variant="secondary"
-                    onPress={async () => {
-                      const uri = await pickPhoto();
-                      if (uri) setPhotoUri(uri);
-                    }}
-                  />
-                </View>
-
-                <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Cave, occasion, cadeau…" />
+                <MoreToggle open={more || photoUris.length > 0 || !!notes} onToggle={() => setMore((o) => !o)} label="Photo et notes" />
+                {(more || photoUris.length > 0 || !!notes) && (
+                  <Stagger style={{ gap: spacing.lg }}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoPreviewRow}>
+                      {photoUris.map((uri, index) => (
+                        <View key={uri} style={styles.photoPreview}>
+                          <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                          <View style={styles.photoLabel}>
+                            <Text style={styles.photoLabelText}>{index === 0 ? 'Principale' : `Photo ${index + 1}`}</Text>
+                          </View>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Supprimer la photo ${index + 1}`}
+                            onPress={() => setPhotoUris((current) => current.filter((_, i) => i !== index))}
+                            style={styles.photoRemove}>
+                            <Ionicons name="close" size={14} color={colors.text} />
+                          </Pressable>
+                        </View>
+                      ))}
+                      {photoUris.length < MAX_USER_PHOTOS && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Ajouter une photo"
+                          onPress={() => void addPhotos('library')}
+                          style={[styles.photoPreview, styles.photoAdd]}>
+                          <Ionicons name="add" size={28} color={colors.gold} />
+                        </Pressable>
+                      )}
+                    </ScrollView>
+                    {/* Native camera or gallery (same pickers as the cigar sheet). */}
+                    <View style={formStyles.actions}>
+                      <Button
+                        label="Prendre une photo"
+                        icon="camera-outline"
+                        variant="secondary"
+                        style={formStyles.actionShort}
+                        disabled={photoUris.length >= MAX_USER_PHOTOS}
+                        onPress={() => void addPhotos('camera')}
+                      />
+                      <Button
+                        label="Choisir dans la galerie"
+                        icon="images-outline"
+                        variant="secondary"
+                        style={formStyles.actionShort}
+                        disabled={photoUris.length >= MAX_USER_PHOTOS}
+                        onPress={() => void addPhotos('library')}
+                      />
+                    </View>
+                    <T variant="small">{photoUris.length}/{MAX_USER_PHOTOS} photos · Vous pouvez sélectionner plusieurs photos dans la galerie.</T>
+                    <Field label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Cave, occasion, cadeau…" />
+                  </Stagger>
+                )}
               </>
             )}
 
@@ -429,11 +487,11 @@ export default function NewItem() {
               onPress={save}
               disabled={!identity.brand}
             />
-          </View>
+          </Stagger>
         )}
 
         {step === 'done' && saved && (
-          <View style={[formStyles.section, styles.done]}>
+          <Stagger key="done" style={[formStyles.section, styles.done]}>
             <View style={styles.doneIcon}>
               <Ionicons name="checkmark" size={30} color={colors.onGold} />
             </View>
@@ -450,7 +508,7 @@ export default function NewItem() {
                 onPress={() => router.replace({ pathname: '/item/[id]', params: { id: saved.id } })}
               />
             </View>
-          </View>
+          </Stagger>
         )}
       </ScrollView>
     </View>
@@ -506,6 +564,32 @@ const styles = StyleSheet.create({
   resultMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3, minWidth: 0 },
   ownedText: { flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted },
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  photoPreviewRow: { gap: spacing.sm, paddingVertical: spacing.xs },
+  photoPreview: {
+    position: 'relative',
+    width: 76,
+    height: 108,
+    overflow: 'hidden',
+    borderRadius: radius.md,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  photoAdd: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.goldDeep },
+  photoLabel: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, backgroundColor: 'rgba(8,6,4,0.72)' },
+  photoLabelText: { fontFamily: fonts.semibold, fontSize: 9, color: colors.text, textAlign: 'center' },
+  photoRemove: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8,6,4,0.78)',
+  },
   dupe: {
     flexDirection: 'row',
     alignItems: 'center',

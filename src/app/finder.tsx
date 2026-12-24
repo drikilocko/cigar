@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MatchBadge, OptionCard, StepProgress, browse, openCigar } from '@/components/discover';
-import { Banner, Button, Card, Chip, CigarArt, EmptyState, Screen, T, TopBar, type IconName } from '@/components/ui';
+import { Banner, Button, Card, Chip, EmptyState, Screen, T, TopBar, type IconName } from '@/components/ui';
 import {
   catalogCandidates,
   caveCandidates,
@@ -14,7 +15,9 @@ import {
   type Duration,
   type Scored,
 } from '@/data/recommend';
+import { Stagger } from '@/components/ui/stagger';
 import { stockOf, useStore } from '@/store';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import { FLAVORS, type Flavor, type Strength } from '@/types';
 
@@ -43,7 +46,14 @@ export default function Finder() {
   const items = useStore((s) => s.items);
 
   const params = useLocalSearchParams<{ source?: string }>();
-  const [step, setStep] = useState(0);
+  const [step, setStepRaw] = useState(0);
+  const [dir, setDir] = useState(0);
+  const setStep = (n: number | ((s: number) => number)) =>
+    setStepRaw((cur) => {
+      const v = typeof n === 'function' ? n(cur) : n;
+      setDir(v >= cur ? 1 : -1);
+      return v;
+    });
   const [source, setSource] = useState<Source>(params.source === 'cave' ? 'cave' : 'new');
   const [forces, setForces] = useState<Force[]>([]);
   const [flavors, setFlavors] = useState<Flavor[]>([]);
@@ -76,6 +86,8 @@ export default function Finder() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Screen
+        // Each step runs its own cascade (Stagger), the page-level reveal would play it twice.
+        reveal={false}
         header={
           <View style={{ backgroundColor: colors.bg }}>
             <TopBar title="Cigare parfait" onBack={back} />
@@ -87,7 +99,7 @@ export default function Finder() {
           </View>
         }>
         {step === 0 && (
-          <StepHead title="Que cherchez-vous ?">
+          <StepHead key={step} dir={dir} title="Que cherchez-vous ?">
             <OptionCard
               title="Nouveaux cigares à essayer"
               body="Des références du catalogue absentes de votre cave"
@@ -116,7 +128,7 @@ export default function Finder() {
         )}
 
         {step === 1 && (
-          <StepHead title="Quelle force ?" body="Facultatif.">
+          <StepHead key={step} dir={dir} title="Quelle force ?" body="Facultatif.">
             {FORCES.map((f) => (
               <OptionCard
                 key={f.key}
@@ -131,7 +143,7 @@ export default function Finder() {
         )}
 
         {step === 2 && (
-          <StepHead title="Quelles saveurs ?" body="Deux ou trois suffisent.">
+          <StepHead key={step} dir={dir} title="Quelles saveurs ?" body="Deux ou trois suffisent.">
             <View style={styles.wrap}>
               {FLAVORS.map((f) => (
                 <Chip key={f} label={f} selected={flavors.includes(f)} onPress={() => setFlavors((x) => toggle(x, f))} />
@@ -141,7 +153,7 @@ export default function Finder() {
         )}
 
         {step === 3 && (
-          <StepHead title="Combien de temps ?" body="Facultatif.">
+          <StepHead key={step} dir={dir} title="Combien de temps ?" body="Facultatif.">
             {DURATIONS.map((d) => (
               <OptionCard
                 key={d.key}
@@ -156,7 +168,7 @@ export default function Finder() {
         )}
 
         {done && (
-          <View style={{ gap: spacing.md }}>
+          <Stagger key="results" dir={dir} style={{ gap: spacing.md }}>
             <View style={{ gap: 4, marginTop: spacing.md }}>
               <T variant="caption" style={{ color: colors.goldDeep }}>
                 {source === 'cave' ? 'Dans votre cave' : 'À découvrir'}
@@ -189,7 +201,7 @@ export default function Finder() {
             ) : (
               results.map((r, i) => <ResultCard key={r.c.key} r={r} top={i === 0} />)
             )}
-          </View>
+          </Stagger>
         )}
       </Screen>
 
@@ -202,7 +214,8 @@ export default function Finder() {
           </>
         ) : (
           <>
-            <Button label="Retour" variant="secondary" style={{ flex: 1 }} onPress={back} />
+            {/* Step 1: the top bar already goes back, one clear action is enough. */}
+            {step > 0 && <Button label="Retour" variant="secondary" style={{ flex: 1 }} onPress={back} />}
             {optional && !stepHasValue ? (
               <Button label={step === TOTAL - 1 ? 'Passer et voir' : 'Passer'} variant="ghost" style={{ flex: 1.4 }} onPress={next} />
             ) : (
@@ -220,13 +233,14 @@ export default function Finder() {
   );
 }
 
-function StepHead({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
+/** One wizard step: title, hint and options cascade in from the side of travel (Suivant → right, Retour → left). */
+function StepHead({ title, body, dir, children }: { title: string; body?: string; dir: number; children: ReactNode }) {
   return (
-    <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
+    <Stagger dir={dir} style={{ gap: spacing.md, marginTop: spacing.lg }}>
       <T variant="h1">{title}</T>
       {!!body && <T variant="bodyMuted" style={{ marginBottom: spacing.sm }}>{body}</T>}
       {children}
-    </View>
+    </Stagger>
   );
 }
 
@@ -240,9 +254,7 @@ function ResultCard({ r, top }: { r: Scored; top: boolean }) {
     <Card onPress={open} style={[styles.result, top && styles.resultTop]}>
       <View style={styles.resultHead}>
         <View style={[styles.art, { backgroundColor: (wrapperColors[c.wrapperShade] ?? '#555') + '33' }]}>
-          <View style={{ transform: [{ rotate: '-20deg' }] }}>
-            <CigarArt shade={c.wrapperShade} width={70} />
-          </View>
+          <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           {top && <T variant="caption" style={{ color: colors.gold }}>Meilleur choix</T>}

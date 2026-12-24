@@ -1,12 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { MatchBadge, backOr, browse, openCigar } from '@/components/discover';
-import { Button, Card, Chip, CigarArt, Screen, SectionHeader, Segmented, T, TopBar, type IconName } from '@/components/ui';
+import { Button, Card, Chip, Screen, SectionHeader, Segmented, T, TopBar, type IconName } from '@/components/ui';
 import { catalogCandidates, caveCandidates, minutesLabel, recommend, type Prefs, type Scored } from '@/data/recommend';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
+import { Stagger } from '@/components/ui/stagger';
 import { usePersisted } from '@/lib/use-persisted';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
@@ -43,7 +46,12 @@ export default function Tonight() {
   const [answers, setAnswers] = usePersisted<Answers>('tonight', DEFAULT_ANSWERS);
   const { time, mood, pairing } = answers;
   const answer = (patch: Partial<Answers>) => setAnswers({ ...answers, ...patch });
-  const [shown, setShown] = useState(false);
+  const [shown, setShownRaw] = useState(false);
+  const [everShown, setEverShown] = useState(false);
+  const setShown = (v: boolean) => {
+    if (v) setEverShown(true);
+    setShownRaw(v);
+  };
 
   const cave = useMemo(() => caveCandidates(items), [items]);
   const fromCave = cave.length > 0;
@@ -68,9 +76,9 @@ export default function Tonight() {
   const [best, ...alts] = picks;
 
   return (
-    <Screen header={<TopBar title="Que fumer ce soir ?" onBack={shown ? () => setShown(false) : backOr('/')} />}>
+    <Screen reveal={false} header={<TopBar title="Que fumer ce soir ?" onBack={shown ? () => setShown(false) : backOr('/')} />}>
       {!shown ? (
-        <>
+        <Stagger key="ask" dir={everShown ? -1 : 0}>
           <View style={styles.intro}>
             <View style={styles.moon}>
               <Ionicons name="moon" size={26} color={colors.onGold} />
@@ -96,9 +104,9 @@ export default function Tonight() {
           </View>
 
           <Button label="Me proposer un cigare" icon="sparkles" size="lg" style={{ marginTop: spacing.xxl }} onPress={() => setShown(true)} />
-        </>
+        </Stagger>
       ) : (
-        <>
+        <Stagger key="result" dir={1}>
           {best ? (
             <>
               <T variant="caption" style={{ marginTop: spacing.lg }}>
@@ -131,7 +139,7 @@ export default function Tonight() {
             <Button label="Modifier" icon="options-outline" variant="secondary" style={{ flex: 1 }} onPress={() => setShown(false)} />
             <Button label="Assistant complet" icon="sparkles-outline" variant="ghost" style={{ flex: 1 }} onPress={() => router.push('/finder')} />
           </View>
-        </>
+        </Stagger>
       )}
     </Screen>
   );
@@ -150,17 +158,15 @@ const openCandidate = (r: Scored) =>
 
 function Hero({ r, fromCave, answers }: { r: Scored; fromCave: boolean; answers: Answers }) {
   const { c } = r;
-  const tint = wrapperColors[c.wrapperShade] ?? colors.surfaceHigh;
   return (
     <Card padded={false} style={styles.hero} onPress={() => openCandidate(r)}>
-      <LinearGradient colors={[tint + '66', '#1E1912']} style={styles.heroArt}>
-        <View style={{ transform: [{ rotate: '-10deg' }] }}>
-          <CigarArt shade={c.wrapperShade} width={240} />
-        </View>
+      <View style={styles.heroArt}>
+        <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+        <LinearGradient colors={['rgba(8,6,4,0.3)', 'rgba(8,6,4,0.76)']} style={StyleSheet.absoluteFill} />
         <View style={styles.heroBadge}>
           <MatchBadge match={r.match} />
         </View>
-      </LinearGradient>
+      </View>
       <View style={{ padding: spacing.xl, gap: spacing.sm }}>
         <T variant="hero">{c.brand}</T>
         <T variant="h3" style={{ color: colors.textMuted }}>{c.line}</T>
@@ -215,9 +221,8 @@ function AltRow({ r }: { r: Scored }) {
   return (
     <Card style={styles.alt} onPress={() => openCandidate(r)}>
       <View style={[styles.altArt, { backgroundColor: (wrapperColors[c.wrapperShade] ?? '#555') + '33' }]}>
-        <View style={{ transform: [{ rotate: '-20deg' }] }}>
-          <CigarArt shade={c.wrapperShade} width={64} />
-        </View>
+        <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+        <LinearGradient colors={['rgba(8,6,4,0.25)', 'rgba(8,6,4,0.68)']} style={StyleSheet.absoluteFill} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.brand} numberOfLines={1}>{c.brand}</Text>

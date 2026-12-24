@@ -27,9 +27,8 @@ import {
 } from '@/components/ui';
 import { CATALOG, catalogById } from '@/data/catalog';
 import { strengthGroup } from '@/data/browse';
-import { pickPhotos } from '@/lib/photos';
+import { useCatalogGallery } from '@/lib/photo-gallery';
 import { adjectives, brandHistory, ratingHistogram, specs } from '@/data/cigar-facts';
-import { cigarImage } from '@/data/cigar-images';
 import { estimateMinutes, minutesLabel } from '@/data/recommend';
 import { money, relativeDays } from '@/lib/format';
 import { stockOf, useStore } from '@/store';
@@ -39,8 +38,6 @@ const goBack = () => (router.canGoBack() ? router.back() : router.replace({ path
 
 /** Height of the floating action bar (without the safe-area inset). */
 const BAR_H = 76;
-
-const NO_PHOTOS: string[] = [];
 
 export default function CigarDetail() {
   const insets = useSafeAreaInsets();
@@ -57,8 +54,7 @@ export default function CigarDetail() {
   const logs = useStore((s) => s.logs);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [more, setMore] = useState(false);
-  const catalogPhotos = useStore((st) => st.catalogPhotos?.[id]) ?? NO_PHOTOS;
-  const setCatalogPhotos = useStore((st) => st.setCatalogPhotos);
+  const gallery = useCatalogGallery(id);
 
   const owned = useMemo(() => {
     const mine = items.filter((i) => i.catalogId === id);
@@ -121,7 +117,7 @@ export default function CigarDetail() {
   const maxShare = Math.max(...facts.hist.map((h) => h.share));
 
   const share = async () => {
-    const message = `${name} — ${cigar.vitola}, ${lengthMm} mm × ${cigar.ringGauge}. Noté ${cigar.rating.toFixed(1)}/5 sur Vitola.`;
+    const message = `${name} — ${cigar.vitola}, ${lengthMm} mm × ${cigar.ringGauge}. Noté ${cigar.rating.toFixed(1)}/5 sur Sea Cave.`;
     try {
       if (Platform.OS === 'web') {
         const nav = (globalThis as { navigator?: Navigator }).navigator;
@@ -141,7 +137,6 @@ export default function CigarDetail() {
     }
   };
 
-  const photo = cigarImage(cigar.id);
   // Catalog prices are public prices in their own currency (US MSRP in USD, Cuban in EUR).
   const priceCurrency = cigar.currency ?? currency;
   const priceHint = cigar.currency && cigar.currency !== currency ? (cigar.currency === 'USD' ? 'Prix public indicatif (US)' : 'Prix France') : null;
@@ -159,20 +154,10 @@ export default function CigarDetail() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Screen fullBleed overlay={<HeroBack onPress={goBack} />} contentStyle={{ paddingBottom: BAR_H + insets.bottom + spacing.xxl }}>
         <CinemaHero
-          images={[
-            ...(photo
-              ? [{ key: 'catalog', src: photo.src, credit: { author: photo.author, license: photo.license, sourceUrl: photo.sourceUrl, brand: photo.kind === 'brand' } }]
-              : []),
-            ...catalogPhotos.map((uri) => ({ key: uri, src: { uri }, mine: true })),
-          ]}
+          gallery={gallery}
           shade={cigar.wrapperShade}
           title={[cigar.brand, cigar.line]}
           caption={[cigar.vitola, cigar.country, cigar.strength].join(' · ')}
-          onAddPhotos={async () => {
-            const uris = await pickPhotos();
-            if (uris.length) setCatalogPhotos(cigar.id, [...catalogPhotos, ...uris]);
-          }}
-          onRemovePhoto={(key) => setCatalogPhotos(cigar.id, catalogPhotos.filter((u) => u !== key))}
           topRight={<WalletPill variant={winW < 380 ? 'compact' : undefined} size={44} />}
           side={
             <>
@@ -428,7 +413,7 @@ function GlassIcon({ icon, label, onPress, selected }: { icon: IconName; label: 
         onPress();
       }}
       style={({ pressed }) => [styles.round, pressed && { opacity: 0.8 }]}>
-      <Glass radius={22} />
+      <Glass radius={22} cheap />
       <Ionicons name={icon} size={20} color={selected ? colors.gold : colors.text} style={{ position: 'relative', zIndex: 1 }} />
     </Pressable>
   );

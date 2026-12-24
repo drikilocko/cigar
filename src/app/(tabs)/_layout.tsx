@@ -53,7 +53,7 @@ export default function TabsLayout() {
       {/* Portfolio pill: always visible, centred above the glass tab bar. */}
       <WalletDock bottom={Math.max(insets.bottom, 12) + 70 + 10} />
       <TabList asChild>
-        <View style={StyleSheet.flatten([styles.bar, shadow, narrow && styles.barNarrow, { bottom: Math.max(insets.bottom, 12) }])}>
+        <View nativeID="pt-tabbar" style={StyleSheet.flatten([styles.bar, shadow, narrow && styles.barNarrow, { bottom: Math.max(insets.bottom, 12) }])}>
           {/* iPhone-style glass: Liquid Glass on iOS 26, system blur elsewhere, backdrop-filter on web. */}
           <Glass radius={35} />
           <TabTrigger name="index" href="/" asChild>
@@ -216,7 +216,7 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
       <Tabs style={{ flex: 1, backgroundColor: colors.bg }}>
         <TabSlot style={[{ flex: 1, marginLeft: width + SIDEBAR_MARGIN }, widthTransition]} />
         <TabList asChild>
-          <View style={StyleSheet.flatten([styles.sidebar, collapsed && styles.sidebarCollapsed, { width }, widthTransition])}>
+          <View nativeID="pt-sidebar" style={StyleSheet.flatten([styles.sidebar, collapsed && styles.sidebarCollapsed, { width }, widthTransition])}>
             <Glass radius={30} />
             <View style={[styles.brandRow, collapsed && styles.brandRowCollapsed]}>
               <View style={styles.brandMark}>
@@ -225,7 +225,7 @@ function DesktopTabs({ badge }: { badge: { count: number; out: boolean } }) {
                   <Icon name="cigar" size={20} color={colors.onGold} fillOpacity={0.35} strokeWidth={1.9} />
                 </View>
               </View>
-              {!collapsed && <Text style={styles.brand}>Vitola</Text>}
+              {!collapsed && <Text style={styles.brand}>Sea Cave</Text>}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={collapsed ? 'Agrandir le menu' : 'Réduire le menu'}

@@ -14,7 +14,6 @@ import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -35,13 +34,16 @@ import { create } from 'zustand';
 
 import { Icon, type IconGlyph } from '@/components/icons';
 import { CigarThumb, Glass, Stars, tap } from '@/components/ui';
-import { cigarImage } from '@/data/cigar-images';
+import { itemCover } from '@/lib/photo-gallery';
 import { money } from '@/lib/format';
 import { useIsDesktop } from '@/lib/layout';
-import { locateSession, type PlaceResult } from '@/lib/location';
+import { LocationRow } from '@/components/location/location-row';
+import { locateSession, type PlaceResult, type SessionLocState } from '@/lib/location';
+import { STOCK_IN_REASONS, stockInLabel } from '@/components/cellar/stock-in-reasons';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CollectionItem, GeoPlace, StockMove, StockMoveReason } from '@/types';
+import { getLang, localeOf } from '@/i18n/lang';
 
 const native = Platform.OS !== 'web';
 const SHEET_RADIUS = 30;
@@ -61,8 +63,14 @@ export const MOVE_REASONS: Record<StockMoveReason, { icon: IconGlyph; label: str
 };
 const REASON_ORDER: StockMoveReason[] = ['smoked', 'shared', 'gifted', 'damaged', 'lost', 'sold', 'other'];
 
-/** "−3 · Offert à Marc" */
-export function moveTitle(m: Pick<StockMove, 'quantity' | 'reason' | 'recipient' | 'withWho'>) {
+/** Icon / tint of a move in a history list (stock entries use their « + » reason). */
+export function moveMeta(m: Pick<StockMove, 'reason' | 'inReason'>) {
+  return m.reason === 'added' && m.inReason ? STOCK_IN_REASONS[m.inReason] : MOVE_REASONS[m.reason];
+}
+
+/** "−3 · Offert à Marc" / "+5 · Cadeau de Marc" */
+export function moveTitle(m: Pick<StockMove, 'quantity' | 'reason' | 'recipient' | 'withWho'> & Partial<Pick<StockMove, 'inReason' | 'shop' | 'from'>>) {
+  if (m.reason === 'added' && m.inReason) return `+${m.quantity} · ${stockInLabel(m.inReason, m)}`;
   const r = MOVE_REASONS[m.reason];
   let label = r.label;
   if (m.reason === 'gifted' && m.recipient) label = `Offert à ${m.recipient}`;
@@ -148,7 +156,7 @@ export function MoveUndoToast() {
 /* ---------------- Sheet ---------------- */
 
 type StepKey = 'qty' | 'reason' | 'details' | 'recap';
-type LocState = 'loading' | 'ok' | 'denied' | 'unavailable' | 'removed' | 'off';
+type LocState = SessionLocState;
 
 export function ConsumeSheet({
   item,
@@ -195,10 +203,11 @@ export function ConsumeSheet({
   const step = steps[Math.min(stepIdx, steps.length - 1)];
 
   /* ---- GPS: automatic, non-blocking ---- */
-  const locate = useCallback(() => {
+  // Silent on opening (only if already allowed); « Activer » / « Réessayer » ask for permission.
+  const locate = useCallback((ask: boolean = true) => {
     const id = ++reqId.current;
     setLoc('loading');
-    const p = locateSession();
+    const p = locateSession({ ask });
     pending.current = p;
     p.then((r) => {
       if (id !== reqId.current) return;
@@ -211,6 +220,12 @@ export function ConsumeSheet({
       }
     });
   }, []);
+  const pickPlace = (p: GeoPlace) => {
+    reqId.current++;
+    pending.current = null;
+    setPlace(p);
+    setLoc('ok');
+  };
   const removePlace = () => {
     reqId.current++;
     pending.current = null;
@@ -237,7 +252,7 @@ export function ConsumeSheet({
       drag.setValue(0);
       progress.setValue(0);
       setVisible(true);
-      if (saveLocation) locate();
+      if (saveLocation) locate(false);
       else setLoc('off');
       requestAnimationFrame(() =>
         Animated.spring(progress, { toValue: 1, damping: 22, stiffness: 210, mass: 0.9, useNativeDriver: native }).start(),
@@ -364,7 +379,8 @@ export function ConsumeSheet({
     drag,
   );
   const name = `${live.brand} ${live.line}`;
-  const img = cigarImage(live.catalogId)?.src;
+  const cover = itemCover(live);
+  const img = cover.photoUri ? { uri: cover.photoUri } : cover.image;
   const r = reason ? MOVE_REASONS[reason] : null;
 
   const titles: Record<StepKey, string> = {
@@ -521,8 +537,8 @@ export function ConsumeSheet({
             {tasting && (
               <RecapRow icon="journal" label="Journal" value={detailed ? 'Fiche détaillée après confirmation' : 'Entrée rapide ajoutée'} />
             )}
-            <RecapRow icon="clock" label="Quand" value={`Aujourd’hui · ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`} />
-            <LocationRow state={loc} place={place} onRemove={removePlace} onRetry={locate} />
+            <RecapRow icon="clock" label="Quand" value={`Aujourd’hui · ${new Date().toLocaleTimeString(localeOf(getLang()), { hour: '2-digit', minute: '2-digit' })}`} />
+            <LocationRow state={loc} place={place} onRemove={removePlace} onRetry={() => locate(true)} onPick={pickPlace} />
             <RecapRow
               icon="humidor"
               label="Stock"
@@ -592,8 +608,8 @@ export function ConsumeSheet({
             showsVerticalScrollIndicator={false}>
             {/* Cigar context (always visible) */}
             <View style={styles.cigar}>
-              {img || live.photoUri ? (
-                <Image source={live.photoUri ? { uri: live.photoUri } : img} style={styles.thumb} contentFit="cover" />
+              {img ? (
+                <Image source={img} style={styles.thumb} contentFit="cover" />
               ) : (
                 <CigarThumb shade={live.wrapperShade} height={48} style={styles.thumb} />
               )}
@@ -660,7 +676,7 @@ function notePlaceholder(r: StockMoveReason) {
   }
 }
 
-const ratingWord = (v: number) => ['', 'Décevant', 'Moyen', 'Bon', 'Très bon', 'Exceptionnel'][Math.round(v)] ?? '';
+const ratingWord = (v: number) => ['', 'Décevant', 'Correct', 'Bon', 'Très bon', 'Exceptionnel'][Math.round(v)] ?? '';
 
 /* ---------------- Small parts ---------------- */
 
@@ -747,55 +763,6 @@ function RecapRow({
       <Text style={styles.recapLabel}>{label}</Text>
       <View style={styles.recapValueWrap}>
         {children ?? <Text style={styles.recapValue}>{value}</Text>}
-      </View>
-    </View>
-  );
-}
-
-function LocationRow({
-  state,
-  place,
-  onRemove,
-  onRetry,
-}: {
-  state: LocState;
-  place: GeoPlace | null;
-  onRemove: () => void;
-  onRetry: () => void;
-}) {
-  const ok = state === 'ok' && !!place;
-  const text =
-    state === 'loading'
-      ? 'Localisation…'
-      : ok
-        ? place!.label ?? `${place!.latitude.toFixed(4)}, ${place!.longitude.toFixed(4)}`
-        : state === 'denied'
-          ? 'Autorisation refusée'
-          : state === 'off'
-            ? 'Désactivé dans les Réglages'
-            : state === 'removed'
-              ? 'Sans lieu'
-              : 'Position indisponible';
-  return (
-    <View style={[styles.recapRow, styles.reasonBorder]}>
-      <View style={[styles.recapIcon, ok && { backgroundColor: colors.gold }]}>
-        {state === 'loading' ? <ActivityIndicator size="small" color={colors.gold} /> : <Icon name="pin" size={17} color={ok ? colors.onGold : colors.gold} active={ok} />}
-      </View>
-      <Text style={styles.recapLabel}>Lieu</Text>
-      <View style={[styles.recapValueWrap, { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }]}>
-        <Text style={[styles.recapValue, !ok && { color: colors.textMuted }, { flexShrink: 1 }]} testID="consume-location">
-          {text}
-        </Text>
-        {ok && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Retirer le lieu" hitSlop={10} onPress={() => { tap(); onRemove(); }} style={styles.locX}>
-            <Icon name="close" size={12} color={colors.textMuted} strokeWidth={2.2} />
-          </Pressable>
-        )}
-        {(state === 'unavailable' || state === 'removed') && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Localiser" hitSlop={8} onPress={() => { tap(); onRetry(); }}>
-            <Text style={styles.locRetry}>Localiser</Text>
-          </Pressable>
-        )}
       </View>
     </View>
   );

@@ -5,12 +5,43 @@ import Svg, { Circle, Defs, LinearGradient, Line, Path, Rect, Stop, Text as SvgT
 import { T } from '@/components/ui';
 import { colors, fonts } from '@/theme';
 import type { HumidorReading } from '@/types';
+import { lazyDateFormat } from '@/i18n/lang';
 
 const H = 180;
 const PAD = { top: 14, right: 12, bottom: 24, left: 34 };
 
 /** Humidity line chart with the target band shaded. Readings must be sorted ascending by date. */
-const TICK_FMT = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+const TICK_FMT = lazyDateFormat({ day: 'numeric', month: 'short' });
+
+function smoothLine(points: { x: number; y: number }[]) {
+  if (points.length < 2) return points.length ? `M${points[0].x},${points[0].y}` : '';
+  const dx = points.slice(0, -1).map((p, i) => points[i + 1].x - p.x);
+  if (dx.some((n) => n <= 0)) return points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  const slopes = points.slice(0, -1).map((p, i) => (points[i + 1].y - p.y) / dx[i]);
+  const tangents = new Array<number>(points.length);
+  tangents[0] = slopes[0];
+  tangents[tangents.length - 1] = slopes[slopes.length - 1];
+  for (let i = 1; i < points.length - 1; i++) {
+    const before = slopes[i - 1];
+    const after = slopes[i];
+    if (before * after <= 0) {
+      tangents[i] = 0;
+    } else {
+      const beforeWidth = dx[i - 1];
+      const afterWidth = dx[i];
+      const weight = (beforeWidth + afterWidth) / (beforeWidth / before + afterWidth / after);
+      tangents[i] = weight;
+    }
+  }
+
+  const segments = points.slice(0, -1).map((p, i) => {
+    const end = points[i + 1];
+    const width = dx[i] / 3;
+    return `C${(p.x + width).toFixed(1)},${(p.y + tangents[i] * width).toFixed(1)} ${(end.x - width).toFixed(1)},${(end.y - tangents[i + 1] * width).toFixed(1)} ${end.x.toFixed(1)},${end.y.toFixed(1)}`;
+  });
+  return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)} ${segments.join(' ')}`;
+}
 
 export const HumidityChart = memo(function HumidityChart({
   readings,
@@ -38,7 +69,7 @@ export const HumidityChart = memo(function HumidityChart({
       readings.length === 1 ? PAD.left + innerW / 2 : PAD.left + ((new Date(at).getTime() - t0) / span) * innerW;
     const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * innerH;
     const pts = readings.map((r) => ({ x: x(r.at), y: y(r.humidity), ok: r.humidity >= min && r.humidity <= max }));
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const line = smoothLine(pts);
     const area = pts.length > 1 ? `${line} L${pts[pts.length - 1].x},${PAD.top + innerH} L${pts[0].x},${PAD.top + innerH} Z` : '';
     const ticks = [lo, Math.round((lo + hi) / 2), hi];
     return { pts, line, area, ticks, y, innerW, bandTop: y(max), bandBottom: y(min), t0, t1 };

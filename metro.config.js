@@ -13,16 +13,26 @@ const iconsShim = path.join(__dirname, 'src', 'lib', 'vector-icons.ts');
 // animated one (src/lib/press-fx.tsx). The two shim files themselves get the real module.
 const rnShim = path.join(__dirname, 'src', 'lib', 'rn.ts');
 const pressFx = path.join(__dirname, 'src', 'lib', 'press-fx.tsx');
+// i18n: `Text` / `TextInput` / `Alert` translate French UI text (src/i18n/auto-text.tsx).
+const autoText = path.join(__dirname, 'src', 'i18n', 'auto-text.tsx');
 const upstream = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === '@expo/vector-icons' && context.originModulePath.startsWith(srcDir)) {
     return { type: 'sourceFile', filePath: iconsShim };
   }
+  // i18n on web: babel-preset-expo rewrites `import { Text } from 'react-native'` into
+  // `react-native-web/dist/exports/Text`, which never reaches the rn.ts redirect below
+  // (Pressable included: press animation + translated aria-label; press-fx gets the real one).
+  const rnw = /^react-native-web\/dist\/exports\/(Text|TextInput|Alert|Pressable)$/.exec(moduleName);
+  if (rnw && context.originModulePath.startsWith(srcDir) && context.originModulePath !== autoText && context.originModulePath !== pressFx) {
+    return { type: 'sourceFile', filePath: path.join(__dirname, 'src', 'i18n', 'web', `${rnw[1]}.ts`) };
+  }
   if (
     moduleName === 'react-native' &&
     context.originModulePath.startsWith(srcDir) &&
     context.originModulePath !== rnShim &&
-    context.originModulePath !== pressFx
+    context.originModulePath !== pressFx &&
+    context.originModulePath !== autoText
   ) {
     return { type: 'sourceFile', filePath: rnShim };
   }

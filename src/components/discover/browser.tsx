@@ -41,11 +41,12 @@ import {
 } from '@/data/browse';
 import { CATALOG, catalogById } from '@/data/catalog';
 import { cigarImage } from '@/data/cigar-images';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
 import { GUIDES } from '@/data/guides';
 import { useIsDesktop } from '@/lib/layout';
 import { rememberSearch, usePrefs, useRecentCigars } from '@/lib/prefs';
 import { useStore } from '@/store';
-import { colors, fonts, radius, spacing, TAB_BAR_CLEARANCE, wrapperColors } from '@/theme';
+import { colors, fonts, radius, spacing, TAB_BAR_CLEARANCE } from '@/theme';
 import type { CatalogCigar, Settings } from '@/types';
 
 import { CompareBar, CompareScope, useCompare } from './compare';
@@ -62,18 +63,18 @@ const STRONG = CATALOG.filter((c) => c.strength === 'Corsée' || c.strength === 
 /** One-tap categories in the pinned bar. Each maps onto the same filter model as the sheet. */
 /** `more`: only shown once active (picked from the filter sheet); the bar stays calm on first view. */
 type Quick = { key: string; label: string; icon: IconGlyph; filter?: [FilterKey, string]; sort?: SortKey; fav?: boolean; more?: boolean };
-const QUICK: Quick[] = [
+const QUICK: Quick[] = ([
   { key: 'fav', label: 'Favoris', icon: 'heart', fav: true },
   { key: 'doux', label: 'Doux', icon: 'drop', filter: ['strength', 'doux'] },
   { key: 'corse', label: 'Corsé', icon: 'flame', filter: ['strength', 'corse'] },
-  { key: 'cuba', label: 'Cuba', icon: 'pin', filter: ['country', 'Cuba'] },
+  { key: 'nica', label: 'Nicaragua', icon: 'pin', filter: ['country', 'Nicaragua'] },
   { key: 'pop', label: 'Populaires', icon: 'star', sort: 'popular' },
   { key: 'moyen', label: 'Moyen', icon: 'flame', filter: ['strength', 'moyen'], more: true },
   { key: 'cheap', label: 'Pas chers', icon: 'sparkle', filter: ['price', 'petit'], more: true },
-  { key: 'nica', label: 'Nicaragua', icon: 'pin', filter: ['country', 'Nicaragua'], more: true },
   { key: 'rd', label: 'Rép. dominicaine', icon: 'pin', filter: ['country', 'République dominicaine'], more: true },
-  { key: 'long', label: 'Longue soirée', icon: 'clock', filter: ['vitola', 'Churchill'], more: true },
-];
+  { key: 'long', label: 'Longue soirée', icon: 'clock', filter: ['vitola', 'Gordo'], more: true },
+  // Catalogue changes must never leave a one-tap chip on an empty list.
+] as Quick[]).filter((x) => !x.filter || search('', { [x.filter[0]]: x.filter[1] }, DEFAULT_SORT).length > 0);
 
 /** URL → state is debounced so typing never fights the address bar. */
 const URL_DELAY = 350;
@@ -303,7 +304,7 @@ export function DiscoverView({
           <StickyBar>
             <View style={styles.searchRow}>
               <View style={styles.search}>
-                <Glass radius={radius.pill} />
+                <Glass radius={radius.pill} cheap />
                 <View style={styles.searchInner}>
                   <View style={{ position: 'relative', zIndex: 1, flexShrink: 0 }}>
                     <Icon name="search" size={19} color={colors.textMuted} />
@@ -311,7 +312,7 @@ export function DiscoverView({
                   <TextInput
                     value={c.q}
                     onChangeText={(t) => patch({ q: t })}
-                    placeholder="Marque, pays, saveur…"
+                    placeholder="Marque, saveur…"
                     placeholderTextColor={colors.textFaint}
                     style={styles.searchInput}
                     returnKeyType="search"
@@ -405,24 +406,29 @@ export function DiscoverView({
               {!isResults && onSeeCave && q.trim().length > 0 && (
                 <CaveMatches q={q} onAll={onSeeCave} footer={<GroupHead title="Catalogue" />} />
               )}
-              <View style={styles.resultsHead}>
+              {results.length > 0 && <View style={styles.resultsHead}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.resultsCount}>
-                    {results.length} cigare{results.length > 1 ? 's' : ''}
-                  </Text>
-                  <Pressable accessibilityRole="button" onPress={() => setSheet(true)} style={styles.sortLink}>
-                    <T variant="small">Triés : {sortLabel(sort).toLowerCase()}</T>
-                    <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
-                  </Pressable>
+                  {/* Nothing found: the card below says it, no « 0 cigare » / sort line above it. */}
+                  {results.length > 0 && (
+                    <>
+                      <Text style={styles.resultsCount}>
+                        {results.length} cigare{results.length > 1 ? 's' : ''}
+                      </Text>
+                      <Pressable accessibilityRole="button" onPress={() => setSheet(true)} style={styles.sortLink}>
+                        <T variant="small">Triés : {sortLabel(sort).toLowerCase()}</T>
+                        <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
+                      </Pressable>
+                    </>
+                  )}
                 </View>
                 {results.length > 1 && !comparing && (
                   <IconButton icon="git-compare-outline" label="Comparer" onPress={() => useCompare.getState().start()} />
                 )}
                 {!isResults && <IconButton icon="close" label="Effacer la recherche" onPress={clear} />}
-              </View>
+              </View>}
 
               {results.length === 0 ? (
-                <Card style={{ gap: spacing.md, alignItems: 'center', paddingVertical: spacing.xxl }}>
+                <Card style={{ gap: spacing.md, alignItems: 'center', paddingVertical: spacing.xxl, marginTop: spacing.lg }}>
                   <View style={styles.emptyIcon}>
                     <Ionicons name="search" size={26} color={colors.gold} />
                   </View>
@@ -449,6 +455,7 @@ export function DiscoverView({
                       </View>
                     </>
                   )}
+                  {!isResults && <Button label="Effacer la recherche" icon="close" variant="ghost" onPress={clear} />}
                 </Card>
               ) : (
                 <View style={{ gap: spacing.xl }}>
@@ -594,12 +601,16 @@ const BelowFold = memo(function BelowFold({
   const gutter = useGutter();
   return (
     <>
-      <RailTitle title="Pour débuter" onAll={() => onShowAll('mild')} />
-      <Rail>
-        {BEGINNER.map((x) => (
-          <CatalogCard key={x.id} cigar={x} currency={currency} />
-        ))}
-      </Rail>
+      {BEGINNER.length > 1 && (
+        <>
+          <RailTitle title="Pour débuter" onAll={() => onShowAll('mild')} />
+          <Rail>
+            {BEGINNER.map((x) => (
+              <CatalogCard key={x.id} cigar={x} currency={currency} />
+            ))}
+          </Rail>
+        </>
+      )}
 
       <RailTitle title="Puissants" onAll={() => onShowAll('strong')} />
       <Rail>
@@ -676,7 +687,8 @@ const Feature = memo(function Feature() {
   const { width, height } = useWindowDimensions();
   const [cigar] = useState(featureOfTheDay);
   const photo = cigarImage(cigar.id);
-  const h = desktop ? 420 : Math.round(Math.min(Math.max(height * 0.56, 340), 500));
+  // Tall enough to feel, short enough that the first rail peeks above the tab bar.
+  const h = desktop ? 380 : Math.round(Math.min(Math.max(height * 0.46, 300), 440));
   const words = `${cigar.brand} ${cigar.line}`.split(/\s+/);
   const longest = Math.max(...words.map((x) => x.length));
   const avail = Math.min(width, 1100) - gutter * 2 - spacing.xl * 2;
@@ -694,7 +706,7 @@ const Feature = memo(function Feature() {
       {photo ? (
         <Image source={photo.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
       ) : (
-        <LinearGradient colors={[(wrapperColors[cigar.wrapperShade] ?? colors.surfaceHigh) + '55', colors.surface]} style={StyleSheet.absoluteFill} />
+        <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
       )}
       <LinearGradient
         pointerEvents="none"

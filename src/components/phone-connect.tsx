@@ -11,7 +11,7 @@ import { colors, fonts, radius, spacing } from '@/theme';
 
 type Lan = { url: string; name: string };
 
-/** Fetch the PC's network addresses from the local Vitola server (scripts/pc-server.mjs). */
+/** Fetch the PC's network addresses from the local Sea Cave server (scripts/pc-server.mjs). */
 function useLanUrls(open: boolean) {
   const [state, setState] = useState<{ urls: Lan[]; error?: boolean } | null>(null);
   useEffect(() => {
@@ -47,7 +47,7 @@ function Qr({ text, size }: { text: string; size: number }) {
 
 /**
  * "Ouvrir sur mon téléphone" (desktop only): QR code of this PC's address on the local
- * network. The phone scans it with its camera and opens Vitola (same Wi-Fi needed).
+ * network. The phone scans it with its camera and opens Sea Cave (same Wi-Fi needed).
  */
 export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const lan = useLanUrls(visible);
@@ -98,7 +98,7 @@ export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onCl
                 <View style={styles.steps}>
                   <Text style={styles.step}>1. Téléphone sur le même Wi-Fi que ce PC.</Text>
                   <Text style={styles.step}>2. Ouvrez l’appareil photo et visez le code.</Text>
-                  <Text style={styles.step}>3. Touchez le lien : Vitola s’ouvre. « Sur l’écran d’accueil » pour l’installer.</Text>
+                  <Text style={styles.step}>3. Touchez le lien : Sea Cave s’ouvre. « Sur l’écran d’accueil » pour l’installer.</Text>
                 </View>
                 {urls.length > 1 && <Text style={styles.hint}>Ça ne s’ouvre pas ? Essayez une autre adresse ci-dessus.</Text>}
               </>

@@ -18,6 +18,7 @@ import { LocationCapture, type CaptureState } from '@/components/journal/locatio
 import { DURATIONS, SUB_RATINGS, durationLabel, pairingOptions, recentPlaces } from '@/components/journal/meta';
 import { WhenPicker, presetIso } from '@/components/journal/when-picker';
 import { Banner, Button, Card, Chip, CigarThumb, SectionHeader, Stars, T, tap } from '@/components/ui';
+import { Stagger } from '@/components/ui/stagger';
 import { CATALOG, catalogById } from '@/data/catalog';
 import { typicalMinutes } from '@/data/recommend';
 import { relativeDays } from '@/lib/format';
@@ -218,6 +219,7 @@ function CigarPicker({ onPick, autoFocus }: { onPick: (p: Pick) => void; autoFoc
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}>
+        <Stagger key={query ? 'q' : 'all'}>
         {!!query && (
           <PickRow
             icon="create-outline"
@@ -269,6 +271,7 @@ function CigarPicker({ onPick, autoFocus }: { onPick: (p: Pick) => void; autoFoc
             />
           ))
         )}
+        </Stagger>
       </ScrollView>
     </View>
   );
@@ -349,10 +352,10 @@ function LogForm({
   const [place, setPlace] = useState<GeoPlace | null>(null);
   const reqId = useRef(0);
 
-  const locate = useCallback(async () => {
+  const locate = useCallback(async (ask: boolean = true) => {
     const id = ++reqId.current;
     setLocState('loading');
-    const r = await locateSession();
+    const r = await locateSession({ ask });
     if (id !== reqId.current) return; // superseded or removed
     if (r.status === 'ok') {
       setPlace(r.place);
@@ -364,7 +367,7 @@ function LogForm({
   }, []);
 
   useEffect(() => {
-    if (saveLocation) locate();
+    if (saveLocation) locate(false); // silent: asks only once the user taps « Activer »
     return () => {
       reqId.current++;
     };
@@ -447,6 +450,7 @@ function LogForm({
         keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}>
+        <Stagger dir={1}>
         {/* Cigar header */}
         <Card style={styles.cigarCard}>
           <CigarThumb shade={pick.shade} height={60} style={{ width: narrow ? 60 : 84, borderRadius: 12 }} />
@@ -470,16 +474,6 @@ function LogForm({
           )}
         </Card>
 
-        <View style={{ marginTop: spacing.md }}>
-          <LocationCapture
-            state={locState}
-            place={place}
-            onRefresh={locate}
-            onRemove={removePlace}
-            recent={usualPlaces}
-            onPick={choosePlace}
-          />
-        </View>
 
         {/* One tap is enough: the overall rating comes first, the detailed criteria are optional. */}
         <SectionHeader title="Note" />
@@ -533,6 +527,17 @@ function LogForm({
             ))}
           </Card>
         )}
+
+        <View style={{ marginTop: spacing.xl }}>
+          <LocationCapture
+            state={locState}
+            place={place}
+            onRefresh={() => locate(true)}
+            onRemove={removePlace}
+            recent={usualPlaces}
+            onPick={choosePlace}
+          />
+        </View>
 
         <SectionHeader title="Quand" />
         <WhenPicker value={smokedAt} onChange={setSmokedAt} />
@@ -610,6 +615,7 @@ function LogForm({
           onPress={save}
           style={{ marginTop: spacing.xxl }}
         />
+        </Stagger>
       </ScrollView>
     </KeyboardAvoidingView>
   );

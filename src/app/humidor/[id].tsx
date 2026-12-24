@@ -215,8 +215,7 @@ export default function HumidorDetail() {
             <Button
               label={sameAsLastLabel(last)}
               icon="checkmark-done"
-              variant="secondary"
-              size="lg"
+              variant="ghost"
               onPress={() =>
                 onReadingSaved(
                   saveReading(humidor.id, last.humidity, last.temperature),

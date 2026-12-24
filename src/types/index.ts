@@ -132,6 +132,10 @@ export interface CollectionItem {
   photoUri?: string;
   /** Secondary photos (gallery after the main one). */
   photos?: string[];
+  /** Licensed catalog image (« lic:n ») used as main photo while there is no photoUri. */
+  mainPhoto?: string;
+  /** Licensed catalog images (« lic:n ») hidden on this cigar. */
+  hiddenPhotos?: string[];
   lots: Lot[];
   restingSince: string; // aging clock start
   notes?: string;
@@ -155,6 +159,8 @@ export interface GeoPlace {
   label?: string; // "Lounge X, Paris" from reverse geocoding
   city?: string;
   country?: string;
+  /** Typed by hand (no GPS fix): latitude / longitude are 0 and must not be shown or mapped. */
+  manual?: boolean;
 }
 
 export interface SubRatings {
@@ -190,6 +196,9 @@ export interface SmokeLog {
 /** Why cigars left the cave — or 'added' for a quick "+1" purchase (fromLots = the new lot). */
 export type StockMoveReason = 'smoked' | 'shared' | 'gifted' | 'damaged' | 'lost' | 'sold' | 'other' | 'added';
 
+/** Why cigars entered the cave (« + » on a card → stock-in sheet). Stored on 'added' moves. */
+export type StockInReason = 'bought' | 'gift' | 'trade' | 'correction' | 'other';
+
 /**
  * A stock exit ("−" in the cave → "Que s'est-il passé ?"). Table `stock_moves`.
  * `fromLots` records exactly which lots were decremented so the move can be undone.
@@ -212,6 +221,12 @@ export interface StockMove {
   location?: GeoPlace;
   /** Journal entry created with this move (smoked / shared). */
   logId?: string;
+  /** 'added' moves: why cigars came in (absent = quick « +1 » purchase). */
+  inReason?: StockInReason;
+  /** 'added' moves: shop / seller (purchase). */
+  shop?: string;
+  /** 'added' moves: who gave them (gift) or traded with me. */
+  from?: string;
   fromLots: { lotId: string; quantity: number }[];
   createdAt: string;
 }

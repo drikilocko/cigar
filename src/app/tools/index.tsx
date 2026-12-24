@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { backOr } from '@/components/discover';
 import { Card, Row, Screen, SectionHeader, TopBar, type IconName } from '@/components/ui';
+import { useIsDesktop } from '@/lib/layout';
 import { spacing } from '@/theme';
 
 type Item = { icon: IconName; label: string; value?: string; href: Href };
@@ -38,10 +39,13 @@ const GROUPS: { title: string; items: Item[] }[] = [
 ];
 
 export default function Tools() {
+  const desktop = useIsDesktop();
   return (
     <Screen header={<TopBar title="Outils" onBack={backOr('/cigares?view=explore')} />}>
+      {/* PC: the three groups side by side instead of 1400-px-wide rows. */}
+      <View style={desktop ? { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xl } : undefined}>
       {GROUPS.map((g, gi) => (
-        <View key={g.title} style={gi === 0 && { marginTop: -spacing.lg }}>
+        <View key={g.title} style={[(gi === 0 || desktop) && { marginTop: -spacing.lg }, desktop && { flex: 1, minWidth: 0 }]}>
           <SectionHeader title={g.title} />
           <Card style={{ paddingVertical: spacing.xs }}>
             {g.items.map((it, i) => (
@@ -57,6 +61,7 @@ export default function Tools() {
           </Card>
         </View>
       ))}
+      </View>
     </Screen>
   );
 }

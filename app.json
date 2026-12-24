@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Vitola",
+    "name": "Sea Cave",
     "slug": "vitola",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,9 +13,9 @@
       "bundleIdentifier": "com.vitola.app",
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Vitola enregistre le lieu de vos dégustations pour vous en souvenir.",
-        "NSPhotoLibraryUsageDescription": "Vitola utilise vos photos pour illustrer vos cigares.",
-        "NSCameraUsageDescription": "Vitola utilise l'appareil photo pour photographier vos cigares."
+        "NSLocationWhenInUseUsageDescription": "Sea Cave enregistre le lieu de vos dégustations pour vous en souvenir.",
+        "NSPhotoLibraryUsageDescription": "Sea Cave utilise vos photos pour illustrer vos cigares.",
+        "NSCameraUsageDescription": "Sea Cave utilise l'appareil photo pour photographier vos cigares."
       }
     },
     "android": {
@@ -36,8 +36,8 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "Vitola — Cave à cigares",
-      "shortName": "Vitola",
+      "name": "Sea Cave — Cave à cigares",
+      "shortName": "Sea Cave",
       "themeColor": "#000000",
       "backgroundColor": "#000000",
       "display": "standalone",
@@ -61,14 +61,14 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Vitola enregistre le lieu de vos dégustations pour vous en souvenir."
+          "locationWhenInUsePermission": "Sea Cave enregistre le lieu de vos dégustations pour vous en souvenir."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Vitola utilise vos photos pour illustrer vos cigares.",
-          "cameraPermission": "Vitola utilise l'appareil photo pour photographier vos cigares."
+          "photosPermission": "Sea Cave utilise vos photos pour illustrer vos cigares.",
+          "cameraPermission": "Sea Cave utilise l'appareil photo pour photographier vos cigares."
         }
       ],
       "expo-font"

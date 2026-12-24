@@ -1,11 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, CigarArt, T, type IconName } from '@/components/ui';
+import { LanguageStep } from '@/components/language-step';
+import { Button, T, type IconName } from '@/components/ui';
+import { AMBIENCE_IMAGES } from '@/data/editorial-images';
+import { Stagger } from '@/components/ui/stagger';
+import { isAutomated } from '@/i18n/lang';
 import { useStore } from '@/store';
 import { colors, radius, spacing } from '@/theme';
 
@@ -29,12 +34,23 @@ const SLIDES: { icon: IconName; title: string; body: string }[] = [
 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
-  const tight = useWindowDimensions().width < 360;
-  const [i, setI] = useState(0);
+  const { width, height } = useWindowDimensions();
+  const tight = width < 360;
+  // The art keeps a fixed share of the screen (the slide wrapper animates each block on its own).
+  const heroH = Math.round(Math.min(300, Math.max(150, height * 0.3)));
+  const [i, setSlide] = useState(0);
+  // Slide direction: content arrives from the right going forward, from the left going back.
+  const [dir, setDir] = useState(0);
+  const setI = (n: number) => {
+    setDir(n >= i ? 1 : -1);
+    setSlide(n);
+  };
   const updateSettings = useStore((s) => s.updateSettings);
   const loadDemo = useStore((s) => s.loadDemo);
   const last = i === SLIDES.length - 1;
   const s = SLIDES[i];
+  // First launch: language step first (skipped once chosen, and in automated test browsers).
+  const [langDone, setLangDone] = useState(() => useStore.getState().settings.language !== undefined || isAutomated());
 
   const finish = (demo: boolean) => {
     if (demo) loadDemo();
@@ -42,20 +58,26 @@ export default function Onboarding() {
     router.replace('/');
   };
 
+  if (!langDone) return <LanguageStep onDone={() => setLangDone(true)} />;
+
   return (
     <View style={[styles.root, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl }]}>
       <LinearGradient colors={['#2A1F14', colors.bg]} style={StyleSheet.absoluteFill} />
       <View style={styles.brand}>
-        <T variant="h2" style={{ color: colors.gold }}>Vitola</T>
+        <T variant="h2" style={{ color: colors.gold }}>Sea Cave</T>
         {!last && (
           <Button label="Passer" variant="ghost" size="sm" onPress={() => setI(SLIDES.length - 1)} />
         )}
       </View>
 
-      <Pressable style={styles.hero} onPress={() => setI((i + 1) % SLIDES.length)} accessibilityLabel="Écran suivant">
-        <View style={{ transform: [{ rotate: '-14deg' }] }}>
-          <CigarArt shade={i === 0 ? 'Colorado' : i === 1 ? 'Maduro' : 'Claro'} width={260} />
-        </View>
+      <Stagger key={i} dir={dir} style={styles.slide}>
+      <Pressable style={[styles.hero, { height: heroH }]} onPress={() => setI((i + 1) % SLIDES.length)} accessibilityLabel="Écran suivant">
+        <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+        <LinearGradient
+          colors={['rgba(8,6,4,0.05)', 'rgba(8,6,4,0.2)', 'rgba(8,6,4,0.68)']}
+          locations={[0, 0.58, 1]}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.badge}>
           <Ionicons name={s.icon} size={26} color={colors.gold} />
         </View>
@@ -65,6 +87,7 @@ export default function Onboarding() {
         <T variant="hero">{s.title}</T>
         <T variant="bodyMuted" style={{ fontSize: 16, lineHeight: 24 }}>{s.body}</T>
       </View>
+      </Stagger>
 
       <View style={styles.dotsRow}>
         <View style={styles.dots}>
@@ -89,7 +112,17 @@ export default function Onboarding() {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'space-between', backgroundColor: colors.bg },
   brand: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40 },
-  hero: { alignItems: 'center', justifyContent: 'center', flex: 1, maxHeight: 320 },
+  slide: { flex: 1, justifyContent: 'center', gap: spacing.lg },
+  hero: {
+    position: 'relative',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.xl,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,240,220,0.14)',
+  },
   badge: {
     position: 'absolute', bottom: 20, right: 40, width: 56, height: 56, borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center',

@@ -1,6 +1,6 @@
-# Installer Vitola
+# Installer Sea Cave
 
-Vitola fonctionne de trois façons : **application web installable (PWA)**, **APK Android**, et **application iOS via TestFlight**.
+Sea Cave fonctionne de trois façons : **application web installable (PWA)**, **APK Android**, et **application iOS via TestFlight**.
 
 ---
 
@@ -11,21 +11,21 @@ Elle nécessite que le site soit servi en **HTTPS** (voir § 2).
 
 ### Android (Chrome, Edge, Samsung Internet)
 1. Ouvrez l'adresse du site dans Chrome.
-2. Allez dans **Réglages → Installer l'application** dans Vitola, puis touchez **Installer**
+2. Allez dans **Réglages → Installer l'application** dans Sea Cave, puis touchez **Installer**
    — ou ouvrez le menu **⋮** de Chrome → **Installer l'application** / **Ajouter à l'écran d'accueil**.
-3. Vitola apparaît dans le tiroir d'applications comme une app native.
+3. Sea Cave apparaît dans le tiroir d'applications comme une app native.
 
 ### iPhone / iPad (Safari uniquement)
 1. Ouvrez l'adresse du site dans **Safari**.
 2. Touchez le bouton **Partager** (carré avec une flèche).
 3. Choisissez **Sur l'écran d'accueil**, puis **Ajouter**.
-4. Lancez Vitola depuis l'icône : l'app s'ouvre sans barre Safari.
+4. Lancez Sea Cave depuis l'icône : l'app s'ouvre sans barre Safari.
 
 > La localisation des dégustations demande l'autorisation du navigateur la première fois.
 > Sur iPhone : Réglages → Confidentialité → Service de localisation → Sites Safari → « Lorsque l'app est active ».
 
 ### Ordinateur (Chrome / Edge)
-Icône **Installer** dans la barre d'adresse, ou bouton **Installer** dans Réglages de Vitola.
+Icône **Installer** dans la barre d'adresse, ou bouton **Installer** dans Réglages de Sea Cave.
 
 ---
 

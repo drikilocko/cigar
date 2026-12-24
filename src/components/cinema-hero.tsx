@@ -1,14 +1,21 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CigarArt } from '@/components/cigar-art';
+import { PhotoLightbox } from '@/components/photo-lightbox';
+import { PhotoSheet } from '@/components/photo-sheet';
 import { Glass } from '@/components/ui/glass';
+import { useT } from '@/i18n';
+import { tap as tapFx } from '@/components/ui/primitives';
 import { closeMorph, useEscapeBack, useHeroMorph } from '@/lib/hero-morph';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
+import { MAX_USER_PHOTOS } from '@/lib/photo-gallery';
 import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
-import { colors, fonts, spacing, wrapperColors } from '@/theme';
+import type { HeroImage, PhotoGallery } from '@/lib/photo-gallery';
+import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import type { WrapperShade } from '@/types';
 
 /** Page side padding on phones (mirrors the shared PAGE_GUTTER): the hero bleeds by exactly this much. */
@@ -22,20 +29,14 @@ const PHONE_GUTTER = 14;
  * Use as the FIRST child of <Screen fullBleed>. It bleeds over the Screen's
  * horizontal padding and the status bar.
  */
-export type HeroImage = {
-  key: string;
-  src: number | { uri: string };
-  /** Licensed photo credit (catalog images). */
-  credit?: { author: string; license: string; sourceUrl: string; brand?: boolean };
-  /** User photo: can be removed / made the main photo. */
-  mine?: boolean;
-};
+export type { HeroImage } from '@/lib/photo-gallery';
 
 /**
  * Glass "← RETOUR" pill, fixed on screen (stays visible while scrolling). Pass it to
  * <Screen overlay={…}> on pages that open with a CinemaHero.
  */
 export function HeroBack({ onPress }: { onPress: () => void }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   const self = useRef<ComponentRef<typeof View>>(null);
@@ -45,30 +46,33 @@ export function HeroBack({ onPress }: { onPress: () => void }) {
     <Pressable
       ref={self}
       accessibilityRole="button"
-      accessibilityLabel="Retour"
+      accessibilityLabel={t('Retour')}
       onPress={() => closeMorph(onPress)}
       hitSlop={8}
       style={({ pressed }) => [styles.back, { top: insets.top + spacing.md, left: desktop ? DESKTOP_GUTTER : PHONE_GUTTER }, pressed && { opacity: 0.8 }]}>
       <Glass radius={22} strong />
-      <Text style={styles.backText}>← RETOUR</Text>
+      <Text style={styles.backText}>{t('← RETOUR')}</Text>
     </Pressable>
   );
 }
 
 export function CinemaHero({
-  images,
+  images: imagesProp,
+  gallery,
   shade,
   title,
   description,
   caption,
   topRight,
   side,
-  onAddPhotos,
-  onRemovePhoto,
-  onMakeMain,
 }: {
-  /** Gallery, swiped horizontally (main photo first). Empty → large cigar art. */
-  images: HeroImage[];
+  /** Gallery, swiped horizontally (main photo first). Empty → large cigar art. Ignored with `gallery`. */
+  images?: HeroImage[];
+  /**
+   * Editable gallery (lib/photo-gallery): tap = enlarge (lightbox), long-press or the
+   * « Modifier les photos » button = action sheet (add / replace / main / delete / hide).
+   */
+  gallery?: PhotoGallery;
   shade: WrapperShade;
   /** 1–2 lines, rendered uppercase. */
   title: [string, string?];
@@ -78,11 +82,9 @@ export function CinemaHero({
   topRight?: ReactNode;
   /** Vertical action icons on the right edge (favori, partager…). */
   side?: ReactNode;
-  /** Shows a "+ photos" button (pick one or several secondary photos). */
-  onAddPhotos?: () => void;
-  onRemovePhoto?: (key: string) => void;
-  onMakeMain?: (key: string) => void;
 }) {
+  const t = useT();
+  const images = gallery?.images ?? imagesProp ?? [];
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const desktop = useIsDesktop();
@@ -90,14 +92,16 @@ export function CinemaHero({
   const height = desktop ? 560 : Math.max(460, Math.min(winH * 0.72, 620));
   const [w, setW] = useState(0);
   const [index, setIndex] = useState(0);
+  const [viewer, setViewer] = useState<number | null>(null);
+  const [sheet, setSheet] = useState(false);
   const pager = useRef<ScrollViewInstance>(null);
   // Web: grows out of the tapped card (lib/hero-morph); no-op on deep links / native.
   const wrapRef = useRef<ComponentRef<typeof View>>(null);
   useHeroMorph(wrapRef);
   // Title scales with the viewport; long words stay on one line at 320 px.
-  const longest = Math.max(...title.filter(Boolean).map((t) => t!.length));
+  const longest = Math.max(...title.filter(Boolean).map((x) => x!.length));
   // Room left of the side icon column (44 px + gap); the longest word is measured, not the whole line.
-  const longestWord = Math.max(...title.filter(Boolean).flatMap((t) => t!.split(/\s+/)).map((x) => x.length));
+  const longestWord = Math.max(...title.filter(Boolean).flatMap((x) => x!.split(/\s+/)).map((x) => x.length));
   const avail = Math.min(winW, 1100) - gutter * 2 - (desktop ? 0 : 56);
   const lineFit = avail / (longest * 0.62);
   const wordFit = Math.min(avail / (longestWord * 0.64), desktop ? 56 : 40);
@@ -106,23 +110,118 @@ export function CinemaHero({
   const i = Math.min(index, Math.max(0, images.length - 1));
   const cur = images[i];
 
-  // A new photo was added → show it.
-  const count = images.length;
-  const prevCount = useRef(count);
-  useEffect(() => {
-    if (count > prevCount.current && w) {
-      pager.current?.scrollTo({ x: (count - 1) * w, animated: true });
-      setIndex(count - 1);
-    }
-    prevCount.current = count;
-  }, [count, w]);
+  const goTo = useCallback(
+    (n: number, animated = true) => {
+      pager.current?.scrollTo({ x: n * w, animated });
+      setIndex(n);
+    },
+    [w],
+  );
 
-  const goTo = (n: number) => {
-    pager.current?.scrollTo({ x: n * w, animated: true });
-    setIndex(n);
+  // Endless carousel: a copy of the first photo sits after the last one. Sliding onto that copy
+  // then silently jumping back to the real first photo makes the first come right after the last.
+  const loop = images.length > 1;
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userAt = useRef(0); // last manual interaction: autoplay waits a while after it
+  const onPagerScroll = (x: number) => {
+    if (!w) return;
+    const raw = Math.round(x / w);
+    setIndex(loop ? raw % images.length : raw);
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      if (loop && raw >= images.length) pager.current?.scrollTo({ x: 0, animated: false });
+    }, 160);
   };
+  // Auto-slide every 4.5 s (paused while the user touches the gallery, a viewer/sheet is open,
+  // the tab is hidden, or the user prefers reduced motion).
+  useEffect(() => {
+    if (!loop || !w || viewer != null || sheet) return;
+    if (Platform.OS === 'web' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => {
+      if (Platform.OS === 'web' && document.hidden) return;
+      if (Date.now() - userAt.current < 7000) return;
+      const next = (Math.min(index, images.length - 1) + 1);
+      pager.current?.scrollTo({ x: next * w, animated: true });
+    }, 4500);
+    return () => clearInterval(id);
+  }, [loop, w, viewer, sheet, index, images.length]);
+  useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
+
+  // A photo was added → show it; the list was reordered (new main…) → follow the same photo.
+  const keys = images.map((x) => x.key).join('|');
+  const prev = useRef({ keys, count: images.length, key: cur?.key });
+  useEffect(() => {
+    const p = prev.current;
+    if (keys !== p.keys && w) {
+      const added = images.length > p.count;
+      const keep = images.findIndex((x) => x.key === p.key);
+      const n = added ? images.findIndex((x) => !p.keys.split('|').includes(x.key)) : keep;
+      if (n >= 0) goTo(n, added);
+      else goTo(Math.min(i, images.length - 1), false);
+    }
+    prev.current = { keys, count: images.length, key: images[Math.min(index, images.length - 1)]?.key };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys, w]);
+
+  // « Photo supprimée · Annuler » toast.
+  const [toast, setToast] = useState<{ label: string; undo: () => void } | null>(null);
+  const toastA = useRef(new Animated.Value(0)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideToast = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    Animated.timing(toastA, { toValue: 0, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start(({ finished }) => finished && setToast(null));
+  }, [toastA]);
+  const showToast = (label: string, undo: () => void) => {
+    if (timer.current) clearTimeout(timer.current);
+    setToast({ label, undo });
+    Animated.spring(toastA, { toValue: 1, damping: 22, stiffness: 260, useNativeDriver: Platform.OS !== 'web' }).start();
+    timer.current = setTimeout(hideToast, 5000);
+  };
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+
+  const openSheet = () => {
+    tapFx();
+    setSheet(true);
+  };
+  // Web touch: the browser's touch stream doesn't always reach the Pressable long-press, so a
+  // tiny timer does it (moved > 10 px = a swipe, cancelled); the click that follows is ignored.
+  const lp = useRef<{ timer: ReturnType<typeof setTimeout> | null; x: number; y: number; fired: boolean }>({ timer: null, x: 0, y: 0, fired: false });
+  const lpClear = () => {
+    if (lp.current.timer) clearTimeout(lp.current.timer);
+    lp.current.timer = null;
+  };
+  const touchLongPress =
+    Platform.OS === 'web' && gallery
+      ? {
+          onTouchStart: (e: { nativeEvent: { touches: ArrayLike<{ pageX: number; pageY: number }> } }) => {
+            const tch = e.nativeEvent.touches[0];
+            lpClear();
+            lp.current = {
+              x: tch?.pageX ?? 0,
+              y: tch?.pageY ?? 0,
+              fired: false,
+              timer: setTimeout(() => {
+                lp.current.fired = true;
+                openSheet();
+              }, 450),
+            };
+          },
+          onTouchMove: (e: { nativeEvent: { touches: ArrayLike<{ pageX: number; pageY: number }> } }) => {
+            const tch = e.nativeEvent.touches[0];
+            if (tch && Math.hypot(tch.pageX - lp.current.x, tch.pageY - lp.current.y) > 10) lpClear();
+          },
+          // Long-press fired: cancel the click the browser synthesizes (it would hit the sheet's backdrop).
+          onTouchEnd: (e: { preventDefault: () => void }) => {
+            lpClear();
+            if (lp.current.fired) e.preventDefault();
+          },
+          onTouchCancel: lpClear,
+        }
+      : null;
+  const noSelect = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitTouchCallout: 'none', cursor: 'zoom-in' } as object) : null;
 
   return (
+    <>
     <View ref={wrapRef} style={[styles.wrap, { height, marginHorizontal: -gutter }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       {images.length ? (
         <ScrollView
@@ -131,19 +230,39 @@ export function CinemaHero({
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={16}
-          onScroll={(e) => w && setIndex(Math.round(e.nativeEvent.contentOffset.x / w))}
+          onScroll={(e) => onPagerScroll(e.nativeEvent.contentOffset.x)}
+          onScrollBeginDrag={() => (userAt.current = Date.now())}
+          onTouchStart={() => (userAt.current = Date.now())}
           style={StyleSheet.absoluteFill}
           decelerationRate="fast">
-          {images.map((im) => (
-            <Image key={im.key} source={im.src} style={{ width: w || winW, height }} contentFit="cover" transition={200} />
-          ))}
+          {(loop ? [...images, images[0]] : images).map((im, k) => {
+            const n = k % images.length;
+            return (
+            <Pressable
+              key={k < images.length ? im.key : `${im.key}-loop`}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={t('Agrandir la photo {n} sur {total}', { n: n + 1, total: images.length })}
+              accessibilityHint={gallery ? t('Appui long pour modifier les photos') : undefined}
+              onPress={() => {
+                if (lp.current.fired) return void (lp.current.fired = false);
+                setViewer(n);
+              }}
+              onLongPress={gallery ? openSheet : undefined}
+              delayLongPress={420}
+              style={[{ width: w || winW, height }, noSelect]}>
+              {/* Touch handlers on an inner View: Pressable overrides its own onTouch* props. */}
+              <View style={StyleSheet.absoluteFill} {...touchLongPress}>
+                <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+              </View>
+            </Pressable>
+            );
+          })}
         </ScrollView>
       ) : (
-        <LinearGradient colors={[tint + '55', colors.bg]} style={[StyleSheet.absoluteFill, styles.center]}>
-          <View style={{ transform: [{ rotate: '-24deg' }], opacity: 0.95 }}>
-            <CigarArt shade={shade} width={Math.min(winW * 0.9, 620)} />
-          </View>
-        </LinearGradient>
+        <>
+          <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          <LinearGradient colors={[tint + '35', 'rgba(8,6,4,0.76)']} style={StyleSheet.absoluteFill} />
+        </>
       )}
 
       {/* Legibility: top shade for the status bar / back pill, bottom shade synced with the app bg. */}
@@ -157,35 +276,50 @@ export function CinemaHero({
 
       {topRight && <View style={[styles.topRight, { top: insets.top + spacing.md, right: gutter }]}>{topRight}</View>}
 
-      {/* Gallery controls: dots (tap to jump), main / remove for the user's own photos. */}
+      {/* Gallery dots (tap to jump). */}
       {images.length > 1 && (
-        <View style={[styles.dots, { top: insets.top + spacing.md + 56 }]}>
+        <View style={[styles.dots, { top: insets.top + spacing.md + 56 }]} pointerEvents="box-none">
           {images.map((im, n) => (
-            <Pressable key={im.key} hitSlop={6} accessibilityLabel={`Photo ${n + 1} sur ${images.length}`} onPress={() => goTo(n)}>
+            <Pressable key={im.key} hitSlop={6} accessibilityLabel={t('Photo {n} sur {total}', { n: n + 1, total: images.length })} onPress={() => goTo(n)}>
               <View style={[styles.dot, n === i && styles.dotOn]} />
             </Pressable>
           ))}
         </View>
       )}
 
+      {toast && (
+        <Animated.View
+          style={[
+            styles.toast,
+            { top: insets.top + spacing.md + 80, opacity: toastA, transform: [{ translateY: toastA.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }] },
+          ]}>
+          <Glass radius={22} strong />
+          <Text style={styles.toastText} numberOfLines={1}>
+            {toast.label}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              toast.undo();
+              hideToast();
+            }}
+            hitSlop={10}>
+            <Text style={styles.toastUndo}>{t('Annuler')}</Text>
+          </Pressable>
+        </Animated.View>
+      )}
+
       <View style={[styles.side, { right: gutter }]}>
         {side}
-        {onAddPhotos && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Ajouter des photos" onPress={onAddPhotos} hitSlop={6} style={({ pressed }) => [styles.round, pressed && { opacity: 0.8 }]}>
-            <Glass radius={22} />
-            <Text style={styles.roundPlus}>＋</Text>
-          </Pressable>
-        )}
-        {cur?.mine && onMakeMain && i > 0 && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Mettre en photo principale" onPress={() => { onMakeMain(cur.key); goTo(0); }} hitSlop={6} style={({ pressed }) => [styles.round, pressed && { opacity: 0.8 }]}>
-            <Glass radius={22} />
-            <Text style={styles.roundStar}>★</Text>
-          </Pressable>
-        )}
-        {cur?.mine && onRemovePhoto && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Retirer cette photo" onPress={() => onRemovePhoto(cur.key)} hitSlop={6} style={({ pressed }) => [styles.round, pressed && { opacity: 0.8 }]}>
-            <Glass radius={22} />
-            <Text style={styles.roundX}>×</Text>
+        {gallery && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Modifier les photos')}
+            onPress={openSheet}
+            hitSlop={6}
+            style={({ pressed }) => [styles.round, pressed && { opacity: 0.8 }]}>
+            <Glass radius={22} cheap />
+            <Ionicons name={images.length ? 'images-outline' : 'camera-outline'} size={20} color={colors.gold} style={styles.onGlass} />
           </Pressable>
         )}
       </View>
@@ -204,13 +338,59 @@ export function CinemaHero({
         </View>
         {cur?.credit && (
           <Text style={styles.credit} accessibilityRole="link" onPress={() => Linking.openURL(cur.credit!.sourceUrl).catch(() => {})} numberOfLines={1}>
-            Photo : {cur.credit.author} · {cur.credit.license}
-            {cur.credit.brand ? ' · photo de la marque' : ''}
+            {t('Photo : {author} · {license}', { author: cur.credit.author, license: cur.credit.license })}
+            {cur.credit.brand ? ` · ${t('photo de la marque')}` : ''}
           </Text>
         )}
-        {cur?.mine && <Text style={styles.credit}>{i === 0 ? 'Votre photo principale' : `Votre photo · ${i + 1}/${images.length}`}</Text>}
+        {cur?.mine && (
+          <Text style={styles.credit}>{i === 0 ? t('Votre photo principale') : t('Votre photo · {n}/{total}', { n: i + 1, total: images.length })}</Text>
+        )}
       </View>
+
+      <PhotoLightbox images={images} index={viewer ?? i} visible={viewer != null} onClose={() => setViewer(null)} onIndex={(n) => goTo(n, false)} />
+      {gallery && (
+        <PhotoSheet
+          gallery={gallery}
+          visible={sheet}
+          index={i}
+          onClose={() => setSheet(false)}
+          onSelect={(n) => goTo(n)}
+          onEnlarge={(n) => setTimeout(() => setViewer(n), 240)}
+          onRemoved={showToast}
+        />
+      )}
     </View>
+    {gallery && (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.previewStrip, { marginHorizontal: gutter }]}
+        contentContainerStyle={styles.previewContent}>
+        {images.slice(1, 4).map((image) => {
+          const photoIndex = images.indexOf(image);
+          return (
+            <Pressable
+              key={image.key}
+              accessibilityRole="button"
+              accessibilityLabel={t('Photo {n} sur {total}', { n: photoIndex + 1, total: images.length })}
+              onPress={() => goTo(photoIndex)}
+              style={({ pressed }) => [styles.preview, photoIndex === i && styles.previewOn, pressed && { opacity: 0.75 }]}>
+              <Image source={image.src} style={StyleSheet.absoluteFill} contentFit="cover" />
+            </Pressable>
+          );
+        })}
+        {gallery.userPhotoCount < MAX_USER_PHOTOS && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Ajouter une photo')}
+            onPress={openSheet}
+            style={({ pressed }) => [styles.preview, styles.addPreview, pressed && { opacity: 0.75 }]}>
+            <Ionicons name="add" size={28} color={colors.gold} />
+          </Pressable>
+        )}
+      </ScrollView>
+    )}
+    </>
   );
 }
 
@@ -238,9 +418,36 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(251,246,239,0.4)' },
   dotOn: { width: 20, backgroundColor: colors.gold },
   round: { width: 44, height: 44, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  roundPlus: { position: 'relative', zIndex: 1, fontSize: 22, lineHeight: 26, color: colors.gold, fontFamily: fonts.bold },
-  roundStar: { position: 'relative', zIndex: 1, fontSize: 18, color: colors.gold },
-  roundX: { position: 'relative', zIndex: 1, fontSize: 26, lineHeight: 28, color: colors.text },
+  onGlass: { position: 'relative', zIndex: 1 },
+  previewStrip: { flexGrow: 0, marginTop: spacing.sm, marginBottom: spacing.lg },
+  previewContent: { gap: spacing.sm },
+  preview: {
+    width: 78,
+    height: 112,
+    overflow: 'hidden',
+    borderRadius: radius.md,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  previewOn: { borderColor: colors.gold, borderWidth: 2 },
+  addPreview: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.goldDeep },
+  toast: {
+    position: 'absolute',
+    alignSelf: 'center',
+    zIndex: 6,
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  toastText: { position: 'relative', zIndex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
+  toastUndo: { position: 'relative', zIndex: 1, fontFamily: fonts.semibold, fontSize: 13, color: colors.gold, letterSpacing: 0.4 },
   copy: { position: 'absolute', bottom: spacing.xl, gap: spacing.md },
   title: { fontFamily: fonts.display, color: '#FBF6EF', letterSpacing: -1.5, ...shadow },
   desc: { fontFamily: fonts.body, fontSize: 14.5, lineHeight: 21, color: 'rgba(251,246,239,0.88)', maxWidth: 460, ...shadow },

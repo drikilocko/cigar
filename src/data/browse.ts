@@ -169,8 +169,10 @@ export function relaxations(query: string, filters: Filters): { label: string; c
   return out.slice(0, 4);
 }
 
-/** Quick ideas shown when nothing matches and nothing can be relaxed. */
-export const POPULAR_SEARCHES = ['Cuba', 'Robusto', 'Maduro', 'Cacao', 'Crème', 'Nicaragua'];
+/** Quick ideas shown when nothing matches and nothing can be relaxed (only those that return cigars). */
+export const POPULAR_SEARCHES = ['Nicaragua', 'Robusto', 'Maduro', 'Café', 'Crème', 'Honduras', 'Toro', 'Cacao']
+  .filter((s) => search(s, {}, DEFAULT_SORT).length > 0)
+  .slice(0, 6);
 
 /* ---------------- Deep links ---------------- */
 

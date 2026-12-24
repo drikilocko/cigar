@@ -7,9 +7,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 
 import { StrengthMeter, backOr, compact, openCigar, useGutter } from '@/components/discover';
 import { useCompare } from '@/components/discover/compare';
-import { Button, CigarArt, Screen, Stars, T, TopBar, tap } from '@/components/ui';
+import { Button, Screen, Stars, T, TopBar, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { cigarImage } from '@/data/cigar-images';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
 import { money, sizeLabel } from '@/lib/format';
 import { DESKTOP_GUTTER, useIsDesktop, useSidebarWidth } from '@/lib/layout';
 import { stockOf, useStore } from '@/store';
@@ -177,7 +178,6 @@ export default function CompareScreen() {
 function Head({ cigar, width, onOpen, onRemove }: { cigar: CatalogCigar; width: number; onOpen: () => void; onRemove: () => void }) {
   const img = cigarImage(cigar.id)?.src;
   const h = Math.round(width * 1.05);
-  const tint = wrapperColors[cigar.wrapperShade] ?? colors.surfaceHigh;
   const name = `${cigar.brand} ${cigar.line}`;
   return (
     <View style={{ gap: spacing.sm }}>
@@ -192,11 +192,10 @@ function Head({ cigar, width, onOpen, onRemove }: { cigar: CatalogCigar; width: 
         {img ? (
           <Image source={img} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
         ) : (
-          <LinearGradient colors={[tint + '26', colors.surface]} style={[StyleSheet.absoluteFill, styles.center]}>
-            <View style={{ transform: [{ rotate: '-28deg' }] }}>
-              <CigarArt shade={cigar.wrapperShade} width={Math.round(width * 0.8)} />
-            </View>
-          </LinearGradient>
+          <>
+            <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+            <LinearGradient colors={['rgba(8,6,4,0.28)', 'rgba(8,6,4,0.72)']} style={StyleSheet.absoluteFill} />
+          </>
         )}
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Retirer ${name} de la comparaison`} hitSlop={8} onPress={onRemove} style={styles.remove}>

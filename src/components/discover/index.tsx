@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Children, createContext, memo, useContext, useEffect, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { CigarCard, starTag } from '@/components/cigar-card';
 import { ConsumeSheet } from '@/components/cellar/consume-sheet';
+import { openStockIn, quickStockIn } from '@/components/cellar/stock-in-sheet';
 import { useGridWidth, useStockActions } from '@/components/cellar/cigar-list';
 import { create } from 'zustand';
-import { cigarImage } from '@/data/cigar-images';
+import { useCatalogCover } from '@/lib/photo-gallery';
 import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
 
-import { Card, CigarArt, Stars, T, tap, type IconName } from '@/components/ui';
+import { Card, Stars, T, tap, type IconName } from '@/components/ui';
 import { FavButton } from '@/components/fav-button';
 import { browseParams, type BrowseParams } from '@/data/browse';
+import { DEFAULT_CIGAR_IMAGE } from '@/data/default-cigar-image';
 import { rememberCigar } from '@/lib/prefs';
 import { stockOf, useStore } from '@/store';
 import { money } from '@/lib/format';
@@ -197,16 +200,18 @@ export const CatalogCard = memo(function CatalogCard({
   const w = forced ?? rail ?? auto;
   const owned = useOwned(cigar.id);
   const stock = owned ? stockOf(owned) : 0;
-  const { increment, decrement } = useStockActions();
+  const { increment, decrement, quickIncrement } = useStockActions();
   const pick = useComparePick(cigar.id);
   const name = `${cigar.brand} ${cigar.line}`;
   const selecting = !!pick?.on;
   const price = money(cigar.priceSingle, cigar.currency ?? currency);
+  const cover = useCatalogCover(cigar.id);
   return (
     <CigarCard
       width={w}
       shade={cigar.wrapperShade}
-      image={cigarImage(cigar.id)?.src}
+      photoUri={cover.photoUri}
+      image={cover.image}
       title={name}
       subtitle={`${cigar.vitola} · ${cigar.country}`}
       price={price}
@@ -215,8 +220,11 @@ export const CatalogCard = memo(function CatalogCard({
       tag={starTag(cigar.rating)}
       stock={owned ? stock : undefined}
       onIncrement={owned ? () => increment(owned) : undefined}
+      onIncrementLong={owned ? () => quickIncrement(owned) : undefined}
       onDecrement={owned ? () => (useConsume.getState().hosts > 0 ? useConsume.setState({ item: owned }) : decrement(owned)) : undefined}
-      onAdd={() => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } })}
+      // Not in the cave: the same « + » sheet in « Ajouter à ma cave » mode (creates the item); long-press = +1 now.
+      onAdd={() => openStockIn({ catalogId: cigar.id })}
+      onAddLong={() => quickStockIn({ catalogId: cigar.id })}
       accessibilityRole="link"
       accessibilityLabel={owned ? `${name}, ${price}, ${stock} en stock` : `${name}, ${price}`}
       onPress={selecting ? pick.toggle : onPress ?? (() => openCigar(cigar.id, { replace }))}
@@ -266,9 +274,7 @@ export const CatalogRow = memo(function CatalogRow({
       delayLongPress={400}
       style={({ pressed }) => [styles.row, selecting && pick.picked && styles.rowPicked, pressed && styles.rowPressed]}>
       <View style={[styles.rowArt, { backgroundColor: (wrapperColors[cigar.wrapperShade] ?? '#555') + '33' }]}>
-        <View style={{ transform: [{ rotate: '-20deg' }] }}>
-          <CigarArt shade={cigar.wrapperShade} width={64} />
-        </View>
+        <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={styles.brand} numberOfLines={2}>{cigar.brand}</Text>

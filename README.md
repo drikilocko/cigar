@@ -1,4 +1,4 @@
-# Vitola — Cave à cigares
+# Sea Cave — Cave à cigares
 
 Application Expo (SDK 58, expo-router, TypeScript) — MVP **local-first** (zustand + AsyncStorage), Supabase en phase 2.
 

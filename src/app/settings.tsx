@@ -7,17 +7,27 @@ import { Alert, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput,
 import { Avatar } from '@/components/avatar';
 import { Banner, Button, Card, Chip, Row, Screen, SectionHeader, T, TopBar } from '@/components/ui';
 import { useStockAlerts } from '@/lib/alerts';
+import { useIsDesktop } from '@/lib/layout';
 import { pickAvatar } from '@/lib/avatar';
+import { LocationStatus } from '@/components/location/location-status';
 import { getInstallState, onInstallStateChange, promptInstall, type InstallState } from '@/lib/pwa';
+import { deviceLang, tr } from '@/i18n';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Settings } from '@/types';
 
+/** PC: a readable settings column (labels and their toggles stay close, like macOS System Settings). */
+const READABLE = { maxWidth: 760, alignSelf: 'center' as const };
+
 const CURRENCIES: Settings['currency'][] = ['EUR', 'USD', 'XOF', 'CAD', 'GBP'];
+const LANGS = [
+  { key: 'fr', label: 'Français' },
+  { key: 'en', label: 'English' },
+] as const;
 
 function confirm(title: string, body: string, cta: string, onOk: () => void) {
   if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${body}`)) onOk();
+    if (window.confirm(`${tr(title)}\n\n${tr(body)}`)) onOk();
     return;
   }
   Alert.alert(title, body, [
@@ -57,7 +67,7 @@ export default function SettingsScreen() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `vitola-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `sea-cave-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -66,14 +76,15 @@ export default function SettingsScreen() {
       return;
     }
     try {
-      await Share.share({ title: 'Export Vitola', message: json });
+      await Share.share({ title: 'Export Sea Cave', message: json });
     } catch {
       setFlash("L'export a échoué.");
     }
   };
 
+  const desktop = useIsDesktop();
   return (
-    <Screen header={<TopBar title="Réglages" />}>
+    <Screen header={<TopBar title="Réglages" />} contentStyle={desktop ? READABLE : undefined}>
       {flash && <Banner icon="checkmark-circle" tone="success" text={flash} />}
 
       <SectionHeader title="Profil" />
@@ -115,6 +126,12 @@ export default function SettingsScreen() {
 
       <SectionHeader title="Préférences" />
       <Card>
+        <T variant="caption" style={{ marginBottom: spacing.md }}>Langue · Language</T>
+        <View style={[styles.wrap, { marginBottom: spacing.lg }]}>
+          {LANGS.map((l) => (
+            <Chip key={l.key} label={l.label} selected={(settings.language ?? deviceLang()) === l.key} onPress={() => updateSettings({ language: l.key })} />
+          ))}
+        </View>
         <T variant="caption" style={{ marginBottom: spacing.md }}>Devise</T>
         <View style={styles.wrap}>
           {CURRENCIES.map((c) => (
@@ -136,6 +153,7 @@ export default function SettingsScreen() {
             accessibilityLabel="Enregistrer le lieu des dégustations"
           />
         </View>
+        {settings.saveLocation && <LocationStatus />}
       </Card>
 
       <SectionHeader title="Alertes de stock" />
@@ -300,7 +318,7 @@ function InstallCard() {
           <View style={styles.appIcon}>
             <Ionicons name="phone-portrait-outline" size={20} color={colors.onGold} />
           </View>
-          <Text style={[styles.switchLabel, { flex: 1, minWidth: 0 }]}>Vitola sur votre écran d&apos;accueil</Text>
+          <Text style={[styles.switchLabel, { flex: 1, minWidth: 0 }]}>Sea Cave sur votre écran d&apos;accueil</Text>
         </View>
         {body}
       </Card>

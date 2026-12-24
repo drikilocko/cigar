@@ -1,27 +1,31 @@
+import { getLang, localeOf } from '@/i18n/lang';
 import type { Settings } from '@/types';
 
-const LOCALE = 'fr-FR';
+/** Formatting follows the UI language (fr-FR / en-US). */
+const locale = () => localeOf(getLang());
 
 // Perf: building an Intl formatter is expensive (~0.3 ms each on a phone, called per
 // list row on every render) — create one per currency/pattern and reuse it.
 const moneyFmt = new Map<string, Intl.NumberFormat>();
 const dateFmt = new Map<string, Intl.DateTimeFormat>();
 const dtf = (key: string, opts: Intl.DateTimeFormatOptions) => {
-  let f = dateFmt.get(key);
-  if (!f) dateFmt.set(key, (f = new Intl.DateTimeFormat(LOCALE, opts)));
+  const k = getLang() + key;
+  let f = dateFmt.get(k);
+  if (!f) dateFmt.set(k, (f = new Intl.DateTimeFormat(locale(), opts)));
   return f;
 };
 
 export function money(value: number, currency: Settings['currency'] = 'EUR') {
   try {
-    let f = moneyFmt.get(currency);
+    const k = getLang() + currency;
+    let f = moneyFmt.get(k);
     if (!f) {
-      f = new Intl.NumberFormat(LOCALE, {
+      f = new Intl.NumberFormat(locale(), {
         style: 'currency',
         currency,
         maximumFractionDigits: currency === 'XOF' ? 0 : 2,
       });
-      moneyFmt.set(currency, f);
+      moneyFmt.set(k, f);
     }
     return f.format(value);
   } catch {

@@ -25,11 +25,12 @@ const PRELOAD_FONTS = ['IBMPlexMono_400Regular', 'SpaceGrotesk_700Bold'];
 
 const CRITICAL_CSS = `
 html,body{background:#000000;color:#F6ECDF;margin:0;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
-body::before{content:"Vitola";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px/1 SpaceGrotesk_700Bold,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-1px;color:#E6BA6C;z-index:0}
+body::before{content:"Sea Cave";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px/1 SpaceGrotesk_700Bold,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-1px;color:#E6BA6C;z-index:0}
 html,body{height:100%;overflow:hidden}
 body{position:fixed;inset:0;width:100%}
 #root{position:fixed;inset:0;z-index:1;overflow:hidden;overscroll-behavior:none}
 input,textarea{font-size:16px}
+html{touch-action:manipulation}
 *{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}
 @supports (corner-shape:superellipse(1.6)){*{corner-shape:superellipse(1.6)}}
 ${FONT_FACES}
@@ -44,7 +45,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="description" content="Vitola — votre cave à cigares, vos humidors et votre journal de dégustation." />
+        <meta name="description" content="Sea Cave — votre cave à cigares, vos humidors et votre journal de dégustation." />
         <meta name="theme-color" content="#000000" />
         <meta name="color-scheme" content="dark" />
 
@@ -53,8 +54,8 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Vitola" />
-        <meta name="application-name" content="Vitola" />
+        <meta name="apple-mobile-web-app-title" content="Sea Cave" />
+        <meta name="application-name" content="Sea Cave" />
         <meta name="format-detection" content="telephone=no" />
 
         {PRELOAD_FONTS.map((f) => (

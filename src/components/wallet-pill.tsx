@@ -12,6 +12,7 @@ import { money } from '@/lib/format';
 import { stockOf, useStore, valueOf } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Settings } from '@/types';
+import { getLang, localeOf } from '@/i18n/lang';
 
 /* ------------------------------------------------------------------ data */
 
@@ -62,11 +63,11 @@ const shortFmt = new Map<string, Intl.NumberFormat>();
 /** Rounded money for tight spots: "344 €", "12,4 k€". */
 export function moneyShort(value: number, currency: Settings['currency'] = 'EUR') {
   const big = Math.abs(value) >= 10_000;
-  const key = currency + (big ? 'c' : '');
+  const key = getLang() + currency + (big ? 'c' : '');
   try {
     let f = shortFmt.get(key);
     if (!f) {
-      f = new Intl.NumberFormat('fr-FR', {
+      f = new Intl.NumberFormat(localeOf(getLang()), {
         style: 'currency',
         currency,
         maximumFractionDigits: big ? 1 : 0,
@@ -106,17 +107,17 @@ function useCountUp(target: number, ms = 650) {
 
 export type WalletVariant = 'full' | 'compact' | 'icon';
 
-type BodyProps = { variant: WalletVariant; value: string; count: number; size: number };
+type BodyProps = { variant: WalletVariant; value: string; count: number; size: number; /** In-page pill (scrolls): glass without live blur on web. */ cheap?: boolean };
 
 /**
  * Visual body of the pill (no press handling — also used for hidden measuring).
  * Two blocks in one glass capsule: [wallet · value] | [cigar · count].
  */
-function PillBody({ variant, value, count, size }: BodyProps) {
+function PillBody({ variant, value, count, size, cheap }: BodyProps) {
   if (variant === 'icon')
     return (
       <View style={[styles.iconOnly, { width: size, height: size, borderRadius: size / 2 }]}>
-        <Glass radius={size / 2} />
+        <Glass radius={size / 2} cheap={cheap} />
         <View style={styles.layer}>
           <Icon name="wallet" size={size * 0.5} color={colors.gold} fillOpacity={0.24} />
         </View>
@@ -126,7 +127,7 @@ function PillBody({ variant, value, count, size }: BodyProps) {
   const coin = size - 12;
   return (
     <View style={[styles.pill, { height: size, borderRadius: size / 2 }]}>
-      <Glass radius={size / 2} />
+      <Glass radius={size / 2} cheap={cheap} />
       <View style={[styles.layer, styles.pillRow]}>
         <View style={styles.block}>
           <View style={[styles.coin, { width: coin, height: coin, borderRadius: coin / 2 }]}>
@@ -226,7 +227,7 @@ function LivePill({ variant, size, up = false }: { variant: WalletVariant; size:
           setOpen(true);
         }}
         style={({ pressed }) => [styles.press, pressed && styles.pressed]}>
-        <PillBody variant={variant} value={shown} count={animCount} size={size} />
+        <PillBody variant={variant} value={shown} count={animCount} size={size} cheap={!up} />
       </Pressable>
       <WalletDelta value={stats.value} count={stats.count} style={up ? { bottom: size + 8, alignSelf: 'center', right: undefined } : { top: size + 6 }} />
       <WalletSheet visible={open} onClose={() => setOpen(false)} />
@@ -271,10 +272,10 @@ export function WalletPill({ budget, variant: forced, size = 40 }: { budget?: nu
       {auto && (
         <>
           <Measure onWidth={setWFull}>
-            <PillBody variant="full" value={full} count={stats.count} size={size} />
+            <PillBody variant="full" value={full} count={stats.count} size={size} cheap />
           </Measure>
           <Measure onWidth={setWCompact}>
-            <PillBody variant="compact" value={short} count={stats.count} size={size} />
+            <PillBody variant="compact" value={short} count={stats.count} size={size} cheap />
           </Measure>
         </>
       )}
@@ -352,7 +353,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
           <View style={styles.tiles}>
             <Tile label="Cigares" value={String(s.count)} />
             <Tile label={narrow ? 'Réfs' : 'Références'} value={String(s.refs)} />
-            <Tile label={narrow ? 'Moyenne' : 'Prix moyen'} value={moneyShort(avg, currency)} />
+            <Tile label={narrow ? 'Prix moy.' : 'Prix moyen'} value={moneyShort(avg, currency)} />
           </View>
 
           {s.byHumidor.length > 0 && (

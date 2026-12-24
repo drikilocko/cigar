@@ -1,34 +1,44 @@
+/**
+ * i18n — French is the source language (and the dictionary key), English is translated.
+ *
+ * AUTOMATIC: every `Text` / `TextInput` (placeholder) / `Alert.alert` of the app goes through
+ * src/i18n/auto-text.tsx (Metro redirects 'react-native' to src/lib/rn.ts), so screens are
+ * written in plain French and render in English when settings.language = 'en'.
+ * To translate a new string: add `'Texte français': 'English text'` to en-a.ts / en-b.ts
+ * (placeholders: '{n} cigares': '{n} cigars' — see engine.ts).
+ *
+ * EXPLICIT (strings that never reach a <Text>: document.title, share text, native tab titles…):
+ *   const t = useT();   t('Ma cave') → 'My humidor';  t('{n} cigares', { n: 24 }) → '24 cigars'
+ *   tr('Ma cave')       (non-React code, current language)
+ */
 import { useCallback } from 'react';
 
 import { useStore } from '@/store';
 
-import { en } from './en';
+import { translateKey } from './engine';
+import { getLang, setLang, useLang, type Lang } from './lang';
 
-export type Lang = 'fr' | 'en';
+export { deviceLang, getLang, lazyDateFormat, dateFormat, numberFormat, localeOf, useLang, type Lang } from './lang';
+export { translateText } from './engine';
+export { useTranslated } from './auto-text';
 
-/**
- * Translation: the French text IS the key (the app is written in French), English comes
- * from `en.ts`. A missing English entry falls back to French, so screens can be translated
- * one by one without breaking anything.
- *
- *   const t = useT();
- *   t('Ma cave')                          → 'My humidor'
- *   t('{n} cigares', { n: 24 })           → '24 cigars'
- */
-export function translate(lang: Lang, fr: string, vars?: Record<string, string | number>) {
-  let s = lang === 'en' ? (en[fr] ?? fr) : fr;
+// Mirror the stored choice into the language store (absent → device language).
+setLang(useStore.getState().settings.language);
+useStore.subscribe((s) => setLang(s.settings.language));
+
+const fill = (s: string, vars?: Record<string, string | number>) => {
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
+};
+
+export function translate(lang: Lang, fr: string, vars?: Record<string, string | number>) {
+  return lang === 'en' ? translateKey(fr, vars) : fill(fr, vars);
 }
 
-export function useLang(): Lang {
-  return useStore((s) => s.settings.language) ?? 'fr';
-}
+/** Current-language translation for non-React code. */
+export const tr = (fr: string, vars?: Record<string, string | number>) => translate(getLang(), fr, vars);
 
 export function useT() {
   const lang = useLang();
   return useCallback((fr: string, vars?: Record<string, string | number>) => translate(lang, fr, vars), [lang]);
 }
-
-/** Locale for Intl (dates, numbers). */
-export const localeOf = (lang: Lang) => (lang === 'en' ? 'en-US' : 'fr-FR');

@@ -265,6 +265,9 @@ function neighbours(card: HTMLElement) {
  * Card side: call right before navigating to a detail page. `el` = the card's image block
  * (its ref on web is the DOM element). No-op on native / reduced motion / no loaded photo.
  */
+/** A card ↔ hero morph is running or about to start (page-transition.ts skips its slide). */
+export const isMorphing = () => busy || (!!pending && performance.now() - pending.t < 1500);
+
 export function captureMorph(el: unknown) {
   if (!web || busy || reduced() || !(el instanceof HTMLElement)) return;
   const img = el.querySelector('img');

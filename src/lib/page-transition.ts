@@ -1,0 +1,199 @@
+import { use, useLayoutEffect } from 'react';
+import { Platform } from 'react-native';
+import { router } from 'expo-router';
+import { createImperativeRouter } from 'expo-router/build/global-state/router';
+import { RoutingQueueApiContext, type RoutingQueueApi } from 'expo-router/build/global-state/routingQueueContext';
+
+import { isMorphing } from '@/lib/hero-morph';
+
+/**
+ * Global directional "push" page transition (web), iOS-style.
+ *
+ * Every navigation in Expo Router (router.push/replace/back/navigate, <Link>, TabTrigger,
+ * browser back/forward) goes through ONE routing queue (`enqueue`). We wrap it: the intent is
+ * applied inside `document.startViewTransition`, so the browser snapshots the old page first,
+ * then we wait for the new route to render (pathname change + 2 frames, max 600 ms) and the
+ * CSS below slides the two snapshots:
+ *   forward : old page → -30 % (scale .97, dimmed), new page ← from the right
+ *   back    : old page → off to the right (on top), new page ← from -30 %
+ * Direction: back intents (Retour / GO_BACK / POP / browser back to the previous page) = back;
+ * between tab roots it follows the tab order (Accueil · Cigares · Journal: to the right =
+ * forward); leaving a page for a tab root = back; anything else = forward. Same tab → nothing.
+ * Tab ↔ tab: the tab bar and wallet dock get their own view-transition-name so they stay put;
+ * page ↔ tab root: they belong to their page and slide with it (like iOS). The desktop
+ * sidebar is always static.
+ * Skipped: modals/sheets (own motion), hero morph and swipe-back (they already move the page),
+ * prefers-reduced-motion and browsers without the API (Firefox) → instant swap as before.
+ * Native: the root Stack keeps the platform push (slide_from_right); tabs switch instantly.
+ */
+
+type Dir = 'fwd' | 'back' | 'none';
+type Intent = Parameters<RoutingQueueApi['enqueue']>[0];
+
+const web = Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined';
+const DUR = 400;
+const TABS = ['/', '/cigares', '/journal'];
+const MODALS = /^\/(add|item\/new|log\/new|humidor\/new|onboarding)(\/|$|\?)/;
+const BACK_ACTIONS = new Set(['GO_BACK', 'POP', 'POP_TO_TOP']);
+
+const CSS = `
+::view-transition-group(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+html[data-pt] ::view-transition-old(root),html[data-pt] ::view-transition-new(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both;mix-blend-mode:normal;will-change:transform,opacity}
+html[data-pt=fwd]::view-transition-old(root){animation-name:pt-out-left}
+html[data-pt=fwd]::view-transition-new(root){animation-name:pt-in-right;box-shadow:-14px 0 40px rgba(0,0,0,.55)}
+html[data-pt=back]::view-transition-old(root){animation-name:pt-out-right;z-index:1;box-shadow:-14px 0 40px rgba(0,0,0,.55)}
+html[data-pt=back]::view-transition-new(root){animation-name:pt-in-left}
+html[data-pt=none]::view-transition-old(root),html[data-pt=none]::view-transition-new(root){animation:none}
+html[data-pt=none]::view-transition-old(root){display:none}
+@keyframes pt-out-left{to{transform:translate3d(-30%,0,0) scale(.97);opacity:.55}}
+@keyframes pt-in-right{from{transform:translate3d(100%,0,0)}}
+@keyframes pt-out-right{to{transform:translate3d(100%,0,0)}}
+@keyframes pt-in-left{from{transform:translate3d(-30%,0,0) scale(.97);opacity:.55}}
+html[data-pt-bars] #pt-tabbar{view-transition-name:pt-tabbar}
+html[data-pt-bars] *:has(+ #pt-tabbar){view-transition-name:pt-dock}
+#pt-sidebar{view-transition-name:pt-sidebar}
+::view-transition-group(pt-tabbar),::view-transition-group(pt-sidebar),::view-transition-group(pt-dock){animation-duration:${DUR}ms;z-index:2}
+`;
+
+const path = () => window.location.pathname;
+const isTab = (p: string) => TABS.includes(p);
+const tick = () =>
+  new Promise<void>((r) => {
+    let done = false;
+    const f = () => {
+      if (!done) (done = true), r();
+    };
+    requestAnimationFrame(f);
+    setTimeout(f, 34);
+  });
+
+let running = false;
+/** Paths visited, newest last: browser back/forward → back when it returns to the previous one. */
+const trail: string[] = [];
+/** Tap on the tab that is already selected → no transition. */
+let sameTabTap = 0;
+/** Last browser back/forward returned to the previous page. */
+let popBack = false;
+/** Path shown before the last browser back/forward (location has already changed then). */
+let popFrom = '';
+
+function direction(intent: Intent, from: string, to: string): Dir {
+  if (from === to) return 'none';
+  if (isTab(from) && isTab(to)) return TABS.indexOf(to) > TABS.indexOf(from) ? 'fwd' : 'back';
+  if (intent.type === 'ACTION' && BACK_ACTIONS.has(intent.payload.action.type)) return 'back';
+  if (intent.type === 'NAVIGATE_TO_HREF' && intent.payload.options?.event === 'POP_TO') return 'back';
+  if (intent.type === 'BROWSER_HISTORY_CHANGED') return popBack ? 'back' : 'fwd';
+  if (isTab(to) && !isTab(from)) return 'back';
+  return 'fwd';
+}
+
+/** Should this intent get a page slide? (decided before anything changes) */
+function eligible(intent: Intent) {
+  if (running || !('startViewTransition' in document)) return false;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+  if (document.visibilityState !== 'visible') return false;
+  if (isMorphing()) return false;
+  // Swipe-back already slid the page out (it moves #root by hand).
+  const root = document.getElementById('root');
+  if (root?.style.transform) return false;
+  if (MODALS.test(path())) return false; // closing a sheet: its own motion
+  switch (intent.type) {
+    case 'NAVIGATE_TO_HREF':
+      if (intent.payload.options?.event === 'PRELOAD') return false;
+      return !MODALS.test(intent.payload.href);
+    case 'ACTION':
+      return BACK_ACTIONS.has(intent.payload.action.type);
+    case 'COMPUTED_ACTION':
+      return Date.now() - sameTabTap > 400;
+    case 'BROWSER_HISTORY_CHANGED':
+      return !MODALS.test(intent.payload.path);
+    default:
+      return false;
+  }
+}
+
+function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
+  if (!eligible(intent)) return orig(intent);
+  running = true;
+  const pop = intent.type === 'BROWSER_HISTORY_CHANGED';
+  const from = pop ? popFrom : path();
+  const html = document.documentElement;
+  html.dataset.pt = 'none';
+  // Both pages carry the phone tab bar → keep it (and the dock) static.
+  const target = intent.type === 'NAVIGATE_TO_HREF' ? intent.payload.href.split('?')[0] : intent.type === 'BROWSER_HISTORY_CHANGED' ? path() : '';
+  if (isTab(from) && (intent.type === 'COMPUTED_ACTION' || isTab(target))) html.dataset.ptBars = '1';
+  const vt = (document as Document & { startViewTransition: (cb: () => Promise<void>) => { finished: Promise<void> } }).startViewTransition(async () => {
+    orig(intent);
+    const t0 = performance.now();
+    while (!pop && path() === from && performance.now() - t0 < 600) await tick();
+    const to = path();
+    if (pop) for (let i = 0; i < 3; i++) await tick();
+    else if (to !== from) {
+      await tick();
+      await tick();
+    }
+    html.dataset.pt = direction(intent, from, to);
+  });
+  const done = () => {
+    running = false;
+    delete html.dataset.pt;
+    delete html.dataset.ptBars;
+  };
+  vt.finished.then(done, done);
+}
+
+function install(api: RoutingQueueApi) {
+  const a = api as RoutingQueueApi & { __pt?: true };
+  if (a.__pt) return;
+  const orig = api.enqueue;
+  a.enqueue = (intent) => run(orig, intent);
+  a.__pt = true;
+}
+
+if (web) {
+  const style = document.createElement('style');
+  style.id = 'page-transition';
+  style.textContent = CSS;
+  document.head.append(style);
+  document.addEventListener(
+    'click',
+    (e) => {
+      const tab = (e.target as Element | null)?.closest?.('[role="tab"]');
+      if (tab?.getAttribute('aria-selected') === 'true') sameTabTap = Date.now();
+    },
+    true,
+  );
+  const record = () => {
+    const p = path();
+    if (trail[trail.length - 2] === p) trail.pop();
+    else if (trail[trail.length - 1] !== p) trail.push(p);
+    if (trail.length > 50) trail.shift();
+  };
+  for (const m of ['pushState', 'replaceState'] as const) {
+    const orig = history[m].bind(history);
+    history[m] = ((...args: Parameters<History['pushState']>) => {
+      orig(...args);
+      if (m === 'replaceState') trail.pop();
+      record();
+    }) as History['pushState'];
+  }
+  window.addEventListener('popstate', () => {
+    popFrom = trail[trail.length - 1] ?? '';
+    popBack = trail[trail.length - 2] === path();
+    record();
+  });
+  record();
+}
+
+/**
+ * Call once in the root layout (before any early return). Web: routes every navigation
+ * through the push transition. Native: no-op (the Stack's platform animation is used).
+ */
+export function usePageTransitions() {
+  const api = use(RoutingQueueApiContext);
+  if (web && api) install(api);
+  useLayoutEffect(() => {
+    // The imperative `router` was bound to the original enqueue before we wrapped it.
+    if (web && api) Object.assign(router, createImperativeRouter(api.enqueue, api.setTransitionMode));
+  }, [api]);
+}

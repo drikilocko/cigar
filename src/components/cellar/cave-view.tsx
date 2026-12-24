@@ -114,7 +114,7 @@ export function CaveView({ head, onExplore }: { head: ReactNode; onExplore: () =
 
         <StickyBar>
           <View style={styles.searchRow}>
-            <SearchField value={query} onChange={setCigaresQuery} placeholder="Rechercher…" />
+            <SearchField value={query} onChange={setCigaresQuery} placeholder="Marque, saveur…" />
             {alertCount > 0 && (
               <ToolButton
                 icon="bell"

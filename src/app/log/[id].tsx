@@ -24,6 +24,7 @@ import {
 } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { mapsUrl } from '@/lib/location';
+import { useIsDesktop } from '@/lib/layout';
 import { useStore, type RemovedLog } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 
@@ -40,6 +41,8 @@ export default function LogDetail() {
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
   const [removed, setRemoved] = useState<RemovedLog | null>(null);
+  // PC: a reading column (the tasting is a story, not a dashboard).
+  const desktop = useIsDesktop();
   const backToJournal = () => (router.canGoBack() ? router.back() : router.replace('/journal'));
 
   // After a delete, the page offers "Annuler" for a few seconds, then goes back by itself.
@@ -109,6 +112,7 @@ export default function LogDetail() {
 
   return (
     <Screen
+      contentStyle={desktop ? { maxWidth: 760, alignSelf: 'center' } : undefined}
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
       header={
@@ -116,14 +120,11 @@ export default function LogDetail() {
           title="Dégustation"
           onBack={backToJournal}
           right={
-            <>
-              <IconButton
-                icon={editing ? 'close' : 'create-outline'}
-                label={editing ? 'Fermer l’édition' : 'Modifier'}
-                onPress={() => setEditing((e) => !e)}
-              />
-              <IconButton icon="trash-outline" label="Supprimer" tone="danger" onPress={remove} />
-            </>
+            <IconButton
+              icon={editing ? 'close' : 'create-outline'}
+              label={editing ? 'Fermer l’édition' : 'Modifier'}
+              onPress={() => setEditing((e) => !e)}
+            />
           }
         />
       }>
@@ -227,6 +228,9 @@ export default function LogDetail() {
           })}
         </View>
       )}
+
+      {/* Destructive action out of the thumb's way (iOS pattern): last, quiet, undoable. */}
+      <Button label="Supprimer la dégustation" icon="trash-outline" variant="danger" size="sm" style={styles.delete} onPress={remove} />
     </Screen>
   );
 }
@@ -264,4 +268,5 @@ const styles = StyleSheet.create({
   barTrack: { height: 6, borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.gold },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  delete: { marginTop: spacing.xxxl, alignSelf: 'center', paddingHorizontal: spacing.xl },
 });

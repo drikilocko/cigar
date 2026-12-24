@@ -12,8 +12,10 @@
  * (positioned as before, e.g. absolute bottom). Inside, call `useSheetClose()` for buttons that
  * should close with the animation. `centered` = desktop dialog style: fade + small rise + scale.
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, Modal, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { cascade } from './cascade';
 
 const native = Platform.OS !== 'web';
 const reduced =
@@ -54,6 +56,8 @@ export function MotionModal({
   const closing = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const [opens, setOpens] = useState(0);
 
   const animateIn = useCallback(() => {
     closing.current = false;
@@ -75,6 +79,7 @@ export function MotionModal({
   useEffect(() => {
     if (visible) {
       setMounted(true);
+      setOpens((n) => n + 1);
       animateIn();
     } else if (mounted && !closing.current) {
       closing.current = true;
@@ -92,6 +97,13 @@ export function MotionModal({
       onCloseRef.current();
     });
   }, [animateOut]);
+
+  // Web: a sheet built without <Stagger> (new ones included) still shows its pieces one by one.
+  useEffect(() => {
+    if (native || reduced || !mounted) return;
+    const el = content.current as unknown as HTMLElement | null;
+    if (el && !el.querySelector('[data-stagger]')) cascade(el, centered ? 60 : 110, 12, false);
+  }, [opens, mounted, centered]);
 
   // Escape on web.
   useEffect(() => {
@@ -135,7 +147,7 @@ export function MotionModal({
           <Pressable onPress={requestClose} accessibilityLabel={backdropLabel} style={[StyleSheet.absoluteFill, NO_FX]} />
         </Animated.View>
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, sheetMotion]} {...pan.panHandlers}>
-          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          <View ref={content} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
             {typeof children === 'function' ? children(requestClose) : children}
           </View>
         </Animated.View>

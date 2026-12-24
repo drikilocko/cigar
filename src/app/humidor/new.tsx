@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChipGroup, Field, SheetHeader, formStyles, parseNum } from '@/components/cellar/form';
 import { Button, Chip, T } from '@/components/ui';
 import { MoreToggle } from '@/components/more-toggle';
+import { Stagger } from '@/components/ui/stagger';
 import { useStore } from '@/store';
 import { colors, spacing } from '@/theme';
 import type { Humidor } from '@/types';
@@ -70,7 +71,7 @@ export default function NewHumidor() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}>
-        <View style={formStyles.section}>
+        <Stagger style={formStyles.section}>
           <Field
             label="Nom"
             value={name}
@@ -89,7 +90,7 @@ export default function NewHumidor() {
           {/* Defaults (capacity, 65–70 %, 16–21 °C) suit most cigars: only shown on demand. */}
           <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Capacité et plage cible" />
           {more && (
-            <>
+            <Stagger style={{ gap: spacing.lg }}>
           <Field label="Capacité (cigares)" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" />
           <View style={formStyles.row}>
             <Field label="Humidité min (%)" value={hMin} onChangeText={setHMin} keyboardType="decimal-pad" />
@@ -99,7 +100,7 @@ export default function NewHumidor() {
             <Field label="Temp. min (°C)" value={tMin} onChangeText={setTMin} keyboardType="decimal-pad" />
             <Field label="Temp. max (°C)" value={tMax} onChangeText={setTMax} keyboardType="decimal-pad" />
           </View>
-            </>
+            </Stagger>
           )}
           {!!rangeError && <T variant="small" style={{ color: colors.ember }}>{rangeError}</T>}
           <Button
@@ -109,7 +110,7 @@ export default function NewHumidor() {
             disabled={!valid}
             onPress={save}
           />
-        </View>
+        </Stagger>
       </ScrollView>
     </View>
   );

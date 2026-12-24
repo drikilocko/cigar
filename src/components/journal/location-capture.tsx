@@ -1,81 +1,87 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Chip, T, tap } from '@/components/ui';
+import { LocationHelp, PlacePicker, isLocFailure } from '@/components/location/location-help';
+import { T, tap } from '@/components/ui';
+import type { SessionLocState } from '@/lib/location';
+import { placeTitle, useRecentPlaces } from '@/lib/location-places';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { GeoPlace } from '@/types';
 
-import { placeShort } from './meta';
-
-export type CaptureState = 'idle' | 'loading' | 'ok' | 'denied' | 'unavailable' | 'removed' | 'off';
+export type CaptureState = SessionLocState;
 
 /**
  * Location card of the tasting form: spinner → place, with refresh / remove.
- * When the GPS fails (indoors, lounge, cellar), the usual places are offered as one-tap chips.
+ * Any failure (not allowed yet, refused, GPS off, http origin…) says what to do on this device,
+ * and the usual places + « Saisir un lieu » are always offered so the form is never blocked.
  */
 export function LocationCapture({
   state,
   place,
   onRefresh,
   onRemove,
-  recent = [],
+  recent,
   onPick,
 }: {
   state: CaptureState;
   place?: GeoPlace | null;
+  /** New attempt, permission prompt included. */
   onRefresh: () => void;
   onRemove: () => void;
+  /** @deprecated the card reads the usual places itself (journal + stock exits). */
   recent?: GeoPlace[];
   onPick?: (p: GeoPlace) => void;
 }) {
+  const own = useRecentPlaces(4);
+  const usual = own.length ? own : recent ?? [];
   const loading = state === 'loading';
   const has = state === 'ok' && !!place;
-  const showRecent = !!onPick && recent.length > 0 && (state === 'denied' || state === 'unavailable' || state === 'removed' || state === 'idle');
+  const failed = isLocFailure(state);
+  const showPicker = !!onPick && (failed || state === 'removed' || state === 'idle');
 
   let title = 'Lieu non enregistré';
   let note: string | undefined;
   if (loading) title = 'Localisation…';
-  else if (has) title = place!.label ?? `${place!.latitude.toFixed(4)}, ${place!.longitude.toFixed(4)}`;
-  else if (state === 'denied') note = "Autorisation refusée. Activez la localisation pour Vitola dans les réglages de l'appareil.";
-  else if (state === 'unavailable') note = 'Position introuvable pour le moment. Réessayez à l’extérieur ou plus tard.';
+  else if (has) title = placeTitle(place!) || 'Lieu enregistré';
   else if (state === 'off') note = 'Enregistrement du lieu désactivé dans les Réglages.';
   else if (state === 'removed') note = 'Cette dégustation sera enregistrée sans lieu.';
 
   return (
-    <View style={[styles.card, has && styles.cardOk]}>
-      <View style={[styles.icon, has && { backgroundColor: colors.gold }]}>
-        {loading ? (
-          <ActivityIndicator size="small" color={colors.gold} />
-        ) : (
-          <Ionicons name={has ? 'location' : 'location-outline'} size={20} color={has ? colors.onGold : colors.gold} />
-        )}
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T variant="caption">Lieu de la dégustation</T>
-        <Text style={styles.title} numberOfLines={2}>{title}</Text>
-        {note && <T variant="small">{note}</T>}
-        {!loading && (
-          <View style={styles.actions}>
-            <Action icon="refresh" label={has ? 'Actualiser' : 'Localiser'} onPress={onRefresh} />
-            {has && <Action icon="close" label="Retirer" onPress={onRemove} />}
+    <View style={[styles.card, has && styles.cardOk]} testID="location-capture">
+      {!failed && (
+        <View style={styles.top}>
+          <View style={[styles.icon, has && { backgroundColor: colors.gold }]}>
+            {loading ? (
+              <ActivityIndicator size="small" color={colors.gold} />
+            ) : (
+              <Ionicons name={has ? 'location' : 'location-outline'} size={20} color={has ? colors.onGold : colors.gold} />
+            )}
           </View>
-        )}
-        {showRecent && (
-          <View style={styles.recent}>
-            <T variant="small">Lieux habituels</T>
-            <View style={styles.chips}>
-              {recent.map((p) => (
-                <Chip key={placeShort(p)} label={placeShort(p)} icon="location-outline" onPress={() => onPick!(p)} />
-              ))}
-            </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <T variant="caption">Lieu de la dégustation</T>
+            <Text style={styles.title} numberOfLines={2}>{title}</Text>
+            {note && <T variant="small">{note}</T>}
+            {!loading && (
+              <View style={styles.actions}>
+                <Action icon={has ? 'refresh' : 'locate'} label={has ? 'Actualiser' : 'Localiser'} onPress={onRefresh} />
+                {has && <Action icon="close" label="Retirer" onPress={onRemove} />}
+              </View>
+            )}
           </View>
-        )}
-      </View>
+        </View>
+      )}
+      {failed && (
+        <View style={{ gap: spacing.xs }}>
+          <T variant="caption">Lieu de la dégustation</T>
+          <LocationHelp state={state} onLocate={onRefresh} bare />
+        </View>
+      )}
+      {showPicker && <PlacePicker recent={usual} onPick={onPick!} title={failed ? 'Ou choisissez le lieu' : 'Lieux habituels'} />}
     </View>
   );
 }
 
-function Action({ icon, label, onPress }: { icon: 'refresh' | 'close'; label: string; onPress: () => void }) {
+function Action({ icon, label, onPress }: { icon: 'refresh' | 'close' | 'locate'; label: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -93,19 +99,21 @@ function Action({ icon, label, onPress }: { icon: 'refresh' | 'close'; label: st
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: radius.lg, borderCurve: 'continuous',
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   cardOk: { borderColor: colors.goldDeep, backgroundColor: '#1F1A13' },
+  top: { flexDirection: 'row', gap: spacing.md },
   icon: {
     width: 40,
     height: 40,
-    borderRadius: 20, borderCurve: 'continuous',
+    borderRadius: 20,
+    borderCurve: 'continuous',
     backgroundColor: colors.goldSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -113,7 +121,5 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text, marginTop: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, marginTop: spacing.sm },
   action: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
-  recent: { gap: spacing.sm, marginTop: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   actionText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
 });

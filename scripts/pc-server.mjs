@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vitola — local "PC mode" server.
+ * Sea Cave — local "PC mode" server.
  *
  *   npm run pc          build the web app, then serve it + the AI scan API, and open the browser
  *   npm run pc:serve    serve the existing build only
@@ -88,7 +88,7 @@ const SCHEMA = {
   },
 };
 
-const SYSTEM = `Tu es l'expert tabac de l'app Vitola. On t'envoie la photo d'un cigare (bague, boîte ou cigare entier).
+const SYSTEM = `Tu es l'expert tabac de l'app Sea Cave. On t'envoie la photo d'un cigare (bague, boîte ou cigare entier).
 Identifie la marque, la ligne et le format à partir de la bague, des couleurs, du logo et de la forme.
 Renvoie les caractéristiques typiques de ce cigare (origine, cape/sous-cape/tripe, force, arômes, prix moyen en euros).
 Si la photo ne permet pas d'identifier la marque avec une confiance raisonnable, mets identified=false, donne ta meilleure hypothèse si tu en as une et explique dans "tips" comment refaire la photo (bague face à l'objectif, bonne lumière, net).
@@ -275,7 +275,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   const lan = lanUrls()[0]?.url.replace(/^http:\/\/|:\d+$/g, '');
   const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
-  console.log(`\n  Vitola — mode PC\n`);
+  console.log(`\n  Sea Cave — mode PC\n`);
   console.log(`  Sur ce PC      http://localhost:${PORT}`);
   if (lan) console.log(`  Sur le réseau  http://${lan}:${PORT}   (téléphone sur le même Wi-Fi)`);
   console.log(`  Scan IA        ${hasKey ? 'activé' : 'clé absente : ajoutez ANTHROPIC_API_KEY dans vitola/.env'}\n`);

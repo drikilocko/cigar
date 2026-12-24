@@ -4,8 +4,9 @@ import { memo, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 
 import { CigarCard, starTag } from '@/components/cigar-card';
-import { ConsumeSheet, showMoveUndo } from '@/components/cellar/consume-sheet';
-import { cigarImage } from '@/data/cigar-images';
+import { ConsumeSheet } from '@/components/cellar/consume-sheet';
+import { openStockIn, quickStockIn } from '@/components/cellar/stock-in-sheet';
+import { itemCover } from '@/lib/photo-gallery';
 import { Chip, T, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { money, shortDate } from '@/lib/format';
@@ -126,16 +127,11 @@ export function useStockActions() {
     },
     [updateLot],
   );
-  const restockOne = useStore((s) => s.restockOne);
-  /** "+" = a real purchase of 1: new lot dated today at the last unit price, recorded as a "+1" move (5 s undo). */
-  const increment = useCallback(
-    (item: CollectionItem) => {
-      const moveId = restockOne(item.id);
-      if (moveId) showMoveUndo(moveId, `+1 · ${item.brand} ${item.line} ajouté au stock`);
-    },
-    [restockOne],
-  );
-  return { decrement, increment };
+  /** "+" = the stock-in sheet: how many, why (achat, cadeau…), price → a recorded "+N" move. */
+  const increment = useCallback((item: CollectionItem) => openStockIn({ item }), []);
+  /** Long-press "+": one cigar right away (remembered reason, usual price), 5 s undo. */
+  const quickIncrement = useCallback((item: CollectionItem) => quickStockIn({ item }), []);
+  return { decrement, increment, quickIncrement };
 }
 
 /* ---------------- Toolbar (search + sort + direction) for a StickyBar ---------------- */
@@ -338,8 +334,7 @@ export const CigarRowCard = memo(function CigarRowCard({
     <CigarCard
       width={width}
       shade={item.wrapperShade}
-      photoUri={item.photoUri}
-      image={cigarImage(item.catalogId)?.src}
+      {...itemCover(item)}
       title={name}
       subtitle={[item.vitola, item.country].filter(Boolean).join(' · ')}
       price={unit ? money(unit, currency) : undefined}
@@ -350,6 +345,7 @@ export const CigarRowCard = memo(function CigarRowCard({
       stock={stock}
       onDecrement={() => onMinus(item)}
       onIncrement={() => onPlus(item)}
+      onIncrementLong={() => quickStockIn({ item })}
       accessibilityLabel={`${name}, ${stock} en stock`}
       onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
       onLongPress={() => {

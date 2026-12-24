@@ -18,21 +18,21 @@ import {
   T,
   TopBar,
 } from '@/components/ui';
-import { ConsumeSheet, MOVE_REASONS, moveTitle } from '@/components/cellar/consume-sheet';
+import { ConsumeSheet, moveMeta, moveTitle } from '@/components/cellar/consume-sheet';
 import { CinemaHero, HeroBack } from '@/components/cinema-hero';
 import { MoreToggle } from '@/components/more-toggle';
-import { pickPhotos } from '@/lib/photos';
+import { useItemGallery } from '@/lib/photo-gallery';
 import { WalletPill } from '@/components/wallet-pill';
 import { FavButton } from '@/components/fav-button';
 import { Icon } from '@/components/icons';
 import { StockBadge } from '@/components/stock-badge';
 import { catalogById } from '@/data/catalog';
-import { cigarImage } from '@/data/cigar-images';
 import { ALERT_META, alertState } from '@/lib/alerts';
 import { money, shortDate } from '@/lib/format';
 import { daysResting, stockOf, useStore, valueOf } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import { STRENGTHS, VITOLAS, WRAPPER_SHADES, type CollectionItem, type Strength, type Vitola, type WrapperShade } from '@/types';
+import { getLang, localeOf } from '@/i18n/lang';
 
 export default function ItemDetail() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
@@ -44,6 +44,7 @@ export default function ItemDetail() {
   const humidors = useStore((s) => s.humidors);
   const currency = useStore((s) => s.settings.currency);
   const updateItem = useStore((s) => s.updateItem);
+  const gallery = useItemGallery(item);
   const removeItem = useStore((s) => s.removeItem);
   const addLot = useStore((s) => s.addLot);
   const updateLot = useStore((s) => s.updateLot);
@@ -182,38 +183,15 @@ export default function ItemDetail() {
   );
 
   const cat = item.catalogId ? catalogById(item.catalogId) : undefined;
-  const photo = cigarImage(item.catalogId);
   return (
     <Screen fullBleed overlay={<HeroBack onPress={backToCellar} />}>
       {/* Hero */}
       <CinemaHero
-        images={[
-          ...(item.photoUri
-            ? [{ key: item.photoUri, src: { uri: item.photoUri }, mine: true }]
-            : photo
-              ? [{ key: 'catalog', src: photo.src, credit: { author: photo.author, license: photo.license, sourceUrl: photo.sourceUrl, brand: photo.kind === 'brand' } }]
-              : []),
-          ...(item.photos ?? []).map((uri) => ({ key: uri, src: { uri }, mine: true })),
-        ]}
+        gallery={gallery}
         shade={item.wrapperShade}
         title={[item.brand, item.line]}
         description={item.notes || cat?.description}
         caption={[item.vitola, item.country].filter(Boolean).join(' · ')}
-        onAddPhotos={async () => {
-          const uris = await pickPhotos();
-          if (!uris.length) return;
-          if (item.photoUri) updateItem(item.id, { photos: [...(item.photos ?? []), ...uris] });
-          else updateItem(item.id, { photoUri: uris[0], photos: [...(item.photos ?? []), ...uris.slice(1)] });
-        }}
-        onRemovePhoto={(key) => {
-          const rest = item.photos ?? [];
-          if (key === item.photoUri) updateItem(item.id, { photoUri: rest[0], photos: rest.slice(1) });
-          else updateItem(item.id, { photos: rest.filter((u) => u !== key) });
-        }}
-        onMakeMain={(key) => {
-          const rest = (item.photos ?? []).filter((u) => u !== key);
-          updateItem(item.id, { photoUri: key, photos: item.photoUri ? [item.photoUri, ...rest] : rest });
-        }}
         topRight={
           <>
             <WalletPill variant={winWidth < 360 ? 'icon' : winWidth < 380 ? 'compact' : undefined} size={44} />
@@ -530,7 +508,7 @@ export default function ItemDetail() {
           </View>
         ) : (
           moves.map((m, i) => {
-            const meta = MOVE_REASONS[m.reason];
+            const meta = moveMeta(m);
             const extra = [m.price != null ? money(m.price, currency) : '', m.note ?? ''].filter(Boolean).join(' · ');
             return (
               <View key={m.id} style={[styles.lot, i < moves.length - 1 && styles.lotBorder]}>
@@ -543,7 +521,7 @@ export default function ItemDetail() {
                     {!!m.rating && <Stars value={m.rating} size={12} />}
                   </View>
                   <T variant="small" numberOfLines={1}>
-                    {shortDate(m.createdAt)} · {new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    {shortDate(m.createdAt)} · {new Date(m.createdAt).toLocaleTimeString(localeOf(getLang()), { hour: '2-digit', minute: '2-digit' })}
                   </T>
                   {!!extra && <T variant="small" numberOfLines={2}>{extra}</T>}
                   {m.location?.label && (

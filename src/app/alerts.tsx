@@ -10,6 +10,7 @@ import { StockBadge } from '@/components/stock-badge';
 import { Screen, T, TopBar, tap } from '@/components/ui';
 import { useSnackbar, type Snack } from '@/components/undo-snackbar';
 import { ALERT_META, isTriggered, useStockAlerts, type AlertState } from '@/lib/alerts';
+import { useIsDesktop } from '@/lib/layout';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CollectionItem } from '@/types';
@@ -32,6 +33,9 @@ export default function AlertsScreen() {
   const [pickThreshold, setPickThreshold] = useState<number | null>(null);
   const threshold = pickThreshold ?? defaultThreshold;
   const snack = useSnackbar();
+  const desktop = useIsDesktop();
+  // PC: alert cards in two columns instead of 1400-px-wide rows.
+  const grid = desktop ? styles.grid : null;
 
   const watchAll = () => {
     const ids = withoutAlert.map((i) => i.id);
@@ -65,8 +69,8 @@ export default function AlertsScreen() {
           tap();
           setPicking((p) => !p);
         }}
-        style={({ pressed }) => [styles.newBtn, pressed && { opacity: 0.85 }]}>
-        <Icon name={picking ? 'chevron' : 'plus'} size={18} color={colors.onGold} strokeWidth={2.2} />
+        style={({ pressed }) => [styles.newBtn, desktop && styles.newBtnDesktop, picking && styles.newBtnOpen, pressed && { opacity: 0.85 }]}>
+        <Icon name={picking ? 'close' : 'plus'} size={18} color={colors.gold} strokeWidth={2.2} />
         <T style={styles.newTxt}>{picking ? 'Fermer' : 'Nouvelle alerte'}</T>
       </Pressable>
 
@@ -136,7 +140,7 @@ export default function AlertsScreen() {
       )}
 
       {triggered.length > 0 && (
-        <View style={styles.block}>
+        <View style={[styles.block, grid]}>
           {/* No caption: the summary above already says "N cigares à racheter". */}
           {triggered.map((a) => (
             <AlertRow key={a.item.id} item={a.item} state={a.state} onSnack={snack.show} />
@@ -149,9 +153,11 @@ export default function AlertsScreen() {
           <T variant="caption" style={styles.cap}>
             Surveillés
           </T>
+          <View style={[{ gap: spacing.md }, grid]}>
           {watched.map((a) => (
             <AlertRow key={a.item.id} item={a.item} state={a.state} onSnack={snack.show} />
           ))}
+          </View>
         </View>
       )}
     </Screen>
@@ -161,6 +167,7 @@ export default function AlertsScreen() {
 }
 
 function AlertRow({ item, state, onSnack }: { item: CollectionItem; state: AlertState; onSnack: (s: Snack) => void }) {
+  const desktop = useIsDesktop();
   const setStockAlert = useStore((s) => s.setStockAlert);
   const muteStockAlert = useStore((s) => s.muteStockAlert);
   const removeStockAlert = useStore((s) => s.removeStockAlert);
@@ -188,7 +195,7 @@ function AlertRow({ item, state, onSnack }: { item: CollectionItem; state: Alert
   };
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, desktop && styles.rowDesktop]}>
       <AlertRing state={state} inset={1} />
       <Pressable
         accessibilityRole="button"
@@ -304,13 +311,20 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
     height: 50,
     borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.gold,
+    // Secondary: the gold fill belongs to "Racheter", the action that matters on this screen.
+    backgroundColor: colors.goldSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(230,186,108,0.28)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  newTxt: { fontFamily: fonts.bold, fontSize: 14, color: colors.onGold },
+  newTxt: { fontFamily: fonts.bold, fontSize: 14, color: colors.gold },
+  newBtnDesktop: { alignSelf: 'flex-start', paddingHorizontal: spacing.xxl },
+  newBtnOpen: { backgroundColor: colors.surface, borderColor: colors.border },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  rowDesktop: { width: '49.4%' },
   block: { marginTop: spacing.xxl, gap: spacing.md },
   cap: { color: colors.textMuted, marginBottom: spacing.xs },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },

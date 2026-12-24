@@ -1,5 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -10,11 +11,12 @@ import { Rail, useCardWidth } from '@/components/discover';
 import { Glass, Screen, Stars, T, tap } from '@/components/ui';
 import { Avatar } from '@/components/avatar';
 import { MoreToggle } from '@/components/more-toggle';
+import { AMBIENCE_IMAGES } from '@/data/editorial-images';
 import { useStockAlerts } from '@/lib/alerts';
 import { money, relativeDays } from '@/lib/format';
 import { useIsDesktop } from '@/lib/layout';
 import { daysResting, isInRange, latestReading, stockOf, useStore, valueOf } from '@/store';
-import { colors, fonts, gradients, radius, spacing } from '@/theme';
+import { colors, fonts, radius, spacing } from '@/theme';
 import type { CollectionItem, Humidor, HumidorReading } from '@/types';
 
 
@@ -24,8 +26,8 @@ const useCompact = () => useWindowDimensions().width < COMPACT_MAX;
 
 /**
  * Home — a calm, visual landing for the lazy user.
- * Profile + favorites + alerts in the header, one big scan hero, three one-tap tiles,
- * humidor climate, then the two cigar rails. Everything else waits behind "Voir plus".
+ * Profile, alerts and portfolio value first, followed by one-tap actions, humidor climate
+ * and the two cigar rails. Everything else waits behind "Voir plus".
  * The cave value / cigar count live in the wallet dock (phone) and the sidebar (desktop):
  * never repeated here.
  */
@@ -59,8 +61,8 @@ export default function Home() {
   const avatar = compact ? 44 : 50;
 
   const actions = (
-    <View style={{ gap: spacing.md }}>
-      <ValueCard value={money(value, settings.currency)} count={count} />
+    <View style={{ gap: spacing.md, flexGrow: 1 }}>
+      <ValueCard value={money(value, settings.currency)} count={count} grow={desktop} />
       <View style={[styles.tiles, compact && { gap: 6 }]}>
         <Tile icon="flame" label="Noter" a11y="Noter une dégustation" onPress={() => router.push('/log/new')} />
         <Tile icon="add" label="Ajouter" a11y="Ajouter à ma cave" onPress={() => router.push('/item/new')} />
@@ -68,6 +70,23 @@ export default function Home() {
       </View>
     </View>
   );
+
+  const lastRow = lastLog ? (
+    <LinkRow
+      icon="flame"
+      title={lastLog.cigarName}
+      onPress={() => router.push({ pathname: '/log/[id]', params: { id: lastLog.id } })}
+      footer={
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: 2 }}>
+          <Stars value={lastLog.overall} size={13} />
+          <T variant="small" style={{ flexShrink: 1 }}>{relativeDays(lastLog.smokedAt)}</T>
+        </View>
+      }
+    />
+  ) : (
+    <LinkRow icon="flame" title="Notez votre premier cigare" onPress={() => router.push('/log/new')} />
+  );
+  const toolsRow = <LinkRow icon="cutter" title="Outils du cigare" onPress={() => router.push('/tools')} />;
 
   const side =
     humidors.length > 0 ? (
@@ -90,7 +109,7 @@ export default function Home() {
           style={({ pressed }) => [styles.profile, pressed && styles.pressed]}>
           <Avatar size={avatar} />
           <Text style={[styles.name, compact && styles.nameCompact]} numberOfLines={1}>
-            {settings.userName || 'Mon profil'}
+            {settings.userName || greeting()}
           </Text>
         </Pressable>
         <HeaderButton
@@ -108,7 +127,12 @@ export default function Home() {
       {desktop ? (
         <View style={styles.desktopRow}>
           <View style={{ flex: 1.35 }}>{actions}</View>
-          <View style={{ flex: 1 }}>{side}</View>
+          {/* PC: the wide right column holds climate + last tasting + tools — no "Voir plus" needed. */}
+          <View style={{ flex: 1, gap: spacing.sm }}>
+            {side}
+            {lastRow}
+            {toolsRow}
+          </View>
         </View>
       ) : (
         <>
@@ -145,32 +169,28 @@ export default function Home() {
       )}
       <ConsumeSheet item={consume} onClose={() => setConsume(null)} />
 
-      {/* Secondary: last tasting + tools, on demand */}
-      <View style={styles.moreWrap}>
-        <MoreToggle open={more} onToggle={() => setMore((m) => !m)} label="Voir plus" />
-      </View>
-      {more && (
-        <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
-          {lastLog ? (
-            <LinkRow
-              icon="flame"
-              title={lastLog.cigarName}
-              onPress={() => router.push({ pathname: '/log/[id]', params: { id: lastLog.id } })}
-              footer={
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: 2 }}>
-                  <Stars value={lastLog.overall} size={13} />
-                  <T variant="small" style={{ flexShrink: 1 }}>{relativeDays(lastLog.smokedAt)}</T>
-                </View>
-              }
-            />
-          ) : (
-            <LinkRow icon="flame" title="Notez votre premier cigare" onPress={() => router.push('/log/new')} />
+      {/* Secondary (phone): last tasting + tools, on demand. On PC they sit in the side column. */}
+      {!desktop && (
+        <>
+          <View style={styles.moreWrap}>
+            <MoreToggle open={more} onToggle={() => setMore((m) => !m)} label="Voir plus" />
+          </View>
+          {more && (
+            <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+              {lastRow}
+              {toolsRow}
+            </View>
           )}
-          <LinkRow icon="cutter" title="Outils du cigare" onPress={() => router.push('/tools')} />
-        </View>
+        </>
       )}
     </Screen>
   );
+}
+
+/** Header title when no name is set: a quiet time-of-day greeting instead of "Mon profil". */
+function greeting() {
+  const h = new Date().getHours();
+  return h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir';
 }
 
 /** End of a rail: a glass "+" circle centred on the card image area, "Voir plus" under it. */
@@ -192,7 +212,7 @@ function SeeMoreTile({ cardW, label, onPress }: { cardW: number; label: string; 
         pressed && styles.pressed,
       ]}>
       <View style={[styles.seeMoreCircle, { width: size, height: size, borderRadius: size / 2 }]}>
-        <Glass radius={size / 2} />
+        <Glass radius={size / 2} cheap />
         <View style={{ zIndex: 1 }}>
           <Icon name="plus" size={26} color={colors.gold} strokeWidth={2.2} />
         </View>
@@ -221,7 +241,7 @@ function HeaderButton({ label, onPress, children }: { label: string; onPress: ()
 /* ------------------------------------------------------------------ hero */
 
 /** The cave value, big and quiet: one number, one line. Tap → Ma cave. */
-function ValueCard({ value, count }: { value: string; count: number }) {
+function ValueCard({ value, count, grow }: { value: string; count: number; grow?: boolean }) {
   const compact = useCompact();
   return (
     <Pressable
@@ -231,9 +251,13 @@ function ValueCard({ value, count }: { value: string; count: number }) {
         tap();
         router.navigate({ pathname: '/cigares', params: { view: 'cave' } });
       }}
-      style={({ pressed }) => [styles.value, compact && { padding: spacing.lg, minHeight: 168 }, pressed && styles.pressed]}>
-      <LinearGradient colors={gradients.card} style={StyleSheet.absoluteFill} />
-      <View style={styles.valueGlow} pointerEvents="none" />
+      style={({ pressed }) => [styles.value, grow && { flexGrow: 1 }, compact && { padding: spacing.lg, minHeight: 168 }, pressed && styles.pressed]}>
+      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+      <LinearGradient
+        colors={['rgba(8,6,4,0.08)', 'rgba(8,6,4,0.32)', 'rgba(8,6,4,0.94)']}
+        locations={[0, 0.48, 1]}
+        style={StyleSheet.absoluteFill}
+      />
       <Text style={styles.caption} numberOfLines={1}>Valeur de la cave</Text>
       <View>
         <Text style={[styles.valueNum, compact && { fontSize: 36, lineHeight: 42 }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -258,7 +282,7 @@ function Tile({ icon, label, a11y, onPress }: { icon: IconGlyph; label: string; 
         onPress();
       }}
       style={({ pressed }) => [styles.tile, compact && styles.tileCompact, pressed && styles.pressed]}>
-      <View style={[styles.tileIcon, compact && { width: 42, height: 42, borderRadius: 14 }]}>
+      <View style={[styles.tileIcon, compact && { width: 42, height: 42 }]}>
         <Icon name={icon} size={compact ? 22 : 24} color={colors.gold} />
       </View>
       <Text style={[styles.tileLabel, compact && { fontSize: 13 }]} numberOfLines={1}>{label}</Text>
@@ -271,7 +295,7 @@ function Tile({ icon, label, a11y, onPress }: { icon: IconGlyph; label: string; 
 function ClimateCard({ humidors, readings }: { humidors: Humidor[]; readings: HumidorReading[] }) {
   const compact = useCompact();
   return (
-    <View style={[styles.climate, compact && { paddingHorizontal: spacing.md + 2 }]}>
+    <View style={styles.climate}>
       {humidors.slice(0, 3).map((h, idx) => {
         const r = latestReading(readings, h.id);
         const ok = r ? isInRange(h, r) : true;
@@ -294,16 +318,29 @@ function ClimateCard({ humidors, readings }: { humidors: Humidor[]; readings: Hu
               tap();
               router.push({ pathname: '/humidor/[id]', params: { id: h.id } });
             }}
-            style={({ pressed }) => [styles.climateRow, idx > 0 && styles.climateSep, pressed && { opacity: 0.7 }]}>
-            <Gauge pct={r?.humidity ?? 0} color={tone} />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={[styles.climateName, compact && { fontSize: 14 }]} numberOfLines={2}>{h.name}</Text>
-              <Text style={[styles.climateStatus, { color: tone }]} numberOfLines={1}>
-                {status}
-                {r ? <Text style={styles.climateTemp}>{`  ·  ${r.temperature} °C`}</Text> : null}
-              </Text>
+            style={({ pressed }) => [styles.climateRow, pressed && { opacity: 0.82 }]}>
+            <Image
+              source={idx % 2 === 0 ? AMBIENCE_IMAGES.portfolio : AMBIENCE_IMAGES.journal}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={220}
+            />
+            <LinearGradient
+              colors={['rgba(8,6,4,0.34)', 'rgba(8,6,4,0.58)', 'rgba(8,6,4,0.88)']}
+              locations={[0, 0.48, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.climateContent}>
+              <Gauge pct={r?.humidity ?? 0} color={tone} />
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={[styles.climateName, compact && { fontSize: 14 }]} numberOfLines={2}>{h.name}</Text>
+                <Text style={[styles.climateStatus, { color: tone }]} numberOfLines={1}>
+                  {status}
+                  {r ? <Text style={styles.climateTemp}>{`  ·  ${r.temperature} °C`}</Text> : null}
+                </Text>
+              </View>
+              <Icon name="chevron" size={16} color={colors.textMuted} />
             </View>
-            <Icon name="chevron" size={16} color={colors.textFaint} />
           </Pressable>
         );
       })}
@@ -319,7 +356,7 @@ function Gauge({ pct, color }: { pct: number; color: string }) {
   return (
     <View style={styles.gauge}>
       <Svg width={48} height={48} viewBox="0 0 48 48">
-        <Circle cx={24} cy={24} r={R} stroke={colors.border} strokeWidth={4} fill="none" />
+        <Circle cx={24} cy={24} r={R} stroke="rgba(255,240,220,0.35)" strokeWidth={4} fill="none" />
         <Circle
           cx={24}
           cy={24}
@@ -415,7 +452,7 @@ const styles = StyleSheet.create({
   },
   bubbleText: { fontFamily: fonts.black, fontSize: 9, lineHeight: 12, color: '#fff' },
 
-  desktopRow: { flexDirection: 'row', gap: spacing.xl, alignItems: 'flex-start' },
+  desktopRow: { flexDirection: 'row', gap: spacing.xl, alignItems: 'stretch' },
 
   value: {
     ...card,
@@ -425,17 +462,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.lg,
   },
-  valueGlow: {
-    position: 'absolute',
-    right: -70,
-    top: -90,
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    backgroundColor: colors.gold,
-    opacity: 0.07,
-  },
-  caption: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textFaint },
+  caption: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textMuted },
   valueNum: { fontFamily: fonts.display, fontSize: 46, lineHeight: 52, letterSpacing: -1.4, color: colors.text, fontVariant: ['tabular-nums'] },
   valueSub: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted, marginTop: 2 },
 
@@ -445,20 +472,35 @@ const styles = StyleSheet.create({
   tileIcon: {
     width: 46,
     height: 46,
-    borderRadius: 15,
+    borderRadius: 9,
     borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.goldSoft,
   },
   tileLabel: { fontFamily: fonts.bold, fontSize: 14, letterSpacing: -0.2, color: colors.text, textAlign: 'center' },
 
-  climate: { ...card, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
-  climateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  climateSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  climate: { gap: spacing.md },
+  climateRow: {
+    minHeight: 104,
+    borderRadius: radius.xl,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,240,220,0.16)',
+    justifyContent: 'center',
+  },
+  climateContent: {
+    zIndex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+  },
   climateName: { fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 20, color: colors.text },
   climateStatus: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17 },
-  climateTemp: { fontFamily: fonts.medium, color: colors.textMuted },
+  climateTemp: { fontFamily: fonts.medium, color: colors.text },
   gauge: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   gaugeText: { position: 'absolute', fontFamily: fonts.bold, fontSize: 12, color: colors.text },
   gaugeUnit: { fontSize: 9, color: colors.textMuted },

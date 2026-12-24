@@ -39,7 +39,7 @@ export function useAppBadge() {
     // expo-router rewrites document.title on navigation: re-apply the prefix whenever it changes.
     const apply = () => {
       const base = document.title.replace(TITLE_PREFIX, '');
-      const next = count > 0 ? `(${count > 99 ? '99+' : count}) ${base || 'Vitola'}` : base;
+      const next = count > 0 ? `(${count > 99 ? '99+' : count}) ${base || 'Sea Cave'}` : base;
       if (document.title !== next) document.title = next;
     };
     apply();

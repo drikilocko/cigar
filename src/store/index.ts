@@ -18,6 +18,7 @@ import type {
   Lot,
   Settings,
   SmokeLog,
+  StockInReason,
   StockMove,
   StockMoveReason,
 } from '@/types';
@@ -44,6 +45,32 @@ export interface ConsumeInput {
   createLog?: boolean;
 }
 
+export interface StockInInput {
+  /** Existing cave item, or… */
+  itemId?: string;
+  /** …a catalogue cigar not in the cave yet: the item is created with this stock. */
+  newItem?: Omit<CollectionItem, 'id' | 'createdAt' | 'lots' | 'restingSince'>;
+  quantity: number;
+  reason: StockInReason;
+  /** Price per cigar (purchase) or estimated value per cigar (gift / trade / correction). */
+  unitPrice: number;
+  shop?: string;
+  from?: string;
+  note?: string;
+  /** ISO date of the purchase / reception (default now). */
+  at?: string;
+  /** Store the cigar in this humidor (sets the item's humidor). */
+  humidorId?: string;
+}
+
+/** Photo choices for a catalog cigar (see lib/photo-gallery). */
+export interface CatalogCover {
+  /** Key of the main photo: a user photo URI, or « lic:n » for licensed image n. */
+  main?: string;
+  /** Licensed images (« lic:n ») the user chose to hide. */
+  hidden?: string[];
+}
+
 export interface AppState {
   humidors: Humidor[];
   readings: HumidorReading[];
@@ -55,6 +82,9 @@ export interface AppState {
   /** User photos added on catalog pages (catalog id → data URIs). */
   catalogPhotos: Record<string, string[]>;
   setCatalogPhotos: (catalogId: string, uris: string[]) => void;
+  /** Per catalog cigar: chosen main photo (user URI or licensed key « lic:n ») + hidden licensed photos. */
+  catalogCover: Record<string, CatalogCover>;
+  setCatalogCover: (catalogId: string, patch: Partial<CatalogCover>) => void;
   settings: Settings;
   hydrated: boolean;
 
@@ -95,6 +125,8 @@ export interface AppState {
   undoMove: (id: string) => void;
   /** "+" on a card: buy 1 → new lot dated now at the last unit price + an 'added' move. Returns the move id. */
   restockOne: (itemId: string) => string | null;
+  /** « + » sheet: N cigars in (new lot + an 'added' move with reason / price / shop / note). */
+  stockIn: (input: StockInInput) => { moveId: string; itemId: string } | null;
   linkMoveLog: (moveId: string, logId: string) => void;
   /** Late GPS fix (confirmed while still locating): set the place on the move and its journal entry. */
   setMoveLocation: (moveId: string, place: GeoPlace) => void;
@@ -116,6 +148,7 @@ const initialData = {
   moves: [] as StockMove[],
   lists: { favorites: [], wishlist: [] } as Record<ListKind, string[]>,
   catalogPhotos: {} as Record<string, string[]>,
+  catalogCover: {} as Record<string, CatalogCover>,
   settings: { currency: 'EUR', saveLocation: true, onboarded: false } as Settings,
 };
 
@@ -369,6 +402,55 @@ export const useStore = create<AppState>()(
         }));
         return move.id;
       },
+      stockIn: (input) => {
+        const q = Math.round(input.quantity);
+        if (q <= 0) return null;
+        const s = get();
+        const now = new Date().toISOString();
+        const at = input.at ?? now;
+        const unit = Math.max(0, Number.isFinite(input.unitPrice) ? input.unitPrice : 0);
+        const lot: Lot = { id: uid(), quantity: q, pricePaid: unit, purchasedAt: at, shop: input.reason === 'bought' ? input.shop || undefined : undefined };
+        let item = input.itemId ? s.items.find((i) => i.id === input.itemId) : undefined;
+        let created: CollectionItem | undefined;
+        if (!item) {
+          if (!input.newItem) return null;
+          const auto = s.settings.autoStockAlerts && !input.newItem.stockAlert;
+          created = {
+            ...input.newItem,
+            humidorId: input.humidorId ?? input.newItem.humidorId,
+            stockAlert: auto ? { threshold: s.settings.defaultAlertThreshold ?? 2, createdAt: now, updatedAt: now } : input.newItem.stockAlert,
+            id: uid(),
+            createdAt: now,
+            restingSince: at,
+            lots: [lot],
+          };
+          item = created;
+        }
+        const move: StockMove = {
+          id: uid(),
+          itemId: item.id,
+          cigarName: `${item.brand} ${item.line}`,
+          quantity: q,
+          reason: 'added',
+          inReason: input.reason,
+          price: unit > 0 ? Math.round(unit * q * 100) / 100 : undefined,
+          shop: input.reason === 'bought' ? input.shop || undefined : undefined,
+          from: input.reason === 'gift' || input.reason === 'trade' ? input.from || undefined : undefined,
+          note: input.note || undefined,
+          fromLots: [{ lotId: lot.id, quantity: q }],
+          createdAt: now,
+        };
+        const target = item;
+        set((st) => ({
+          items: created
+            ? [created, ...st.items]
+            : st.items.map((i) =>
+                i.id === target.id ? { ...i, lots: [...i.lots, lot], humidorId: input.humidorId ?? i.humidorId } : i,
+              ),
+          moves: [move, ...st.moves],
+        }));
+        return { moveId: move.id, itemId: item.id };
+      },
       undoMove: (id) =>
         set((s) => {
           const move = s.moves.find((m) => m.id === id);
@@ -376,13 +458,16 @@ export const useStore = create<AppState>()(
           if (move.reason === 'added') {
             // Remove the cigars that were added; drop the lot it created once empty.
             const created = new Set(move.fromLots.map((f) => f.lotId));
+            const items = s.items.map((i) => {
+              if (i.id !== move.itemId) return i;
+              const lots = takeBackLots(i, move.fromLots).lots.filter((l) => !(created.has(l.id) && l.quantity === 0));
+              return { ...i, lots };
+            });
+            // The move created the item (« + » on a catalogue card) and nothing else is left: remove the card too.
+            const born = items.find((i) => i.id === move.itemId && i.createdAt === move.createdAt && i.lots.length === 0);
             return {
               moves: s.moves.filter((m) => m.id !== id),
-              items: s.items.map((i) => {
-                if (i.id !== move.itemId) return i;
-                const lots = takeBackLots(i, move.fromLots).lots.filter((l) => !(created.has(l.id) && l.quantity === 0));
-                return { ...i, lots };
-              }),
+              items: born ? items.filter((i) => i !== born) : items,
             };
           }
           const items = s.items.map((i) => (i.id === move.itemId ? giveBack(i, move.fromLots) : i));
@@ -417,6 +502,17 @@ export const useStore = create<AppState>()(
           if (uris.length) next[catalogId] = uris;
           else delete next[catalogId];
           return { catalogPhotos: next };
+        }),
+
+      setCatalogCover: (catalogId, patch) =>
+        set((s) => {
+          const cur = { ...(s.catalogCover?.[catalogId] ?? {}), ...patch };
+          if (!cur.main) delete cur.main;
+          if (!cur.hidden?.length) delete cur.hidden;
+          const next = { ...(s.catalogCover ?? {}) };
+          if (cur.main || cur.hidden) next[catalogId] = cur;
+          else delete next[catalogId];
+          return { catalogCover: next };
         }),
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),

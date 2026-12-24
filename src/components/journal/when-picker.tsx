@@ -6,6 +6,7 @@ import { Chip, T, tap } from '@/components/ui';
 import { colors, fonts, radius, spacing } from '@/theme';
 
 import { timeLabel } from './meta';
+import { lazyDateFormat } from '@/i18n/lang';
 
 export type WhenMode = 'now' | '1h' | 'yesterday' | 'custom';
 
@@ -16,8 +17,8 @@ const PRESETS: { key: WhenMode; label: string }[] = [
 ];
 
 const DAY_MS = 86_400_000;
-const WEEKDAY = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' });
-const LONG = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const WEEKDAY = lazyDateFormat({ weekday: 'short', day: 'numeric' });
+const LONG = lazyDateFormat({ weekday: 'long', day: 'numeric', month: 'long' });
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 /** Never in the future: a tasting is always in the past. */

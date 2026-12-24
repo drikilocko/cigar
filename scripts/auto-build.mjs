@@ -43,7 +43,7 @@ function build() {
       try {
         // Copy over the live folder first (index.html last), then drop stale files: dist/ is never empty.
         fs.mkdirSync(DIST, { recursive: true });
-        fs.cpSync(NEXT, DIST, { recursive: true, filter: (src) => path.basename(src) !== 'index.html' || src === NEXT });
+        fs.cpSync(NEXT, DIST, { recursive: true, filter: (src) => src !== path.join(NEXT, 'index.html') }); // only the ROOT index.html waits (nested tools/, guides/ index.html must be copied)
         fs.cpSync(path.join(NEXT, 'index.html'), path.join(DIST, 'index.html'));
         const keep = new Set();
         const walk = (dir, rel = '') => {

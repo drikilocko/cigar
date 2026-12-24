@@ -1,22 +1,70 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
+import { useTranslated } from '@/i18n/auto-text';
+
+import { cascade, markOwn } from './cascade';
+
 const web = Platform.OS === 'web' && typeof window !== 'undefined';
 const reduced = web && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,.7,.2,1)';
+// Perf: the per-word blur of RevealText is a filter repaint on every frame of the reveal —
+// fine on desktop GPUs, janky on phones (Safari iOS especially). Touch screens skip it.
+const wordBlur = web && !!window.matchMedia?.('(pointer: fine)').matches;
 
 /**
  * When to play the reveal:
- * - opening a page (nav bar, link, card, router.push/replace) → its elements arrive one by one,
- *   every time, also for tab screens that stay mounted;
+ * - opening a page (nav bar, link, card, router.push/replace) → its elements arrive one by one
+ *   the first time that path is opened, including tab screens that stay mounted;
  * - going BACK (Retour, swipe, browser back = popstate) → the page is shown as it was, no replay.
- * Web: history.pushState / replaceState / popstate are observed once; each Reveal remembers the
- * path it belongs to and replays when a forward navigation lands on that path.
+ * Web: history.pushState / replaceState / popstate track first visits so mounted screens do not
+ * flash out and replay when users revisit them.
  */
 const shown = new Set<string>();
 let marking = false;
 let lastWasBack = false;
-const NAV_EVENT = 'vitola:reveal-nav';
+/** When the current page was opened: blocks reached later (by scrolling) skip their index delay. */
+let epoch = Date.now();
+const LATE_MS = 900;
+
+/**
+ * Pages not built with <Screen> (forms, pickers, onboarding, 404…) have no <Reveal>: when such a
+ * page opens, its own pieces cascade in (web). Found from the middle of the screen: the nearest
+ * scrolling container's content, else the full-height page root. Runs from a MutationObserver
+ * callback (before paint) so nothing flashes before it starts.
+ */
+function pageRoot(): HTMLElement | null {
+  let el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight * 0.42) as HTMLElement | null;
+  if (!el || el.closest('[aria-modal="true"]')) return null;
+  let full: HTMLElement | null = null;
+  for (; el && el !== document.body && el.id !== 'root'; el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    if (/(auto|scroll)/.test(cs.overflowY) && el.clientHeight > 200 && el.firstElementChild) return el.firstElementChild as HTMLElement;
+    if (!full && el.childElementCount >= 2 && el.getBoundingClientRect().height >= window.innerHeight * 0.85) full = el;
+  }
+  return full;
+}
+let stale: Element | null = null;
+let observer: MutationObserver | null = null;
+function armPageFallback() {
+  if (reduced || typeof MutationObserver === 'undefined') return;
+  observer?.disconnect();
+  const until = Date.now() + 1500;
+  const check = () => {
+    if (Date.now() > until) return observer?.disconnect();
+    const root = pageRoot();
+    if (!root || root === stale) return;
+    observer?.disconnect();
+    // A <Screen> page: its blocks (direct children) reveal themselves. Titles inside a form
+    // (RevealText) don't count: cascade() skips them and animates the rest.
+    if (Array.from(root.children).some((c) => (c as HTMLElement).dataset?.reveal) || root.closest('[data-reveal]')) return;
+    cascade(root, 40, 16);
+  };
+  observer = new MutationObserver(check);
+  // childList: the new page is inserted; style/class: a kept-mounted screen is shown.
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  check();
+}
 
 if (web) {
   let prev = window.location.pathname;
@@ -39,8 +87,12 @@ if (web) {
     if (path === prev) return;
     prev = path;
     lastWasBack = back;
-    if (!back) shown.delete(path);
-    window.dispatchEvent(new CustomEvent(NAV_EVENT, { detail: { path, back } }));
+    if (!back && !shown.has(path)) {
+      epoch = Date.now();
+      stale = pageRoot();
+      armPageFallback();
+    }
+    if (!back) shown.add(path);
   };
   for (const m of ['pushState', 'replaceState'] as const) {
     const orig = history[m].bind(history);
@@ -50,6 +102,8 @@ if (web) {
     }) as History['pushState'];
   }
   window.addEventListener('popstate', () => emit(true));
+  // First load (also a deep link straight onto a page without <Screen>).
+  if (!reduced) setTimeout(armPageFallback, 0);
 }
 
 function freshPage() {
@@ -59,7 +113,7 @@ function freshPage() {
   if (!marking) {
     marking = true;
     setTimeout(() => {
-      shown.add(window.location.pathname);
+      shown.add(path);
       marking = false;
     }, 0);
   }
@@ -68,35 +122,15 @@ function freshPage() {
 
 /**
  * True once the element has entered the viewport (web: IntersectionObserver; native: on mount).
- * `instant` is true for the one frame where a replay hides the element without a fade-out.
  */
 function useInView(ref: React.RefObject<unknown>, onEnter?: (el: Element) => void) {
   const [seen, setSeen] = useState(() => !web || !!reduced || !freshPage());
-  const [instant, setInstant] = useState(false);
 
-  // Forward navigation back onto this (still mounted) page → play it again.
-  useEffect(() => {
-    if (!web || reduced) return;
-    const onNav = (e: Event) => {
-      const { back } = (e as CustomEvent<{ path: string; back: boolean }>).detail;
-      if (back) return;
-      // Wait one frame for the destination screen to be displayed, then replay only what is
-      // actually shown (preloaded / hidden tab screens are display:none → no client rects).
-      requestAnimationFrame(() => {
-        const el = ref.current as Element | null;
-        if (!el || el.getClientRects().length === 0) return;
-        setInstant(true);
-        setSeen(false);
-        requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)));
-      });
-    };
-    window.addEventListener(NAV_EVENT, onNav);
-    return () => window.removeEventListener(NAV_EVENT, onNav);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Enclosing cascades (pop-ups, page fallback) leave self-animating blocks alone.
+  useEffect(() => markOwn(ref.current, 'reveal'), [ref]);
 
   useEffect(() => {
-    if (seen || instant || !web) return;
+    if (seen || !web) return;
     const el = ref.current as Element | null;
     if (!el || typeof IntersectionObserver === 'undefined') return setSeen(true);
     const io = new IntersectionObserver(
@@ -112,45 +146,53 @@ function useInView(ref: React.RefObject<unknown>, onEnter?: (el: Element) => voi
     io.observe(el);
     return () => io.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref, seen, instant]);
-  return { seen, instant };
+  }, [ref, seen]);
+  return { seen };
 }
 
 /**
- * Scroll reveal: children fade, rise and settle into place the first time they enter the screen.
- * - `index` staggers siblings (90 ms each, capped at 8).
+ * Scroll reveal: the block fades, rises and settles into place the first time it enters the
+ * screen, then its inner pieces (header, rows, chips, a card's texts) follow one after another.
+ * - `index` staggers siblings (70 ms each, capped at 6) while the page is opening; a block
+ *   reached later by scrolling starts at once.
  * - `auto` (cards in grids / rails): the delay comes from the element's horizontal position when it
  *   enters, so a row of cards arrives left → right, one after another, however it is laid out.
- * Web uses CSS transitions (GPU, no JS per frame); native plays an Animated entrance on mount.
+ * - `cascade={false}`: the block moves as one piece.
+ * Web: CSS transitions + Web Animations (compositor, no JS per frame); native: Animated on mount.
  */
 export function Reveal({
   children,
   index = 0,
   style,
-  distance = 30,
+  distance = 24,
   auto = false,
+  cascade: inner = true,
 }: {
   children: ReactNode;
   index?: number;
   style?: StyleProp<ViewStyle>;
   distance?: number;
   auto?: boolean;
+  cascade?: boolean;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
-  const [autoDelay, setAutoDelay] = useState(0);
-  const { seen, instant } = useInView(ref, (el) => {
-    if (!auto) return;
-    const r = el.getBoundingClientRect();
-    const col = Math.max(0, Math.round((r.left / Math.max(1, window.innerWidth)) * 5));
-    setAutoDelay(Math.min(col, 6) * 95);
+  const [delay, setDelay] = useState(() => (auto ? 0 : Math.min(index, 6) * 70));
+  const { seen } = useInView(ref, (el) => {
+    let d: number;
+    if (auto) {
+      const r = el.getBoundingClientRect();
+      const col = Math.max(0, Math.round((r.left / Math.max(1, window.innerWidth)) * 5));
+      d = Math.min(col, 6) * 80;
+    } else d = Date.now() - epoch > LATE_MS ? 0 : Math.min(index, 6) * 70;
+    setDelay(d);
+    if (inner) cascade(el, d + 110);
   });
-  const delay = auto ? autoDelay : Math.min(index, 8) * 90;
 
   // Native: simple entrance.
   const a = useRef(new Animated.Value(web ? 1 : 0)).current;
   useEffect(() => {
     if (web) return;
-    Animated.timing(a, { toValue: 1, duration: 620, delay: auto ? 0 : delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(a, { toValue: 1, duration: 560, delay: auto ? 0 : delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [a, delay, auto]);
 
   if (!web)
@@ -171,9 +213,9 @@ export function Reveal({
     );
   const anim = {
     opacity: seen ? 1 : 0.01,
-    transform: [{ translateY: seen ? 0 : distance }, { scale: seen ? 1 : 0.965 }],
+    transform: [{ translateY: seen ? 0 : distance }, { scale: seen ? 1 : 0.97 }],
     transitionProperty: 'opacity, transform',
-    transitionDuration: instant ? '0ms' : '900ms, 1000ms',
+    transitionDuration: '640ms, 760ms',
     transitionTimingFunction: EASE,
     transitionDelay: `${delay}ms`,
   } as unknown as ViewStyle;
@@ -188,12 +230,13 @@ export function Reveal({
  * Title reveal: words rise out of a mask one after another (web). Native: same as Reveal.
  * Pass the text as a string child.
  */
-export function RevealText({ children, style, numberOfLines }: { children: string; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
+export function RevealText({ children: source, style, numberOfLines }: { children: string; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
+  const children = useTranslated(source); // i18n: translate the whole title before splitting it into words
   const ref = useRef<ComponentRef<typeof Text>>(null);
-  const { seen, instant } = useInView(ref);
+  const { seen } = useInView(ref);
   if (!web || reduced)
     return (
-      <Reveal distance={10}>
+      <Reveal distance={10} cascade={false}>
         <Text style={style} numberOfLines={numberOfLines}>
           {children}
         </Text>
@@ -215,11 +258,11 @@ export function RevealText({ children, style, numberOfLines }: { children: strin
                 display: 'inline-block',
                 opacity: seen ? 1 : 0.01,
                 transform: [{ translateY: seen ? 0 : '0.55em' }, { rotate: seen ? '0deg' : '2deg' }],
-                filter: seen ? 'blur(0px)' : 'blur(6px)',
-                transitionProperty: 'opacity, transform, filter',
-                transitionDuration: instant ? '0ms' : '800ms',
+                ...(wordBlur ? { filter: seen ? 'none' : 'blur(6px)' } : null),
+                transitionProperty: wordBlur ? 'opacity, transform, filter' : 'opacity, transform',
+                transitionDuration: '700ms',
                 transitionTimingFunction: EASE,
-                transitionDelay: `${Math.min(k, 10) * 85}ms`,
+                transitionDelay: `${Math.min(k, 8) * 70}ms`,
               } as unknown as TextStyle
             }>
             {w}

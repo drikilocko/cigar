@@ -5,12 +5,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Field, ChipGroup, formStyles } from '@/components/cellar/form';
 import { Button, Card, Chip, Stars, T, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
-import { getCurrentPlace } from '@/lib/location';
+import { LocationHelp, PlacePicker } from '@/components/location/location-help';
+import { locateSession, type LocFailure } from '@/lib/location';
+import { placeTitle, useRecentPlaces } from '@/lib/location-places';
 import { useStore } from '@/store';
 import { colors, fonts, spacing } from '@/theme';
 import { FLAVORS, type Flavor, type GeoPlace, type SmokeLog, type SubRatings } from '@/types';
 
-import { DURATIONS, SUB_RATINGS, durationLabel, pairingOptions, placeShort, recentPlaces } from './meta';
+import { DURATIONS, SUB_RATINGS, durationLabel, pairingOptions } from './meta';
 import { WhenPicker } from './when-picker';
 
 /** Inline editor for an existing smoking session (Update of the CRUD). */
@@ -29,6 +31,7 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
   const [notes, setNotes] = useState(log.notes ?? '');
   const [location, setLocation] = useState<GeoPlace | undefined>(log.location);
   const [locating, setLocating] = useState(false);
+  const [locFail, setLocFail] = useState<LocFailure | null>(null);
 
   // Same order as the new-tasting form: the cigar's own flavors first.
   const flavorOptions = useMemo(() => {
@@ -36,15 +39,17 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
     return [...sheet, ...FLAVORS.filter((f) => !sheet.includes(f))];
   }, [log.catalogId]);
   const durations = duration && !DURATIONS.includes(duration) ? [...DURATIONS, duration].sort((a, b) => a - b) : DURATIONS;
-  const usualPlaces = useMemo(() => recentPlaces(logs.filter((l) => l.id !== log.id)), [logs, log.id]);
+  const usualPlaces = useRecentPlaces(4, log.id);
 
   const toggleFlavor = (f: Flavor) =>
     setFlavors((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
 
   const relocate = async () => {
     setLocating(true);
-    const p = await getCurrentPlace();
-    if (p) setLocation(p);
+    setLocFail(null);
+    const r = await locateSession();
+    if (r.status === 'ok') setLocation(r.place);
+    else setLocFail(r.status);
     setLocating(false);
   };
 
@@ -123,21 +128,10 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
 
       <View style={{ gap: spacing.sm }}>
         <T variant="caption">Lieu</T>
-        <T variant="bodyMuted">{location?.label ?? (location ? 'Position enregistrée' : 'Aucun lieu')}</T>
+        <T variant="bodyMuted">{location ? placeTitle(location) || 'Position enregistrée' : 'Aucun lieu'}</T>
+        {locFail && <LocationHelp state={locFail} onLocate={relocate} />}
         {/* Where it was smoked is usually a usual place, not where the user is now. */}
-        {usualPlaces.length > 0 && (
-          <View style={styles.wrap}>
-            {usualPlaces.map((p) => (
-              <Chip
-                key={placeShort(p)}
-                label={placeShort(p)}
-                icon="location-outline"
-                selected={!!location && placeShort(location) === placeShort(p)}
-                onPress={() => setLocation(p)}
-              />
-            ))}
-          </View>
-        )}
+        <PlacePicker recent={usualPlaces} selected={location} onPick={(p) => { setLocFail(null); setLocation(p); }} title="Lieux habituels" />
         {/* Wraps to two lines on small phones rather than cutting the labels. */}
         <View style={styles.wrap}>
           <Button label="Position actuelle" icon="locate" size="sm" variant="secondary" loading={locating} onPress={relocate} style={{ flexGrow: 1, flexBasis: 200 }} />
