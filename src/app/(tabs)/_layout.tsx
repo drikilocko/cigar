@@ -27,7 +27,7 @@ const TABS: { name: string; href: '/' | '/cigares' | '/journal'; icon: IconGlyph
 
 /**
  * Navigation.
- * - Phone: floating glass tab bar: Accueil · Cigares · "+" · Scan · Journal (Scan opens the scanner).
+ * - Phone: floating glass tab bar: Accueil · Cigares · "+" · Humidors · Journal (Humidors opens the humidor list).
  * - Desktop (web ≥ 900 px): glass sidebar on the left; content uses the full width.
  *
  * expo-router/ui rule: TabList must be a DIRECT child of Tabs, and every TabTrigger a
@@ -59,7 +59,7 @@ export default function TabsLayout() {
             <TabButton icon="humidor" label="Cigares" badge={badge.count} badgeOut={badge.out} />
           </TabTrigger>
           <AddButton />
-          <ScanButton />
+          <HumidorsButton />
           <TabTrigger name="journal" href="/journal" asChild>
             <TabButton icon="journal" label="Journal" />
           </TabTrigger>
@@ -131,23 +131,23 @@ function TabButton({ icon, label, badge = 0, badgeOut, isFocused, onPress, ...re
   );
 }
 
-/** Scan: same look as a tab, but opens the full-screen scanner (a pushed page, not a tab). */
-function ScanButton() {
+/** Humidors: same look as a tab, opens the humidor list (a pushed page, not a tab). */
+function HumidorsButton() {
   const narrow = useWindowDimensions().width < NARROW_MAX;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Scanner un cigare"
+      accessibilityLabel="Humidors"
       onPress={() => {
         tap();
-        router.push('/scan');
+        router.push('/humidor');
       }}
       style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}>
       <View style={[styles.iconWrap, narrow && { width: 40 }]}>
-        <Icon name="scan" size={22} color={colors.textMuted} />
+        <Icon name="humidor" size={22} color={colors.textMuted} />
       </View>
       <Text style={[styles.label, narrow && styles.labelNarrow]} numberOfLines={1}>
-        Scan
+        Humidors
       </Text>
     </Pressable>
   );
@@ -313,15 +313,15 @@ function SideActions() {
     <View style={[styles.sideFooter, collapsed && { alignItems: 'center' }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Scanner un cigare"
-        onPress={() => router.push('/scan')}
-        onHoverIn={(e) => show('Scanner un cigare', e.currentTarget)}
+        accessibilityLabel="Humidors"
+        onPress={() => router.push('/humidor')}
+        onHoverIn={(e) => show('Humidors', e.currentTarget)}
         onHoverOut={hide}
         style={({ pressed }) => [styles.sideCta, collapsed && styles.sideCtaCollapsed, pressed && { opacity: 0.85 }]}>
         <LinearGradient colors={gradients.brass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <View style={[styles.layer, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
-          <Icon name="scan" size={20} color={colors.onGold} fillOpacity={0.3} strokeWidth={2} />
-          {!collapsed && <Text style={styles.sideCtaText}>Scanner un cigare</Text>}
+          <Icon name="humidor" size={20} color={colors.onGold} fillOpacity={0.3} strokeWidth={2} />
+          {!collapsed && <Text style={styles.sideCtaText}>Humidors</Text>}
         </View>
       </Pressable>
       <Pressable
