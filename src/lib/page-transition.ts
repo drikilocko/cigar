@@ -20,7 +20,7 @@ import { isMorphing } from '@/lib/hero-morph';
  * Direction: back intents (Retour / GO_BACK / POP / browser back to the previous page) = back;
  * between tab roots it follows the tab order (Accueil · Cigares · Journal: to the right =
  * forward); leaving a page for a tab root = back; anything else = forward. Same tab → nothing.
- * Tab ↔ tab: the tab bar and wallet dock get their own view-transition-name so they stay put;
+ * Tab ↔ tab: the tab bar gets its own view-transition-name so it stays put;
  * page ↔ tab root: they belong to their page and slide with it (like iOS). The desktop
  * sidebar is always static.
  * Skipped: modals/sheets (own motion), hero morph and swipe-back (they already move the page),
@@ -37,9 +37,15 @@ const TABS = ['/', '/cigares', '/journal'];
 const MODALS = /^\/(add|item\/new|log\/new|humidor\/new|onboarding)(\/|$|\?)/;
 const BACK_ACTIONS = new Set(['GO_BACK', 'POP', 'POP_TO_TOP']);
 
+// No space before `::view-transition-*`: those pseudos hang off <html> itself, and Safari does not
+// match `html[data-pt] ::view-…` (it then kept the UA `plus-lighter` blend → a bright band where the
+// two pages overlap). `::view-transition` gets the app black so nothing uncovered ever shows white.
+// Tab bar / sidebar never move: no group animation (the UA one ticks width/height on the main
+// thread every frame) and no cross-fade — the live new bar is shown as is.
 const CSS = `
-::view-transition-group(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
-html[data-pt] ::view-transition-old(root),html[data-pt] ::view-transition-new(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both;mix-blend-mode:normal;will-change:transform,opacity}
+::view-transition-group(root){animation:none}
+::view-transition{background:#000}
+html[data-pt]::view-transition-old(root),html[data-pt]::view-transition-new(root){animation-duration:${DUR}ms;animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both;mix-blend-mode:normal}
 html[data-pt=fwd]::view-transition-old(root){animation-name:pt-out-left}
 html[data-pt=fwd]::view-transition-new(root){animation-name:pt-in-right}
 html[data-pt=back]::view-transition-old(root){animation-name:pt-out-right;z-index:1}
@@ -51,9 +57,10 @@ html[data-pt=none]::view-transition-old(root){display:none}
 @keyframes pt-out-right{to{transform:translate3d(100%,0,0)}}
 @keyframes pt-in-left{from{transform:translate3d(-30%,0,0);opacity:.5}}
 html[data-pt-bars] #pt-tabbar{view-transition-name:pt-tabbar}
-html[data-pt-bars] *:has(+ #pt-tabbar){view-transition-name:pt-dock}
 #pt-sidebar{view-transition-name:pt-sidebar}
-::view-transition-group(pt-tabbar),::view-transition-group(pt-sidebar),::view-transition-group(pt-dock){animation-duration:${DUR}ms;z-index:2}
+::view-transition-group(pt-tabbar),::view-transition-group(pt-sidebar){animation:none;z-index:2}
+::view-transition-old(pt-tabbar),::view-transition-old(pt-sidebar){display:none}
+::view-transition-new(pt-tabbar),::view-transition-new(pt-sidebar){animation:none}
 `;
 
 const path = () => window.location.pathname;
@@ -167,11 +174,15 @@ function run(orig: RoutingQueueApi['enqueue'], intent: Intent) {
   const from = pop ? popFrom : path();
   const html = document.documentElement;
   html.dataset.pt = 'none';
-  // Both pages carry the phone tab bar → keep it (and the dock) static.
+  // Both pages carry the phone tab bar → keep it static.
   const target = intent.type === 'NAVIGATE_TO_HREF' ? intent.payload.href.split('?')[0] : intent.type === 'BROWSER_HISTORY_CHANGED' ? path() : '';
   if (isTab(from) && (intent.type === 'COMPUTED_ACTION' || isTab(target))) html.dataset.ptBars = '1';
-  const before = visibleBlocks();
+  // Measured in the callback, not here: right after the old page's capture, layout is clean so
+  // this costs nothing, whereas in the tap handler it forced a full style + layout pass
+  // (~170 ms on a low-end phone) before the transition could even start.
+  let before = new Set<Element>();
   const vt = (document as Document & { startViewTransition: (cb: () => Promise<void>) => { finished: Promise<void> } }).startViewTransition(async () => {
+    before = visibleBlocks();
     orig(intent);
     const t0 = performance.now();
     // Rendering is frozen while this callback runs: poll fast (4 ms), never in 34 ms ticks,
