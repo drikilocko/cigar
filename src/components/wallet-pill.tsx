@@ -51,7 +51,7 @@ export function useWalletStats() {
       .map((item) => ({ item, value: valueOf(item), count: stockOf(item) }))
       .filter((r) => r.value > 0)
       .sort((a, b) => b.value - a.value)
-      .slice(0, 5);
+      .slice(0, 3);
     return { value, count, refs, added, byHumidor, top, empty: items.length === 0 };
   }, [items, humidors]);
 }
@@ -337,11 +337,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
 
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
-            <Text style={styles.caption}>Valeur de la cave</Text>
             <Text style={styles.big} numberOfLines={1} adjustsFontSizeToFit>{money(shown, currency)}</Text>
-            <Text style={styles.heroSub}>
-              Prix d’achat des cigares en stock
-            </Text>
             {s.added > 0 && (
               <View style={styles.trend}>
                 <Text style={styles.trendText}>+{money(s.added, currency)}</Text>
@@ -505,19 +501,10 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: fonts.display, fontSize: 22, color: colors.text },
   close: { width: 34, height: 34, borderRadius: 17, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
   closeX: { fontFamily: fonts.semibold, fontSize: 20, lineHeight: 22, color: colors.text },
-  body: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.xl },
-  hero: {
-    alignItems: 'center',
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
-    borderCurve: 'continuous',
-    backgroundColor: 'rgba(230,186,108,0.07)',
-    ...brassRim,
-    borderColor: 'rgba(230,186,108,0.22)',
-  },
+  body: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.xxl },
+  hero: { alignItems: 'center', paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   caption: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textFaint },
-  big: { fontFamily: fonts.display, fontSize: 42, lineHeight: 50, letterSpacing: -1, color: colors.gold, marginTop: 4, fontVariant: ['tabular-nums'] },
+  big: { fontFamily: fonts.display, fontSize: 46, lineHeight: 54, letterSpacing: -1.2, color: colors.gold, fontVariant: ['tabular-nums'] },
   heroSub: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.textMuted, textAlign: 'center' },
   trend: {
     flexDirection: 'row',

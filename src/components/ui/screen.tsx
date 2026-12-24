@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewProps } from 'react-native';
+import { Children, isValidElement, useRef, useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Measure, WalletPill } from '@/components/wallet-pill';
-import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
-import { colors, spacing, TAB_BAR_CLEARANCE } from '@/theme';
+import { DESKTOP_GUTTER, PAGE_GUTTER, useIsDesktop } from '@/lib/layout';
+import { useSmoothScroll } from '@/lib/smooth-scroll';
+import { colors, spacing, TAB_BAR_CLEARANCE, type } from '@/theme';
 
 import { IconButton, T } from './primitives';
+import { Reveal, RevealText } from './reveal';
 
 /**
  * Standard page container: dark background, safe-area aware, scrollable.
@@ -21,6 +23,7 @@ export function Screen({
   contentStyle,
   fullBleed = false,
   overlay,
+  reveal = true,
   ...rest
 }: {
   children: ReactNode;
@@ -32,22 +35,41 @@ export function Screen({
   /** Fixed on screen above the scrolling content (e.g. a back pill that stays visible). */
   overlay?: ReactNode;
   contentStyle?: ScrollViewProps['contentContainerStyle'];
+  /** Fade/rise each direct child into view (sticky header children are never wrapped). Default true. */
+  reveal?: boolean;
 } & Omit<ScrollViewProps, 'children'>) {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   // Desktop: no bottom tab bar (sidebar instead), full width with ~1 cm gutters.
   const bottom = (tabs && !desktop ? TAB_BAR_CLEARANCE : spacing.xxxl) + insets.bottom;
   const wide = desktop ? styles.contentDesktop : null;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useSmoothScroll(scrollRef);
+  // Same indexing as ScrollView's stickyHeaderIndices (null children dropped).
+  const sticky = new Set(rest.stickyHeaderIndices ?? []);
+  const body =
+    scroll && reveal
+      ? Children.toArray(children).map((c, i) =>
+          sticky.has(i) || !isValidElement(c) ? (
+            c
+          ) : (
+            <Reveal key={c.key ?? i} index={i < 8 ? i : 0}>
+              {c}
+            </Reveal>
+          ),
+        )
+      : children;
   return (
     <View style={[styles.root, { paddingTop: header || fullBleed ? 0 : insets.top }]}>
       {header}
       {scroll ? (
         <ScrollView
           {...rest}
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.content, wide, { paddingBottom: bottom }, contentStyle]}>
-          {children}
+          {body}
         </ScrollView>
       ) : (
         <View style={[styles.content, wide, { flex: 1, paddingBottom: 0 }]}>{children}</View>
@@ -70,13 +92,13 @@ export function TopBar({ title, right, onBack }: { title?: string; right?: React
   const [barW, setBarW] = useState(0);
   const [titleW, setTitleW] = useState(0);
   const [rightW, setRightW] = useState(0);
-  const padH = desktop ? DESKTOP_GUTTER - 4 : spacing.lg;
+  const padH = desktop ? DESKTOP_GUTTER - 4 : PAGE_GUTTER;
   // back (40) + gap · title · gap · [pill · gap(8)] · right
   const budget = barW ? barW - padH * 2 - 40 - spacing.md - titleW - spacing.md - (right ? rightW + spacing.sm : 0) - 4 : -1;
   return (
     <View
       onLayout={w(setBarW)}
-      style={[styles.topBar, { paddingTop: insets.top + spacing.sm }, desktop && { paddingHorizontal: padH }]}>
+      style={[styles.topBar, { paddingTop: insets.top + spacing.sm, paddingHorizontal: padH }]}>
       <IconButton
         icon="chevron-back"
         label="Retour"
@@ -113,7 +135,7 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
   return (
     <View style={styles.pageTitle} onLayout={w(setRowW)}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T variant="hero" style={narrow && styles.heroNarrow}>{title}</T>
+        <RevealText style={[type.hero, narrow && styles.heroNarrow]}>{title}</RevealText>
       </View>
       <Measure onWidth={setTitleW}>
         <T variant="hero" style={narrow && styles.heroNarrow}>{title}</T>
@@ -132,12 +154,11 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: spacing.xl, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  content: { paddingHorizontal: PAGE_GUTTER, width: '100%', maxWidth: 720, alignSelf: 'center' },
   contentDesktop: { paddingHorizontal: DESKTOP_GUTTER, maxWidth: '100%', alignSelf: 'stretch' },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
     gap: spacing.md,
     backgroundColor: colors.bg,
@@ -151,7 +172,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     marginTop: spacing.lg,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.xl,
     gap: spacing.md,
   },
 });

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { backOr, useGutter } from '@/components/discover';
 import { RankedRow } from '@/components/discover/ranked-row';
-import { Chip, Screen, Segmented, StickyBar, T, TopBar } from '@/components/ui';
+import { Chip, Screen, Segmented, StickyBar, TopBar } from '@/components/ui';
 import { STRENGTH_GROUPS, topRated } from '@/data/cigar-facts';
 import { useStore } from '@/store';
 import { spacing } from '@/theme';
@@ -21,11 +21,7 @@ export default function TopRated() {
   );
 
   return (
-    <Screen header={<TopBar title="Les mieux notés" onBack={backOr('/tools')} />} stickyHeaderIndices={[1]}>
-      <View style={{ gap: 4, marginTop: spacing.md, marginBottom: spacing.md }}>
-        <T variant="h1">Classement</T>
-        <T variant="bodyMuted">Selon les notes de la communauté.</T>
-      </View>
+    <Screen header={<TopBar title="Les mieux notés" onBack={backOr('/tools')} />} stickyHeaderIndices={[0]}>
       <StickyBar>
         <Segmented
           options={[
@@ -41,7 +37,7 @@ export default function TopRated() {
           ))}
         </ScrollView>
       </StickyBar>
-      <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+      <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
         {list.map((x, i) => (
           <RankedRow
             key={x.c.id}

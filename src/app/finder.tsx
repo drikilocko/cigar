@@ -87,7 +87,7 @@ export default function Finder() {
           </View>
         }>
         {step === 0 && (
-          <StepHead title="Que cherchez-vous ?" body="Découvrir de nouveaux cigares, ou choisir parmi ceux que vous possédez déjà.">
+          <StepHead title="Que cherchez-vous ?">
             <OptionCard
               title="Nouveaux cigares à essayer"
               body="Des références du catalogue absentes de votre cave"
@@ -116,7 +116,7 @@ export default function Finder() {
         )}
 
         {step === 1 && (
-          <StepHead title="Quelle force ?" body="Choisissez une ou plusieurs intensités. Facultatif.">
+          <StepHead title="Quelle force ?" body="Facultatif.">
             {FORCES.map((f) => (
               <OptionCard
                 key={f.key}
@@ -131,18 +131,17 @@ export default function Finder() {
         )}
 
         {step === 2 && (
-          <StepHead title="Quelles saveurs ?" body="Sélectionnez les arômes que vous aimez. Deux ou trois suffisent.">
+          <StepHead title="Quelles saveurs ?" body="Deux ou trois suffisent.">
             <View style={styles.wrap}>
               {FLAVORS.map((f) => (
                 <Chip key={f} label={f} selected={flavors.includes(f)} onPress={() => setFlavors((x) => toggle(x, f))} />
               ))}
             </View>
-            {flavors.length > 0 && <T variant="small">{flavors.length} saveur{flavors.length > 1 ? 's' : ''} sélectionnée{flavors.length > 1 ? 's' : ''}</T>}
           </StepHead>
         )}
 
         {step === 3 && (
-          <StepHead title="Combien de temps ?" body="La durée dépend surtout du format. Facultatif.">
+          <StepHead title="Combien de temps ?" body="Facultatif.">
             {DURATIONS.map((d) => (
               <OptionCard
                 key={d.key}
@@ -190,13 +189,6 @@ export default function Finder() {
             ) : (
               results.map((r, i) => <ResultCard key={r.c.key} r={r} top={i === 0} />)
             )}
-            {results.length > 0 && (
-              <T variant="small" style={{ textAlign: 'center', marginTop: spacing.xs }}>
-                {source === 'cave'
-                  ? 'Touchez un cigare pour voir sa fiche, ou « Je le fume » pour le noter.'
-                  : 'Touchez un cigare pour voir sa fiche et l’ajouter à votre cave.'}
-              </T>
-            )}
           </View>
         )}
       </Screen>
@@ -228,11 +220,11 @@ export default function Finder() {
   );
 }
 
-function StepHead({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+function StepHead({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
   return (
     <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
       <T variant="h1">{title}</T>
-      <T variant="bodyMuted" style={{ marginBottom: spacing.sm }}>{body}</T>
+      {!!body && <T variant="bodyMuted" style={{ marginBottom: spacing.sm }}>{body}</T>}
       {children}
     </View>
   );

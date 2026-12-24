@@ -11,8 +11,8 @@ import { colors, fonts, radius, spacing } from '@/theme';
 import type { ListKind } from '@/types';
 
 const TABS: { key: ListKind; label: string; empty: string }[] = [
-  { key: 'favorites', label: 'Favoris', empty: 'Touchez le cœur sur n’importe quel cigare pour le retrouver ici.' },
-  { key: 'wishlist', label: 'Envies', empty: 'Ajoutez les cigares à essayer depuis leur fiche (« Liste d’envies »).' },
+  { key: 'favorites', label: 'Favoris', empty: 'Touchez ♥ sur un cigare.' },
+  { key: 'wishlist', label: 'Envies', empty: 'Ajoutez-en depuis une fiche cigare.' },
 ];
 
 /** Favorites + wishlist in one place, one tap from the sidebar / home / discover. */
@@ -77,7 +77,7 @@ export default function FavoritesScreen() {
           </Pressable>
         </View>
       ) : (
-        <View style={{ marginTop: spacing.lg }}>
+        <View style={{ marginTop: spacing.xl }}>
           <CatalogGrid
             cigars={cigars}
             currency={currency}
@@ -108,7 +108,7 @@ export default function FavoritesScreen() {
 }
 
 const styles = StyleSheet.create({
-  seg: { gap: spacing.sm, paddingVertical: 2 },
+  seg: { gap: spacing.sm, paddingVertical: 2, marginTop: spacing.sm },
   segBtn: {
     flexDirection: 'row',
     alignItems: 'center',

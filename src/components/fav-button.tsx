@@ -62,9 +62,10 @@ const styles = StyleSheet.create({
   btn: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(15,11,8,0.55)',
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(15,11,8,0.42)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(246,236,223,0.18)',
+    borderColor: 'rgba(246,236,223,0.10)',
   },
   corner: { position: 'absolute', top: 8, left: 8, zIndex: 3 },
   on: { backgroundColor: 'rgba(233,120,74,0.18)', borderColor: 'rgba(233,120,74,0.55)' },

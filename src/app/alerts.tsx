@@ -48,19 +48,14 @@ export default function AlertsScreen() {
   return (
     <View style={{ flex: 1 }}>
     <Screen header={<TopBar title="Alertes de stock" onBack={() => (router.canGoBack() ? router.back() : router.replace('/cellar'))} />}>
-      {/* Summary */}
+      {/* Summary — one line, no box */}
       <View style={styles.summary}>
         <View style={[styles.sumIcon, triggered.length > 0 && { backgroundColor: colors.emberSoft }]}>
           <Icon name="bell" size={22} color={triggered.length ? colors.ember : colors.gold} active />
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T variant="h3">
-            {triggered.length === 0 ? 'Tout est en stock' : `${triggered.length} cigare${triggered.length > 1 ? 's' : ''} à racheter`}
-          </T>
-          <T variant="small" style={{ color: colors.textMuted }}>
-            {list.length} alerte{list.length > 1 ? 's' : ''} · prévenu quand le stock atteint le seuil
-          </T>
-        </View>
+        <T variant="h3" style={{ flex: 1, minWidth: 0 }}>
+          {triggered.length === 0 ? 'Tout est en stock' : `${triggered.length} cigare${triggered.length > 1 ? 's' : ''} à racheter`}
+        </T>
       </View>
 
       <Pressable
@@ -79,10 +74,7 @@ export default function AlertsScreen() {
         <View style={styles.block}>
           {withoutAlert.length > 0 && (
             <View style={styles.pickHead}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T variant="label" numberOfLines={1}>Seuil d’alerte</T>
-                <T variant="small" numberOfLines={2} style={{ color: colors.textMuted }}>À {threshold} ou moins</T>
-              </View>
+              <T variant="label" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>Seuil d’alerte</T>
               <Stepper value={threshold} onChange={setPickThreshold} min={0} max={99} size="sm" label="Seuil d’alerte" />
             </View>
           )}
@@ -140,17 +132,12 @@ export default function AlertsScreen() {
           <T variant="h3" style={{ textAlign: 'center' }}>
             Aucune alerte
           </T>
-          <T variant="small" style={{ color: colors.textMuted, textAlign: 'center' }}>
-            Créez une alerte pour savoir quand racheter vos cigares préférés.
-          </T>
         </View>
       )}
 
       {triggered.length > 0 && (
         <View style={styles.block}>
-          <T variant="caption" style={styles.cap}>
-            À réapprovisionner
-          </T>
+          {/* No caption: the summary above already says "N cigares à racheter". */}
           {triggered.map((a) => (
             <AlertRow key={a.item.id} item={a.item} state={a.state} onSnack={snack.show} />
           ))}
@@ -219,9 +206,12 @@ function AlertRow({ item, state, onSnack }: { item: CollectionItem; state: Alert
           <T variant="small" numberOfLines={1} style={{ color: colors.textMuted }}>
             {item.line}
           </T>
-          <T variant="small" style={{ color: isTriggered(state) ? colors.ember : colors.textFaint, marginTop: 2 }}>
-            {meta.label || 'Surveillé'} · alerte à {threshold}
-          </T>
+          {/* "Épuisé" is already on the thumbnail badge: only say what it doesn't. */}
+          {(state === 'low' || muted) && (
+            <T variant="small" style={{ color: muted ? colors.textFaint : colors.ember, marginTop: 2 }}>
+              {meta.label}
+            </T>
+          )}
         </View>
         <Icon name="chevron" size={16} color={colors.textFaint} />
       </Pressable>
@@ -307,15 +297,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.lg, borderCurve: 'continuous',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    marginTop: spacing.md,
   },
   sumIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
   newBtn: {
-    marginTop: spacing.md,
+    marginTop: spacing.xl,
     height: 50,
     borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.gold,
@@ -325,7 +311,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   newTxt: { fontFamily: fonts.bold, fontSize: 14, color: colors.onGold },
-  block: { marginTop: spacing.xl, gap: spacing.sm },
+  block: { marginTop: spacing.xxl, gap: spacing.md },
   cap: { color: colors.textMuted, marginBottom: spacing.xs },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
   pickRow: {

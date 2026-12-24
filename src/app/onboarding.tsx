@@ -13,17 +13,17 @@ const SLIDES: { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'file-tray-stacked',
     title: 'Votre cave,\nenfin maîtrisée',
-    body: 'Chaque cigare, chaque lot, son temps de repos et sa valeur. Vos humidors sous contrôle.',
+    body: 'Stock, repos, valeur et humidors, au même endroit.',
   },
   {
     icon: 'flame',
     title: 'Chaque dégustation\nmérite un souvenir',
-    body: 'Notez saveurs, tirage et combustion. Le lieu est enregistré automatiquement.',
+    body: 'Une note, quelques saveurs : 30 secondes.',
   },
   {
     icon: 'sparkles',
     title: 'Le bon cigare,\nau bon moment',
-    body: "Selon votre temps et votre humeur, Vitola choisit dans votre cave ou vous fait découvrir.",
+    body: 'Selon votre temps et votre humeur.',
   },
 ];
 

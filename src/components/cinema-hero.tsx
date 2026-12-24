@@ -1,14 +1,18 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CigarArt } from '@/components/cigar-art';
 import { Glass } from '@/components/ui/glass';
+import { closeMorph, useEscapeBack, useHeroMorph } from '@/lib/hero-morph';
 import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
 import { colors, fonts, spacing, wrapperColors } from '@/theme';
 import type { WrapperShade } from '@/types';
+
+/** Page side padding on phones (mirrors the shared PAGE_GUTTER): the hero bleeds by exactly this much. */
+const PHONE_GUTTER = 14;
 
 /**
  * Edge-to-edge "landing" hero for detail pages: full-bleed photo (or large cigar art),
@@ -34,13 +38,17 @@ export type HeroImage = {
 export function HeroBack({ onPress }: { onPress: () => void }) {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
+  const self = useRef<ComponentRef<typeof View>>(null);
+  // Web: shrinks the hero back into the card it was opened from (plain back otherwise); Escape too.
+  useEscapeBack(onPress, self);
   return (
     <Pressable
+      ref={self}
       accessibilityRole="button"
       accessibilityLabel="Retour"
-      onPress={onPress}
+      onPress={() => closeMorph(onPress)}
       hitSlop={8}
-      style={({ pressed }) => [styles.back, { top: insets.top + spacing.md, left: desktop ? DESKTOP_GUTTER : spacing.xl }, pressed && { opacity: 0.8 }]}>
+      style={({ pressed }) => [styles.back, { top: insets.top + spacing.md, left: desktop ? DESKTOP_GUTTER : PHONE_GUTTER }, pressed && { opacity: 0.8 }]}>
       <Glass radius={22} strong />
       <Text style={styles.backText}>← RETOUR</Text>
     </Pressable>
@@ -78,14 +86,22 @@ export function CinemaHero({
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const desktop = useIsDesktop();
-  const gutter = desktop ? DESKTOP_GUTTER : spacing.xl;
+  const gutter = desktop ? DESKTOP_GUTTER : PHONE_GUTTER;
   const height = desktop ? 560 : Math.max(460, Math.min(winH * 0.72, 620));
   const [w, setW] = useState(0);
   const [index, setIndex] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
+  // Web: grows out of the tapped card (lib/hero-morph); no-op on deep links / native.
+  const wrapRef = useRef<ComponentRef<typeof View>>(null);
+  useHeroMorph(wrapRef);
   // Title scales with the viewport; long words stay on one line at 320 px.
   const longest = Math.max(...title.filter(Boolean).map((t) => t!.length));
-  const fontSize = Math.round(Math.min(desktop ? 84 : 64, Math.max(30, (Math.min(winW, 1100) - gutter * 2) / (longest * 0.62))));
+  // Room left of the side icon column (44 px + gap); the longest word is measured, not the whole line.
+  const longestWord = Math.max(...title.filter(Boolean).flatMap((t) => t!.split(/\s+/)).map((x) => x.length));
+  const avail = Math.min(winW, 1100) - gutter * 2 - (desktop ? 0 : 56);
+  const lineFit = avail / (longest * 0.62);
+  const wordFit = Math.min(avail / (longestWord * 0.64), desktop ? 56 : 40);
+  const fontSize = Math.round(Math.min(desktop ? 84 : 64, Math.max(24, lineFit, wordFit)));
   const tint = wrapperColors[shade] ?? colors.surfaceHigh;
   const i = Math.min(index, Math.max(0, images.length - 1));
   const cur = images[i];
@@ -107,7 +123,7 @@ export function CinemaHero({
   };
 
   return (
-    <View style={[styles.wrap, { height, marginHorizontal: -gutter }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+    <View ref={wrapRef} style={[styles.wrap, { height, marginHorizontal: -gutter }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       {images.length ? (
         <ScrollView
           ref={pager}
@@ -176,7 +192,7 @@ export function CinemaHero({
 
       <View pointerEvents="box-none" style={[styles.copy, { left: gutter, right: gutter + 56 }]}>
         <View pointerEvents="none" style={{ gap: spacing.md }}>
-          <Text style={[styles.title, { fontSize, lineHeight: Math.round(fontSize * 0.98) }]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.6}>
+          <Text style={[styles.title, { fontSize, lineHeight: Math.round(fontSize * 0.98) }]} numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.6}>
             {title.filter(Boolean).join('\n').toUpperCase()}
           </Text>
           {!!description && (

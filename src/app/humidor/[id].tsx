@@ -7,6 +7,7 @@ import { ChipGroup, Field, confirmAction, formStyles, notify, parseNum } from '@
 import { MoveSheet } from '@/components/cellar/move-sheet';
 import { QuickReading, readingText, sameAsLastLabel, saveReading, staleLabel } from '@/components/cellar/quick-reading';
 import { HumidityChart } from '@/components/cellar/humidity-chart';
+import { MoreToggle } from '@/components/more-toggle';
 import {
   Button,
   Card,
@@ -22,7 +23,7 @@ import {
 import { CigarList, CigarToolbar, buildRows, matchRow, sortRows, type CigarSort } from '@/components/cellar/cigar-list';
 import { useStickyList } from '@/components/cellar/list-tools';
 import { useSnackbar } from '@/components/undo-snackbar';
-import { money, relativeDays, shortDate } from '@/lib/format';
+import { money, shortDate } from '@/lib/format';
 import { isInRange, useStore, valueOf } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Humidor } from '@/types';
@@ -44,6 +45,7 @@ export default function HumidorDetail() {
   const [readingOpen, setReadingOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
   // Narrow phones (≤ 380 px): shorter labels so the wide-tracked captions never overflow their tiles.
   const narrow = useWindowDimensions().width < 380;
   const [draft, setDraft] = useState({ hMin: '', hMax: '', tMin: '', tMax: '', cap: '', name: '' });
@@ -175,14 +177,11 @@ export default function HumidorDetail() {
         <TopBar
           title={humidor.name}
           onBack={backToList}
-          right={<IconButton icon="trash-outline" tone="danger" label="Supprimer l’humidor" onPress={onDelete} />}
         />
       }>
       <View onLayout={onHeadLayout}>
-      <T variant="h1" style={{ marginTop: spacing.md }}>{humidor.name}</T>
-      <T variant="small" style={{ marginTop: 2 }}>
+      <T variant="small" style={{ marginTop: spacing.sm }}>
         {humidor.kind} · {count}/{humidor.capacity} cigares · {money(value, currency)}
-        {last && !stale ? ` · relevé ${relativeDays(last.at)}` : ''}
       </T>
       {stale && (
         <View style={styles.stale}>
@@ -196,23 +195,21 @@ export default function HumidorDetail() {
         <BigTile icon="water" label="Humidité" value={last ? `${last.humidity}%` : '—'} ok={humOk} range={`${humidor.targetHumidityMin}–${humidor.targetHumidityMax} %`} />
         <BigTile icon="thermometer" label={narrow ? 'Temp.' : 'Température'} value={last ? `${last.temperature}°C` : '—'} ok={tempOk} range={`${humidor.targetTempMin}–${humidor.targetTempMax} °C`} />
       </View>
-      {last && (
-        <View style={[styles.statusBar, { backgroundColor: allOk ? colors.successSoft : colors.emberSoft }]}>
-          <Ionicons name={allOk ? 'checkmark-circle' : 'warning'} size={18} color={allOk ? colors.success : colors.ember} />
-          <Text style={styles.statusText}>
-            {allOk ? 'Conditions idéales — dans la plage cible.' : 'Hors plage — ajustez l’humidification ou l’emplacement.'}
-          </Text>
+      {/* Only a problem deserves a sentence; "Dans la plage" is already on the tiles. */}
+      {last && !allOk && (
+        <View style={[styles.statusBar, { backgroundColor: colors.emberSoft }]}>
+          <Ionicons name="warning" size={18} color={colors.ember} />
+          <Text style={styles.statusText}>Ajustez l’humidification ou l’emplacement.</Text>
         </View>
       )}
 
       {/* Add reading — primary action: prefilled steppers, or one tap when nothing changed */}
       {readingOpen ? (
-        <Card style={{ marginTop: spacing.lg, gap: spacing.md }}>
-          <T variant="h3">Relevé du jour</T>
+        <Card style={{ marginTop: spacing.xl, gap: spacing.md }}>
           <QuickReading humidor={humidor} onSaved={onReadingSaved} onCancel={() => setReadingOpen(false)} />
         </Card>
       ) : (
-        <View style={[formStyles.actions, { marginTop: spacing.lg }]}>
+        <View style={[formStyles.actions, { marginTop: spacing.xl }]}>
           <Button label="Ajouter un relevé" icon="add" size="lg" onPress={() => setReadingOpen(true)} style={formStyles.actionLong} />
           {last && (
             <Button
@@ -233,17 +230,19 @@ export default function HumidorDetail() {
       )}
 
       {/* Chart */}
-      <SectionHeader title="Évolution de l’humidité" />
-      <Card>
-        <HumidityChart readings={chartReadings} min={humidor.targetHumidityMin} max={humidor.targetHumidityMax} />
-        <View style={styles.legend}>
-          <View style={[styles.legendSwatch, { backgroundColor: colors.successSoft, borderColor: colors.success }]} />
-          <T variant="small">Plage cible {humidor.targetHumidityMin}–{humidor.targetHumidityMax} %</T>
-        </View>
-      </Card>
+      {chartReadings.length > 1 && (
+        <>
+          <SectionHeader title="Humidité" />
+          <HumidityChart readings={chartReadings} min={humidor.targetHumidityMin} max={humidor.targetHumidityMax} />
+        </>
+      )}
+
+      <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Voir plus" />
+      {more && (
+        <>
 
       {/* Target range */}
-      <SectionHeader title="Réglages de l’humidor" action={editing ? undefined : 'Modifier'} onAction={startEdit} />
+      <SectionHeader title="Réglages" action={editing ? undefined : 'Modifier'} onAction={startEdit} />
       {editing ? (
         <Card style={{ gap: spacing.lg }}>
           <Field label="Nom" value={draft.name} onChangeText={(v) => setDraft((d) => ({ ...d, name: v }))} />
@@ -306,13 +305,14 @@ export default function HumidorDetail() {
         </>
       )}
 
+      <Button label="Supprimer l’humidor" icon="trash-outline" variant="ghost" onPress={onDelete} style={{ marginTop: spacing.xl }} />
+        </>
+      )}
+
       {/* Cigars inside */}
       <View style={styles.insideHead}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T variant="h3" numberOfLines={1}>{narrow ? 'À l’intérieur' : 'Cigares à l’intérieur'}</T>
-          <Text style={styles.insideTotal}>
-            {count} · {money(value, currency)}
-          </Text>
+          <T variant="h3" numberOfLines={1}>Cigares</T>
         </View>
         {inside.length > 0 && (
           <Button label="Déplacer" icon="swap-horizontal" variant="secondary" size="sm" onPress={() => setMoving(true)} />
@@ -325,7 +325,7 @@ export default function HumidorDetail() {
           <CigarToolbar
             query={query}
             onQuery={setQuery}
-            placeholder={narrow ? 'Rechercher' : 'Rechercher dans l’humidor'}
+            placeholder="Rechercher"
             sort={sort}
             onSort={(k) => {
               setSort(k);
@@ -334,19 +334,16 @@ export default function HumidorDetail() {
             reverse={reverse}
             onReverse={() => setReverse((r) => !r)}
           />
-        ) : (
-          <T variant="small">Aucun cigare dans cet humidor pour l’instant.</T>
-        )}
+        ) : null}
       </StickyBar>
 
       {inside.length === 0 ? (
         <Card onPress={addCigar} style={{ marginTop: spacing.md }}>
-          <T variant="label">Ajouter un cigare dans cet humidor</T>
-          <T variant="small" style={{ marginTop: 4 }}>Appuyez ici : il sera rangé dans « {humidor.name} ».</T>
+          <T variant="label">Ajouter un cigare ici</T>
         </Card>
       ) : rows.length === 0 ? (
         <View style={{ alignItems: 'center' }}>
-          <EmptyState icon="search-outline" title="Aucun résultat" body="Aucun cigare ne correspond à cette recherche." />
+          <EmptyState icon="search-outline" title="Aucun résultat" body="Essayez un autre nom." />
           <Button label="Tout afficher" icon="refresh" variant="secondary" onPress={() => setQuery('')} />
         </View>
       ) : (
@@ -383,26 +380,27 @@ function BigTile({
         <T variant="caption" numberOfLines={1} style={{ flexShrink: 1 }}>{label}</T>
       </View>
       <Text style={styles.bigValue} numberOfLines={1}>{value}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      {/* One line: the dot colour says in / out of range, the text says the target. */}
+      <View
+        accessible
+        accessibilityLabel={`${ok === undefined ? 'Aucun relevé' : ok ? 'Dans la plage' : 'Hors plage'}, cible ${range}`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <View style={[styles.dot, { backgroundColor: tone }]} />
-        <T variant="small" style={{ color: tone, flexShrink: 1 }}>
-          {ok === undefined ? 'Aucun relevé' : ok ? 'Dans la plage' : 'Hors plage'}
+        <T variant="small" numberOfLines={1} style={{ color: ok === false ? colors.ember : colors.textMuted, flexShrink: 1 }}>
+          {range}
         </T>
       </View>
-      <T variant="small" style={{ color: colors.textFaint }}>Cible {range}</T>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xl },
+  tiles: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xxl },
   bigTile: { flex: 1, minWidth: 0, gap: 6, backgroundColor: '#211B14', borderColor: '#3A2E1E' },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   bigValue: { fontFamily: fonts.display, fontSize: 38, lineHeight: 46, color: colors.text },
   statusBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderCurve: 'continuous', marginTop: spacing.md },
   statusText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
-  legendSwatch: { width: 14, height: 10, borderRadius: 3, borderCurve: 'continuous', borderWidth: 1 },
   rangeCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   rangeValue: { fontFamily: fonts.bold, fontSize: 20, color: colors.text, marginTop: 4 },
   divider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.border },
@@ -410,7 +408,6 @@ const styles = StyleSheet.create({
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   dot: { width: 8, height: 8, borderRadius: 4 },
   insideHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl, marginBottom: spacing.sm },
-  insideTotal: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold, marginTop: 2 },
   stale: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: spacing.sm, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.emberSoft },
   staleText: { fontFamily: fonts.semibold, fontSize: 11.5, color: colors.ember },
 });

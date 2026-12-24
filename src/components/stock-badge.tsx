@@ -19,6 +19,7 @@ export function StockBadge({
   item,
   corner = true,
   compact,
+  alertOnly,
   style,
 }: {
   item: CollectionItem;
@@ -26,6 +27,8 @@ export function StockBadge({
   corner?: boolean;
   /** Count only (no label), for small thumbnails. */
   compact?: boolean;
+  /** The count is already shown nearby (card stepper): render only a triggered alert. */
+  alertOnly?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const n = stockOf(item);
@@ -33,6 +36,9 @@ export function StockBadge({
   const m = ALERT_META[state];
   const triggered = state === 'low' || state === 'out';
   const label = state === 'out' ? 'Épuisé' : compact || !triggered ? null : 'Stock bas';
+  if (alertOnly && !triggered) return null;
+  // Count already visible: a low-stock alert is just the ember bell, sold out is the "Épuisé" pill.
+  const bare = !!alertOnly;
 
   return (
     <View
@@ -41,7 +47,7 @@ export function StockBadge({
       {state !== 'none' && (
         <Icon name={state === 'muted' ? 'bellOff' : 'bell'} size={12} color={triggered ? m.fg : state === 'ok' ? colors.success : colors.textMuted} strokeWidth={2} fillOpacity={triggered ? 0.35 : 0.2} />
       )}
-      {state === 'out' && !compact ? null : <Text style={[styles.num, { color: triggered ? m.fg : colors.text }]}>{n}</Text>}
+      {(state === 'out' && !compact) || bare ? null : <Text style={[styles.num, { color: triggered ? m.fg : colors.text }]}>{n}</Text>}
       {label && <Text style={[styles.label, { color: m.fg }]}>{label}</Text>}
     </View>
   );

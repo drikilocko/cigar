@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   Button,
@@ -17,11 +17,10 @@ import {
 } from '@/components/ui';
 import { CigarList, CigarToolbar, buildRows, matchRow, sortRows, type CigarRow, type CigarSort } from '@/components/cellar/cigar-list';
 import { useStickyList } from '@/components/cellar/list-tools';
-import { QuickReading, readingAgeDays, staleLabel } from '@/components/cellar/quick-reading';
+import { QuickReading, staleLabel } from '@/components/cellar/quick-reading';
 import { useSnackbar, type Snack } from '@/components/undo-snackbar';
 import { alertState, isTriggered, useStockAlerts } from '@/lib/alerts';
-import { money } from '@/lib/format';
-import { isInRange, latestReading, stockOf, useStore, valueOf } from '@/store';
+import { isInRange, latestReading, stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CollectionItem, Humidor, HumidorReading } from '@/types';
 
@@ -39,9 +38,7 @@ export default function Cellar() {
   const humidors = useStore((s) => s.humidors);
   const readings = useStore((s) => s.readings);
   const logs = useStore((s) => s.logs);
-  const currency = useStore((s) => s.settings.currency);
 
-  const narrow = useWindowDimensions().width < 400;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<string>('all'); // all | ready | empty | low | humidor id
   const alertCount = useStockAlerts().triggered.length;
@@ -52,16 +49,6 @@ export default function Cellar() {
   useEffect(() => {
     if (!['all', 'ready', 'empty', 'low'].includes(filter) && !humidors.some((h) => h.id === filter)) setFilter('all');
   }, [filter, humidors]);
-
-  const summary = useMemo(() => {
-    let count = 0;
-    let value = 0;
-    for (const i of items) {
-      count += stockOf(i);
-      value += valueOf(i);
-    }
-    return { count, value };
-  }, [items]);
 
   const allRows = useMemo(() => buildRows(items, logs), [items, logs]);
   const rows = useMemo<CigarRow[]>(() => {
@@ -98,7 +85,6 @@ export default function Cellar() {
       <View onLayout={onHeadLayout}>
         <PageTitle
           title="Ma cave"
-          subtitle={`${summary.count} cigare${summary.count > 1 ? 's' : ''} · ${money(summary.value, currency)}`}
           right={
             <IconButton
               icon="add"
@@ -113,8 +99,8 @@ export default function Cellar() {
       <StickyBar>
         <Segmented
           options={[
-            { key: 'cigars', label: `Cigares${items.length ? ` · ${summary.count}` : ''}` },
-            { key: 'humidors', label: `Humidors${humidors.length ? ` · ${humidors.length}` : ''}` },
+            { key: 'cigars', label: 'Cigares' },
+            { key: 'humidors', label: 'Humidors' },
           ]}
           value={tab}
           onChange={changeTab}
@@ -123,7 +109,7 @@ export default function Cellar() {
           <CigarToolbar
             query={query}
             onQuery={setQuery}
-            placeholder={narrow ? 'Rechercher' : 'Rechercher dans ma cave'}
+            placeholder="Rechercher"
             sort={sort}
             onSort={(k) => {
               setSort(k);
@@ -140,16 +126,11 @@ export default function Cellar() {
                 style={styles.chipScroller}
                 contentContainerStyle={styles.chipRow}>
                 <Chip label="Tous" selected={filter === 'all'} onPress={() => setFilter('all')} />
-                <Chip
-                  icon="notifications-outline"
-                  label={alertCount ? `Stock bas · ${alertCount}` : 'Stock bas'}
-                  selected={filter === 'low'}
-                  onPress={() => setFilter('low')}
-                />
+                <Chip label="Stock bas" selected={filter === 'low'} onPress={() => setFilter('low')} />
                 {humidors.map((h) => (
-                  <Chip key={h.id} icon="cube-outline" label={h.name} selected={filter === h.id} onPress={() => setFilter(h.id)} />
+                  <Chip key={h.id} label={h.name} selected={filter === h.id} onPress={() => setFilter(h.id)} />
                 ))}
-                <Chip icon="time-outline" label="Prêts (30 j+)" selected={filter === 'ready'} onPress={() => setFilter('ready')} />
+                <Chip label="Prêts" selected={filter === 'ready'} onPress={() => setFilter('ready')} />
                 <Chip label="Épuisés" selected={filter === 'empty'} onPress={() => setFilter('empty')} />
               </ScrollView>
             }
@@ -197,7 +178,7 @@ function CigarsView({
       <EmptyState
         icon="file-tray-stacked-outline"
         title="Votre cave est vide"
-        body="Ajoutez vos cigares pour suivre leur stock, leur temps de repos et leur valeur."
+        body="Ajoutez votre premier cigare."
         action="Ajouter un cigare"
         onAction={() => router.push('/item/new')}
       />
@@ -206,7 +187,7 @@ function CigarsView({
   if (rows.length === 0) {
     return (
       <View style={{ alignItems: 'center' }}>
-        <EmptyState icon="search-outline" title="Aucun résultat" body="Aucun cigare ne correspond à cette recherche ou ce filtre." />
+        <EmptyState icon="search-outline" title="Aucun résultat" body="Essayez un autre filtre." />
         {filtered && <Button label="Tout afficher" icon="refresh" variant="secondary" onPress={onReset} />}
       </View>
     );
@@ -246,7 +227,7 @@ function HumidorsView({
       <EmptyState
         icon="cube-outline"
         title="Aucun humidor"
-        body="Créez un humidor pour suivre l'humidité, la température et ranger vos cigares."
+        body="Suivez l’humidité de vos cigares."
         action="Nouvel humidor"
         onAction={() => router.push('/humidor/new')}
       />
@@ -257,7 +238,6 @@ function HumidorsView({
       {rows.slice(0, limit).map((r) => (
         <HumidorCard key={r.h.id} row={r} onSnack={onSnack} />
       ))}
-      <Button label="Nouvel humidor" icon="add" variant="secondary" onPress={() => router.push('/humidor/new')} />
     </View>
   );
 }
@@ -265,48 +245,34 @@ function HumidorsView({
 const HumidorCard = memo(function HumidorCard({ row, onSnack }: { row: HRow; onSnack: (s: Snack) => void }) {
   const { h, count, reading, ok } = row;
   const [quick, setQuick] = useState(false);
-  const status = !reading
-    ? { label: 'Aucun relevé', fg: colors.textMuted, bg: colors.surfaceHigh }
-    : ok
-      ? { label: 'Dans la plage', fg: colors.success, bg: colors.successSoft }
-      : { label: 'Hors plage', fg: colors.ember, bg: colors.emberSoft };
+  const tone = !reading ? colors.textFaint : ok ? colors.success : colors.ember;
   const fill = h.capacity > 0 ? Math.min(1, count / h.capacity) : 0;
-  // Narrow phones: the status pill moves under the name so the name keeps the full width.
-  const stacked = useWindowDimensions().width < 400;
   const stale = staleLabel(reading);
-  const age = readingAgeDays(reading);
-  const pill = (
-    <View style={[styles.status, { backgroundColor: status.bg }, stacked && { alignSelf: 'flex-start', marginTop: 6 }]}>
-      <Text style={[styles.statusText, { color: status.fg }]} numberOfLines={1}>{status.label}</Text>
-    </View>
-  );
+  // Only a problem is worth words: out of range, stale or never measured. In range = a green dot.
+  const warn = !reading ? 'Jamais relevé' : stale ?? (!ok ? 'Hors plage' : undefined);
   return (
     <Card padded={false}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Ouvrir ${h.name}`}
+        accessibilityLabel={`Ouvrir ${h.name}${reading ? `, ${reading.humidity} % d’humidité, ${ok ? 'dans la plage' : 'hors plage'}` : ''}`}
         onPress={() => router.push({ pathname: '/humidor/[id]', params: { id: h.id } })}
         style={({ pressed }) => [styles.hBody, pressed && { opacity: 0.85 }]}>
         <View style={styles.hHead}>
-          <View style={styles.hIcon}>
-            <Ionicons name="cube" size={20} color={colors.gold} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T variant="h3" numberOfLines={2}>{h.name}</T>
-            <T variant="small">
-              {h.kind} · {count}/{h.capacity} cigares
-            </T>
-            {stacked && pill}
-          </View>
-          {!stacked && pill}
-        </View>
-        <View style={styles.capacityTrack}>
-          <View style={[styles.capacityFill, { width: `${fill * 100}%` }]} />
+          <View style={[styles.dot, { backgroundColor: tone }]} />
+          <T variant="h3" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>{h.name}</T>
+          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
         </View>
         <View style={styles.hMetrics}>
           <Metric icon="water-outline" value={reading ? `${reading.humidity}%` : '—'} label="Humidité" />
           <Metric icon="thermometer-outline" value={reading ? `${reading.temperature}°C` : '—'} label="Température" />
-          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+        </View>
+        <View style={styles.capacityRow}>
+          <View style={styles.capacityTrack}>
+            <View style={[styles.capacityFill, { width: `${fill * 100}%` }]} />
+          </View>
+          <Text style={styles.capacityText} accessibilityLabel={`${count} cigares sur ${h.capacity}`}>
+            {count}/{h.capacity}
+          </Text>
         </View>
       </Pressable>
       <View style={styles.hFoot}>
@@ -324,9 +290,8 @@ const HumidorCard = memo(function HumidorCard({ row, onSnack }: { row: HRow; onS
           />
         ) : (
           <View style={styles.hFootRow}>
-            <Ionicons name="time-outline" size={15} color={stale || !reading ? colors.ember : colors.textFaint} />
-            <Text style={[styles.hFootText, (stale || !reading) && { color: colors.ember }]} numberOfLines={1}>
-              {!reading ? 'Jamais relevé' : stale ?? (age === 0 ? 'Relevé aujourd’hui' : 'Relevé hier')}
+            <Text style={[styles.hFootText, !!warn && { color: colors.ember }]} numberOfLines={1}>
+              {warn ?? ''}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -334,7 +299,7 @@ const HumidorCard = memo(function HumidorCard({ row, onSnack }: { row: HRow; onS
               hitSlop={6}
               onPress={() => setQuick(true)}
               style={({ pressed }) => [styles.quickBtn, pressed && { opacity: 0.75 }]}>
-              <Ionicons name="water" size={14} color={colors.onGold} />
+              <Ionicons name="water" size={14} color={colors.gold} />
               <Text style={styles.quickText}>Relevé</Text>
             </Pressable>
           </View>
@@ -346,12 +311,9 @@ const HumidorCard = memo(function HumidorCard({ row, onSnack }: { row: HRow; onS
 
 function Metric({ icon, value, label }: { icon: 'water-outline' | 'thermometer-outline'; value: string; label: string }) {
   return (
-    <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <Ionicons name={icon} size={20} color={colors.gold} />
-      <View style={{ flexShrink: 1, minWidth: 0 }}>
-        <Text style={styles.metricValue} numberOfLines={1}>{value}</Text>
-        <T variant="small" numberOfLines={1}>{label}</T>
-      </View>
+    <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }} accessibilityLabel={`${label} ${value}`}>
+      <Ionicons name={icon} size={18} color={colors.textMuted} />
+      <Text style={styles.metricValue} numberOfLines={1}>{value}</Text>
     </View>
   );
 }
@@ -359,32 +321,27 @@ function Metric({ icon, value, label }: { icon: 'water-outline' | 'thermometer-o
 const styles = StyleSheet.create({
   chipScroller: { marginHorizontal: -spacing.xl },
   chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl },
-  grid: { gap: spacing.md, marginTop: spacing.md },
-  hBody: { padding: spacing.lg, paddingBottom: spacing.md },
-  hFoot: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
+  grid: { gap: spacing.lg, marginTop: spacing.lg },
+  hBody: { padding: spacing.xl, paddingBottom: spacing.lg, gap: spacing.lg },
+  hHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  hMetrics: { flexDirection: 'row', alignItems: 'center' },
+  metricValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 32, color: colors.text },
+  capacityRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  capacityTrack: { flex: 1, height: 3, borderRadius: 2, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
+  capacityFill: { height: '100%', backgroundColor: colors.gold, borderRadius: 2 },
+  capacityText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textMuted },
+  hFoot: { paddingHorizontal: spacing.xl, paddingBottom: spacing.lg },
   hFootRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hFootText: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 12, color: colors.textMuted },
   quickBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 32,
-    paddingHorizontal: 12,
+    height: 34,
+    paddingHorizontal: 14,
     borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.gold,
+    backgroundColor: colors.goldSoft,
   },
-  quickText: { fontFamily: fonts.bold, fontSize: 12, color: colors.onGold },
-  hHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  hIcon: { width: 42, height: 42, borderRadius: 21, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
-  status: { borderRadius: radius.pill, borderCurve: 'continuous', paddingHorizontal: 10, paddingVertical: 4 },
-  statusText: { fontFamily: fonts.semibold, fontSize: 10.5 },
-  capacityTrack: { height: 4, borderRadius: 2, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, marginTop: spacing.md, overflow: 'hidden' },
-  capacityFill: { height: '100%', backgroundColor: colors.gold, borderRadius: 2 },
-  hMetrics: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md },
-  metricValue: { fontFamily: fonts.bold, fontSize: 18, color: colors.text },
+  quickText: { fontFamily: fonts.bold, fontSize: 12, color: colors.gold },
 });

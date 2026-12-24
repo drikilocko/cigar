@@ -223,6 +223,8 @@ export interface Settings {
   saveLocation: boolean;
   onboarded: boolean;
   userName?: string;
+  /** UI language (absent = not chosen yet → asked on first launch, French by default). */
+  language?: 'fr' | 'en';
   /** Profile photo (small JPEG data URI). */
   avatarUri?: string;
   /** Threshold proposed when creating a stock alert (default 2). */

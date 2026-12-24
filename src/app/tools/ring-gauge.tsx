@@ -36,14 +36,12 @@ export default function RingGauge() {
     <Screen header={<TopBar title="Jauge de diamètre" onBack={backOr('/tools')} />}>
       <View style={{ gap: 4, marginTop: spacing.md }}>
         <T variant="h1">Mesurez votre cigare</T>
-        <T variant="bodyMuted">
-          Posez le cigare à plat sur l’écran : la bande qui a exactement la même épaisseur donne son ring gauge (1/64ᵉ de pouce).
-        </T>
+        <T variant="bodyMuted">Posez le cigare à plat : la bande de même épaisseur donne son ring.</T>
       </View>
 
       <SectionHeader title="1 · Calibrer (une fois)" />
       <Card style={{ gap: spacing.md }}>
-        <T variant="small">Posez une carte bancaire sur le rectangle et ajustez jusqu’à ce que les largeurs coïncident.</T>
+        <T variant="small">Posez une carte bancaire sur le rectangle, ajustez la largeur.</T>
         <View style={[styles.cardRef, { width: CARD_IN * ppi, height: CARD_IN * ppi * 0.63 }]}>
           <Ionicons name="card-outline" size={22} color={colors.gold} />
           <Text style={styles.cardText}>85,6 mm</Text>

@@ -14,7 +14,6 @@ import {
   Screen,
   Segmented,
   StickyBar,
-  StatTile,
   Stars,
   T,
   tap,
@@ -24,6 +23,9 @@ import { fold } from '@/lib/text';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Flavor, SmokeLog } from '@/types';
+
+/** Page side padding on phones (mirrors the shared PAGE_GUTTER) for edge-to-edge chip rows. */
+const PAGE_GUTTER = 14;
 
 type Mode = 'timeline' | 'places';
 type LogSort = 'recent' | 'best' | 'oldest';
@@ -100,9 +102,8 @@ export default function Journal() {
       hours: minutes / 60,
       places: allPlaces.length,
       flavors: [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6),
-      unplaced: filtered.filter((l) => !l.location).length,
     };
-  }, [logs, allPlaces.length, filtered]);
+  }, [logs, allPlaces.length]);
 
   const resetKey = `${mode}|${query}|${flavor}|${place}|${logSort}|${placeSort}`;
   const total = mode === 'timeline' ? timeline.length : places.length;
@@ -137,37 +138,34 @@ export default function Journal() {
   return (
     <Screen tabs stickyHeaderIndices={hasLogs ? [1] : []} keyboardDismissMode="on-drag" {...screenProps}>
       <View onLayout={onHeadLayout}>
-        <PageTitle
-          title="Journal"
-          subtitle={hasLogs ? `${logs.length} dégustation${logs.length > 1 ? 's' : ''}` : 'Vos dégustations'}
-          right={<IconButton icon="add" label="Noter une dégustation" tone="gold" onPress={newLog} />}
-        />
+        <PageTitle title="Journal" right={<IconButton icon="add" label="Noter une dégustation" tone="gold" onPress={newLog} />} />
         {hasLogs && (
           <>
+            {/* Four figures, no boxes: big numbers carry the page. */}
             <View style={styles.stats}>
-              <StatTile label="Sessions" value={String(logs.length)} />
-              <StatTile label="Note moy." value={stats.avg ? stats.avg.toFixed(1).replace('.', ',') : '—'} />
-            </View>
-            <View style={[styles.stats, { marginTop: spacing.sm }]}>
-              <StatTile label="Temps total" value={stats.hours >= 1 ? `${Math.round(stats.hours)} h` : `${Math.round(stats.hours * 60)} min`} />
-              <StatTile label="Lieux" value={String(stats.places)} />
+              <Figure value={String(logs.length)} label={logs.length > 1 ? 'séances' : 'séance'} />
+              <Figure value={stats.avg ? stats.avg.toFixed(1).replace('.', ',') : '—'} label="note moy." />
+              <Figure value={stats.hours >= 1 ? `${Math.round(stats.hours)} h` : `${Math.round(stats.hours * 60)} min`} label="fumées" />
+              <Figure value={String(stats.places)} label={stats.places > 1 ? 'lieux' : 'lieu'} />
             </View>
 
             {stats.flavors.length > 0 && (
-              <View style={{ marginTop: spacing.xl, marginBottom: spacing.lg }}>
-                <T variant="caption" style={{ marginBottom: spacing.md }}>Saveurs favorites · touchez pour filtrer</T>
-                <View style={styles.wrap}>
-                  {stats.flavors.map(([f, n]) => (
-                    <Chip
-                      key={f}
-                      label={`${f} · ${n}`}
-                      selected={flavor === f}
-                      onPress={() => setFlavor((cur) => (cur === f ? null : f))}
-                    />
-                  ))}
-                </View>
-              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={[styles.chipScroller, { marginTop: spacing.xxl }]}
+                contentContainerStyle={styles.chipRow}>
+                {stats.flavors.map(([f]) => (
+                  <Chip
+                    key={f}
+                    label={f}
+                    selected={flavor === f}
+                    onPress={() => setFlavor((cur) => (cur === f ? null : f))}
+                  />
+                ))}
+              </ScrollView>
             )}
+            <View style={{ height: spacing.lg }} />
           </>
         )}
       </View>
@@ -177,46 +175,43 @@ export default function Journal() {
           <Segmented
             options={[
               { key: 'timeline', label: 'Chronologie' },
-              { key: 'places', label: `Lieux${allPlaces.length ? ` · ${allPlaces.length}` : ''}` },
+              { key: 'places', label: 'Lieux' },
             ]}
             value={mode}
             onChange={setMode}
           />
-          <View style={styles.search}>
-            <Ionicons name="search" size={17} color={colors.textFaint} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Cigare, lieu, accord, note…"
-              placeholderTextColor={colors.textFaint}
-              selectionColor={colors.gold}
-              style={styles.searchInput}
-              returnKeyType="search"
-              accessibilityLabel="Rechercher dans le journal"
-            />
-            {query.length > 0 && (
-              <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityLabel="Effacer la recherche">
-                <Ionicons name="close-circle" size={18} color={colors.textFaint} />
-              </Pressable>
+          <View style={styles.searchRow}>
+            <View style={styles.search}>
+              <Ionicons name="search" size={17} color={colors.textFaint} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Rechercher"
+                placeholderTextColor={colors.textFaint}
+                selectionColor={colors.gold}
+                style={styles.searchInput}
+                returnKeyType="search"
+                accessibilityLabel="Rechercher dans le journal (cigare, lieu, accord, note)"
+              />
+              {query.length > 0 && (
+                <Pressable hitSlop={8} onPress={() => setQuery('')} accessibilityLabel="Effacer la recherche">
+                  <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+                </Pressable>
+              )}
+            </View>
+            {/* One sort button that cycles: fewer chips, same choices. */}
+            {mode === 'timeline' ? (
+              <SortCycle options={LOG_SORTS} value={logSort} onChange={setLogSort} />
+            ) : (
+              <SortCycle options={PLACE_SORTS} value={placeSort} onChange={setPlaceSort} />
             )}
           </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.chipScroller}
-            contentContainerStyle={styles.chipRow}>
-            {/* Active filters first, so they stay visible on small phones. */}
-            {place && <Chip icon="close" label={place} selected onPress={() => setPlace(null)} />}
-            {flavor && <Chip icon="close" label={flavor} selected onPress={() => setFlavor(null)} />}
-            <Ionicons name="swap-vertical" size={16} color={colors.textFaint} style={{ alignSelf: 'center' }} />
-            {mode === 'timeline'
-              ? LOG_SORTS.map((o) => (
-                  <Chip key={o.key} label={o.label} selected={logSort === o.key} onPress={() => setLogSort(o.key)} />
-                ))
-              : PLACE_SORTS.map((o) => (
-                  <Chip key={o.key} label={o.label} selected={placeSort === o.key} onPress={() => setPlaceSort(o.key)} />
-                ))}
-          </ScrollView>
+          {(place || flavor) && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroller} contentContainerStyle={styles.chipRow}>
+              {place && <Chip icon="close" label={place} selected onPress={() => setPlace(null)} />}
+              {flavor && <Chip icon="close" label={flavor} selected onPress={() => setFlavor(null)} />}
+            </ScrollView>
+          )}
         </StickyBar>
       ) : (
         <EmptyState
@@ -240,7 +235,6 @@ export default function Journal() {
               <View key={section.title}>
                 <View style={styles.sectionHead}>
                   <T variant="caption">{section.title}</T>
-                  <T variant="caption">{section.data.length}</T>
                 </View>
                 {section.data.map((l) => (
                   <LogRow key={l.id} log={l} />
@@ -261,14 +255,36 @@ export default function Journal() {
             {places.slice(0, limit).map((p) => (
               <PlaceCard key={p.key} place={p} onOpen={openPlace} />
             ))}
-            {stats.unplaced > 0 && (
-              <T variant="small" style={{ textAlign: 'center', marginTop: spacing.sm }}>
-                {stats.unplaced} dégustation{stats.unplaced > 1 ? 's' : ''} sans lieu
-              </T>
-            )}
           </View>
         ))}
     </Screen>
+  );
+}
+
+function Figure({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.figure}>
+      <Text style={styles.figureValue} numberOfLines={1}>{value}</Text>
+      <Text style={styles.figureLabel} numberOfLines={1}>{label}</Text>
+    </View>
+  );
+}
+
+function SortCycle<K extends string>({ options, value, onChange }: { options: { key: K; label: string }[]; value: K; onChange: (k: K) => void }) {
+  const i = Math.max(0, options.findIndex((o) => o.key === value));
+  const next = options[(i + 1) % options.length];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Tri : ${options[i].label}. Toucher pour : ${next.label}`}
+      onPress={() => {
+        tap();
+        onChange(next.key);
+      }}
+      style={({ pressed }) => [styles.sortBtn, pressed && { opacity: 0.7 }]}>
+      <Ionicons name="swap-vertical" size={15} color={colors.textMuted} />
+      <Text style={styles.sortText} numberOfLines={1}>{options[i].label}</Text>
+    </Pressable>
   );
 }
 
@@ -356,22 +372,16 @@ const PlaceCard = memo(function PlaceCard({ place, onOpen }: { place: Place; onO
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.logTitle} numberOfLines={2}>{place.label}</Text>
-          <T variant="small" numberOfLines={2}>
-            {[place.country !== place.label ? place.country : undefined, `dernière visite ${relativeDays(place.last)}`]
-              .filter(Boolean)
-              .join(' · ')}
-          </T>
+          {place.avg > 0 && (
+            <View style={{ marginTop: 4 }}>
+              <Stars value={Math.round(place.avg * 2) / 2} size={12} />
+            </View>
+          )}
         </View>
         <View style={styles.count}>
           <Text style={styles.countText}>{place.logs.length}</Text>
         </View>
       </View>
-      {place.avg > 0 && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md }}>
-          <Stars value={Math.round(place.avg * 2) / 2} size={13} />
-          <T variant="small">moyenne {place.avg.toFixed(1).replace('.', ',')}</T>
-        </View>
-      )}
       <View style={{ marginTop: spacing.sm }}>
         {place.logs.slice(0, 3).map((l) => (
           <Pressable
@@ -389,7 +399,7 @@ const PlaceCard = memo(function PlaceCard({ place, onOpen }: { place: Place; onO
         {place.logs.length > 3 && (
           <Pressable accessibilityRole="button" hitSlop={8} onPress={open} style={styles.more}>
             <Text style={styles.moreText}>
-              + {place.logs.length - 3} autre{place.logs.length > 4 ? 's' : ''} · tout voir
+              Tout voir
             </Text>
             <Ionicons name="chevron-forward" size={14} color={colors.gold} />
           </Pressable>
@@ -400,7 +410,25 @@ const PlaceCard = memo(function PlaceCard({ place, onOpen }: { place: Place; onO
 });
 
 const styles = StyleSheet.create({
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sortBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 40,
+    paddingHorizontal: 12,
+    flexShrink: 0,
+    maxWidth: 170,
+    borderRadius: radius.pill, borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+  },
+  sortText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.text, flexShrink: 1 },
+  figure: { flex: 1, minWidth: 0, gap: 2 },
+  figureValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.6, color: colors.text },
+  figureLabel: { fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted },
   search: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -408,13 +436,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   searchInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontFamily: fonts.body, fontSize: 14 },
-  chipScroller: { marginHorizontal: -spacing.xl },
-  chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl },
-  stats: { flexDirection: 'row', gap: spacing.sm },
+  chipScroller: { marginHorizontal: -PAGE_GUTTER, flexGrow: 0 },
+  chipRow: { gap: spacing.sm, paddingHorizontal: PAGE_GUTTER },
+  stats: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   sectionHead: {
     flexDirection: 'row',
@@ -425,13 +451,8 @@ const styles = StyleSheet.create({
   logRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    borderRadius: radius.lg, borderCurve: 'continuous',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    gap: spacing.lg,
+    paddingVertical: spacing.md,
   },
   date: {
     width: 50,

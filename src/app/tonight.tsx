@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { MatchBadge, backOr, browse, openCigar } from '@/components/discover';
-import { Banner, Button, Card, Chip, CigarArt, Screen, SectionHeader, Segmented, T, TopBar, type IconName } from '@/components/ui';
+import { Button, Card, Chip, CigarArt, Screen, SectionHeader, Segmented, T, TopBar, type IconName } from '@/components/ui';
 import { catalogCandidates, caveCandidates, minutesLabel, recommend, type Prefs, type Scored } from '@/data/recommend';
 import { usePersisted } from '@/lib/use-persisted';
 import { useStore } from '@/store';
@@ -76,48 +76,35 @@ export default function Tonight() {
               <Ionicons name="moon" size={26} color={colors.onGold} />
             </View>
             <T variant="h1" style={{ textAlign: 'center' }}>Votre soirée</T>
-            <T variant="bodyMuted" style={{ textAlign: 'center' }}>
-              Trois questions rapides et nous choisissons {fromCave ? 'dans votre cave' : 'pour vous'}.
-            </T>
           </View>
 
-          <SectionHeader title="1 · Temps disponible" />
+          <SectionHeader title="Temps" />
           <Segmented options={TIMES} value={time} onChange={(t) => answer({ time: t })} />
 
-          <SectionHeader title="2 · Humeur" />
+          <SectionHeader title="Humeur" />
           <View style={styles.wrap}>
             {MOODS.map((m) => (
               <Chip key={m.key} label={m.key} icon={m.icon} selected={mood === m.key} onPress={() => answer({ mood: mood === m.key ? null : m.key })} />
             ))}
           </View>
 
-          <SectionHeader title="3 · Accord" />
+          <SectionHeader title="Accord" />
           <View style={styles.wrap}>
             {PAIRINGS.map((p) => (
               <Chip key={p.key} label={p.key} icon={p.icon} selected={pairing === p.key} onPress={() => answer({ pairing: p.key })} />
             ))}
           </View>
 
-          {!fromCave && (
-            <View style={{ marginTop: spacing.xl }}>
-              <Banner icon="information-circle" text="Votre cave est vide : nous vous proposerons des cigares du catalogue." />
-            </View>
-          )}
-
           <Button label="Me proposer un cigare" icon="sparkles" size="lg" style={{ marginTop: spacing.xxl }} onPress={() => setShown(true)} />
         </>
       ) : (
         <>
-          <View style={styles.summary}>
-            <Chip label={TIMES.find((t) => t.key === time)!.label} icon="time-outline" />
-            {mood && <Chip label={mood} icon={MOODS.find((m) => m.key === mood)!.icon} />}
-            {pairing !== 'Rien' && <Chip label={pairing} icon={PAIRINGS.find((p) => p.key === pairing)!.icon} />}
-          </View>
-
           {best ? (
             <>
-              <T variant="caption" style={{ color: colors.goldDeep, marginTop: spacing.lg }}>
-                {fromCave ? 'Notre choix dans votre cave' : 'Notre suggestion'}
+              <T variant="caption" style={{ marginTop: spacing.lg }}>
+                {[fromCave ? 'Dans votre cave' : 'Suggestion', TIMES.find((t) => t.key === time)!.label, mood, pairing !== 'Rien' ? pairing : null]
+                  .filter(Boolean)
+                  .join(' · ')}
               </T>
               <Hero r={best} fromCave={fromCave} answers={answers} />
 
@@ -177,16 +164,12 @@ function Hero({ r, fromCave, answers }: { r: Scored; fromCave: boolean; answers:
       <View style={{ padding: spacing.xl, gap: spacing.sm }}>
         <T variant="hero">{c.brand}</T>
         <T variant="h3" style={{ color: colors.textMuted }}>{c.line}</T>
-        <View style={styles.wrap}>
-          <Meta icon="shapes-outline" text={c.vitola} />
-          <Meta icon="time-outline" text={minutesLabel(c.minutes)} />
-          <Meta icon="flame-outline" text={c.strength} />
-          {c.stock != null && <Meta icon="archive-outline" text={`${c.stock} en stock`} />}
-        </View>
+        <T variant="small">
+          {[c.vitola, minutesLabel(c.minutes), c.strength, c.stock != null ? `${c.stock} en stock` : null].filter(Boolean).join(' · ')}
+        </T>
         {r.reasons.length > 0 && (
           <>
-            <T variant="caption" style={{ marginTop: spacing.sm }}>Pourquoi ce cigare</T>
-            <View style={[styles.wrap, { gap: 6 }]}>
+            <View style={[styles.wrap, { gap: 6, marginTop: spacing.sm }]}>
               {r.reasons.map((x) => (
                 <View key={x} style={styles.reason}>
                   <Ionicons name="checkmark" size={12} color={colors.success} />
@@ -213,16 +196,13 @@ function Hero({ r, fromCave, answers }: { r: Scored; fromCave: boolean; answers:
               size="lg"
               onPress={() => router.push({ pathname: '/log/new', params: { catalogId: c.id, ...smokeParams(answers) } })}
             />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              <Button
-                label="Ajouter à ma cave"
-                icon="add"
-                variant="secondary"
-                style={{ flexGrow: 1, flexBasis: 150 }}
-                onPress={() => router.push({ pathname: '/item/new', params: { catalogId: c.id } })}
-              />
-              <Button label="Voir la fiche" variant="ghost" style={{ flexGrow: 1, flexBasis: 120 }} onPress={() => openCandidate(r)} />
-            </View>
+            {/* The card itself opens the fiche. */}
+            <Button
+              label="Ajouter à ma cave"
+              icon="add"
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/item/new', params: { catalogId: c.id } })}
+            />
           </View>
         )}
       </View>
@@ -250,17 +230,8 @@ function AltRow({ r }: { r: Scored }) {
   );
 }
 
-function Meta({ icon, text }: { icon: IconName; text: string }) {
-  return (
-    <View style={styles.meta}>
-      <Ionicons name={icon} size={13} color={colors.gold} />
-      <Text style={styles.metaText}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  intro: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg },
+  intro: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl, marginBottom: spacing.lg },
   moon: { width: 60, height: 60, borderRadius: 30, borderCurve: 'continuous', backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   summary: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },

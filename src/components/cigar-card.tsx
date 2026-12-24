@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Reveal } from '@/components/ui/reveal';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, type ReactNode } from 'react';
+import { memo, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { CigarArt } from '@/components/cigar-art';
 import { FavButton } from '@/components/fav-button';
-import { Icon } from '@/components/icons';
 import { StockBadge } from '@/components/stock-badge';
 import { tap } from '@/components/ui/primitives';
 import { alertOutline, alertState, type AlertState } from '@/lib/alerts';
+import { captureMorph } from '@/lib/hero-morph';
 import { colors, fonts, radius, wrapperColors } from '@/theme';
 import type { CollectionItem, WrapperShade } from '@/types';
 
@@ -53,7 +54,10 @@ export function AlertRing({
   );
 }
 
-/** Round glass "+" pinned bottom-right of a card image. */
+/** The one meta-chip rule shared by every card: « ★ 4,6 ». */
+export const starTag = (rating: number) => `★ ${(Math.round(rating * 10) / 10).toFixed(1).replace('.', ',')}`;
+
+/** Glass "+" pill pinned bottom-right of a card image: same pill, size and spot as the « − n + » stepper. */
 export function CardPlus({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
@@ -65,8 +69,12 @@ export function CardPlus({ label, onPress }: { label: string; onPress: () => voi
         tap();
         onPress();
       }}
-      style={({ pressed }) => [styles.plus, pressed && { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
-      <Icon name="plus" size={18} color={colors.text} />
+      style={styles.stepper}>
+      {({ pressed }) => (
+        <View style={[styles.stepBtn, pressed && styles.stepPressed]}>
+          <Ionicons name="add" size={16} color={colors.text} />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -118,14 +126,13 @@ export function CardStepper({
   );
 }
 
-/** Width the bottom-right action needs; below `RAISE_TAG_UNDER` the tag moves above it. */
-const RAISE_TAG_UNDER = 180;
-
 /**
  * Editorial product card (fashion e-shop style): tall 4:5 image block with iPhone
- * continuous corners and overlays (heart top-left, stock badge top-right, tag
- * bottom-left, action bottom-right), then name + price and a muted subline, no card box.
- * Used by the cave grid, home rails and Découvrir so every cigar card looks the same.
+ * continuous corners. SINGLE SOURCE OF TRUTH for card controls, identical on every page:
+ *  - top-left: heart (FavButton) · top-right: stock alert badge (low / out only when the pill shows the count)
+ *  - bottom-left: ONE meta chip (« ★ 4,6 ») · bottom-right: glass pill « − n + » when in the cave,
+ *    the same pill with just « + » otherwise (same spot, same size: always under the thumb)
+ *  - under the image: name + price, then ONE meta line (vitola · pays). No card box.
  */
 export const CigarCard = memo(function CigarCard({
   width,
@@ -139,6 +146,10 @@ export const CigarCard = memo(function CigarCard({
   catalogId,
   item,
   dim,
+  stock,
+  onIncrement,
+  onDecrement,
+  onAdd,
   action,
   wideAction,
   subRight,
@@ -157,6 +168,7 @@ export const CigarCard = memo(function CigarCard({
   subtitle?: string;
   /** One real price (no fake discounts). */
   price?: string;
+  /** ONE small meta chip, bottom-left on the image (rule everywhere: « ★ 4,6 »). */
   tag?: string;
   /** Shows the favourite heart (top-left). */
   catalogId?: string;
@@ -164,9 +176,15 @@ export const CigarCard = memo(function CigarCard({
   item?: CollectionItem;
   /** Sold out: art slightly dimmed. */
   dim?: boolean;
-  /** Bottom-right overlay (CardPlus / CardStepper). */
+  /** In the cave: count shown in the « − n + » pill (needs onIncrement / onDecrement). */
+  stock?: number;
+  onIncrement?: () => void;
+  onDecrement?: () => void;
+  /** Not in the cave: the same pill with just « + » (add to cave). */
+  onAdd?: () => void;
+  /** Override for the bottom-right control (e.g. compare check). Prefer stock/onAdd. */
   action?: ReactNode;
-  /** The action is a stepper: on narrow cards the tag is lifted above it. */
+  /** The action is a stepper showing the count: the corner badge then only shows alerts. */
   wideAction?: boolean;
   /** Small trailing control on the subline row (e.g. edit pencil). */
   subRight?: ReactNode;
@@ -177,20 +195,39 @@ export const CigarCard = memo(function CigarCard({
   style?: StyleProp<ViewStyle>;
 }) {
   const h = Math.round(width * 1.25);
+  const stepper = stock !== undefined && !!onIncrement && !!onDecrement;
+  const short = title.split(' ')[0];
+  const control =
+    action ??
+    (stepper ? (
+      <CardStepper count={stock} name={short} onMinus={onDecrement} onPlus={onIncrement} />
+    ) : onAdd ? (
+      <CardPlus label={`Ajouter ${title} à ma cave`} onPress={onAdd} />
+    ) : null);
+  // The stepper already shows the count: the corner badge then only shows a low / out alert.
+  const countInPill = stepper || !!wideAction;
+  // Narrow cards: the meta chip sits above the wide stepper instead of colliding with it.
+  const raise = countInPill && width < 176;
   const tint = wrapperColors[shade] ?? colors.surfaceHigh;
   const state = item ? alertState(item) : 'none';
-  const raise = wideAction && width < RAISE_TAG_UNDER;
   // Very narrow cards (2 columns at 320 px): price goes under the name so the name keeps the full width.
   const stack = width < 160; // mono names need ~12 chars of room beside the price
+  // Web: the photo grows into the detail page's hero (lib/hero-morph). Fallback art: plain transition.
+  const imgRef = useRef<ComponentRef<typeof View>>(null);
+  const hasPhoto = !!(photoUri || image);
   return (
+    <Reveal auto>
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
+      onPress={() => {
+        if (hasPhoto) captureMorph(imgRef.current);
+        onPress();
+      }}
       onLongPress={onLongPress}
       delayLongPress={400}
       style={({ pressed }) => [{ width }, pressed && { opacity: 0.9 }, style]}>
-      <View style={[styles.img, { height: h }]}>
+      <View ref={imgRef} style={[styles.img, { height: h }]}>
         {photoUri || image ? (
           <Image source={photoUri ? { uri: photoUri } : image} style={[StyleSheet.absoluteFill, dim && { opacity: 0.5 }]} contentFit="cover" transition={150} />
         ) : (
@@ -201,7 +238,7 @@ export const CigarCard = memo(function CigarCard({
             </View>
           </LinearGradient>
         )}
-        {/* Bottom shade melting the image into the app background (keeps tag/stepper legible). */}
+        {/* Bottom shade melting the image into the app background (keeps the stepper legible). */}
         <LinearGradient
           pointerEvents="none"
           colors={['transparent', colors.bg + '8C', colors.bg + 'E6']}
@@ -210,17 +247,19 @@ export const CigarCard = memo(function CigarCard({
         />
         {state === 'out' && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: OUT_TINT }]} />}
         <FavButton catalogId={catalogId} size={32} />
-        {item && <StockBadge item={item} compact />}
+        {item && <StockBadge item={item} compact alertOnly={countInPill} />}
         {!!tag && (
-          <Text style={[styles.tag, raise && styles.tagRaised]} numberOfLines={1}>
-            {tag}
-          </Text>
+          <View style={[styles.chip, raise && styles.chipRaised]} pointerEvents="none">
+            <Text style={styles.chipText} numberOfLines={1}>
+              {tag}
+            </Text>
+          </View>
         )}
-        {action && <View style={styles.action}>{action}</View>}
+        {control && <View style={styles.action}>{control}</View>}
         <AlertRing state={state} />
       </View>
       <View style={[styles.row, stack && styles.rowStack]}>
-        <Text style={[styles.name, stack && styles.nameStack]} numberOfLines={3}>
+        <Text style={[styles.name, stack && styles.nameStack]} numberOfLines={2}>
           {title}
         </Text>
         {!!price && <Text style={styles.price}>{price}</Text>}
@@ -234,6 +273,7 @@ export const CigarCard = memo(function CigarCard({
         </View>
       )}
     </Pressable>
+    </Reveal>
   );
 });
 
@@ -257,26 +297,21 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ filter: 'blur(9px)' } as object) : { opacity: 0.5 }),
   },
   ring: { position: 'absolute', borderCurve: 'continuous', zIndex: 4 },
-  tag: {
+  action: { position: 'absolute', right: 6, bottom: 6 },
+  chip: {
     position: 'absolute',
-    left: 10,
-    bottom: 11,
-    maxWidth: '70%',
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-    letterSpacing: 0.2,
-    color: colors.textMuted,
-  },
-  tagRaised: { bottom: 46, maxWidth: '85%' },
-  action: { position: 'absolute', right: 4, bottom: 4 },
-  plus: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    alignItems: 'center',
+    left: 8,
+    bottom: 10,
+    maxWidth: '60%',
+    height: 22,
+    paddingHorizontal: 8,
     justifyContent: 'center',
+    borderRadius: radius.pill,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(15,11,8,0.55)',
   },
+  chipRaised: { bottom: 48, maxWidth: '85%' },
+  chipText: { fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 0.1, color: colors.text },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { memo, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,7 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconGlyph } from '@/components/icons';
-import { Button, Card, Chip, Glass, IconButton, PageTitle, Screen, SectionHeader, StickyBar, T, TopBar, tap, type IconName } from '@/components/ui';
+import { Button, Card, Chip, Glass, IconButton, PageTitle, Screen, StickyBar, T, TopBar, tap, type IconName } from '@/components/ui';
 import {
   CRITERIA_KEYS,
   DEFAULT_SORT,
@@ -38,36 +40,38 @@ import {
   type SortKey,
 } from '@/data/browse';
 import { CATALOG, catalogById } from '@/data/catalog';
+import { cigarImage } from '@/data/cigar-images';
 import { GUIDES } from '@/data/guides';
 import { useIsDesktop } from '@/lib/layout';
 import { rememberSearch, usePrefs, useRecentCigars } from '@/lib/prefs';
 import { useStore } from '@/store';
-import { colors, fonts, radius, spacing, TAB_BAR_CLEARANCE } from '@/theme';
+import { colors, fonts, radius, spacing, TAB_BAR_CLEARANCE, wrapperColors } from '@/theme';
 import type { CatalogCigar, Settings } from '@/types';
 
 import { CompareBar, CompareScope, useCompare } from './compare';
 import { FilterSheet } from './filter-sheet';
 import { useGridWidth } from '@/components/cellar/cigar-list';
 
-import { CatalogCard, Rail, backOr, useGutter } from './index';
+import { CatalogCard, ConsumeHost, Rail, backOr, openCigar, useGutter } from './index';
 
 const TOP_RATED = [...CATALOG].sort((a, b) => b.rating - a.rating).slice(0, 6);
 const BEGINNER = CATALOG.filter((c) => c.strength === 'Légère' || c.strength === 'Légère-Moyenne').sort((a, b) => b.rating - a.rating).slice(0, 6);
 const STRONG = CATALOG.filter((c) => c.strength === 'Corsée' || c.strength === 'Moyenne-Corsée').sort((a, b) => b.rating - a.rating).slice(0, 6);
 
 /** One-tap categories in the pinned bar. Each maps onto the same filter model as the sheet. */
-type Quick = { key: string; label: string; icon: IconGlyph; filter?: [FilterKey, string]; sort?: SortKey; fav?: boolean };
+/** `more`: only shown once active (picked from the filter sheet); the bar stays calm on first view. */
+type Quick = { key: string; label: string; icon: IconGlyph; filter?: [FilterKey, string]; sort?: SortKey; fav?: boolean; more?: boolean };
 const QUICK: Quick[] = [
   { key: 'fav', label: 'Favoris', icon: 'heart', fav: true },
-  { key: 'pop', label: 'Populaires', icon: 'star', sort: 'popular' },
   { key: 'doux', label: 'Doux', icon: 'drop', filter: ['strength', 'doux'] },
-  { key: 'moyen', label: 'Moyen', icon: 'flame', filter: ['strength', 'moyen'] },
   { key: 'corse', label: 'Corsé', icon: 'flame', filter: ['strength', 'corse'] },
-  { key: 'cheap', label: 'Pas chers', icon: 'sparkle', filter: ['price', 'petit'] },
   { key: 'cuba', label: 'Cuba', icon: 'pin', filter: ['country', 'Cuba'] },
-  { key: 'nica', label: 'Nicaragua', icon: 'pin', filter: ['country', 'Nicaragua'] },
-  { key: 'rd', label: 'Rép. dominicaine', icon: 'pin', filter: ['country', 'République dominicaine'] },
-  { key: 'long', label: 'Longue soirée', icon: 'clock', filter: ['vitola', 'Churchill'] },
+  { key: 'pop', label: 'Populaires', icon: 'star', sort: 'popular' },
+  { key: 'moyen', label: 'Moyen', icon: 'flame', filter: ['strength', 'moyen'], more: true },
+  { key: 'cheap', label: 'Pas chers', icon: 'sparkle', filter: ['price', 'petit'], more: true },
+  { key: 'nica', label: 'Nicaragua', icon: 'pin', filter: ['country', 'Nicaragua'], more: true },
+  { key: 'rd', label: 'Rép. dominicaine', icon: 'pin', filter: ['country', 'République dominicaine'], more: true },
+  { key: 'long', label: 'Longue soirée', icon: 'clock', filter: ['vitola', 'Churchill'], more: true },
 ];
 
 /** URL → state is debounced so typing never fights the address bar. */
@@ -240,18 +244,6 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
     ...(sorted ? [{ key: 'sort', label: sortLabel(sort), onRemove: () => patch({ sort: DEFAULT_SORT }) }] : []),
   ];
 
-  // Results page opened from a cigar page: say where Back goes (read once the push is committed).
-  const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => {
-    if (!isResults) return;
-    const routes = (navigation.getState?.()?.routes ?? []) as { name?: string; params?: { id?: string } }[];
-    const prev = routes[routes.findLastIndex((r) => r.name === 'browse') - 1];
-    const cg = prev?.name === 'cigar/[id]' ? catalogById(prev.params?.id) : undefined;
-    // The stack only lists this page once the push is committed, hence an effect.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOrigin(cg ? `${cg.brand} ${cg.line}` : null);
-  }, [isResults, navigation]);
-
   const barBottom = isResults || desktop ? insets.bottom + spacing.lg : insets.bottom + TAB_BAR_CLEARANCE - 28;
 
   return (
@@ -266,28 +258,15 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
           contentStyle={comparing ? { paddingBottom: barBottom + 84 } : undefined}
           {...({ ref: scrollRef } as object)}>
           <View onLayout={(e) => (titleH.current = e.nativeEvent.layout.height)}>
-            {isResults ? (
-              origin && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Retour à ${origin}`}
-                  onPress={() => {
-                    tap();
-                    router.back();
-                  }}
-                  style={({ pressed }) => [styles.origin, pressed && { opacity: 0.75 }]}>
-                  <Ionicons name="arrow-back" size={15} color={colors.gold} />
-                  <Text style={styles.originText} numberOfLines={1}>
-                    Retour à {origin}
-                  </Text>
-                </Pressable>
-              )
-            ) : (
-              <PageTitle
-                title="Découvrir"
-                subtitle={`${CATALOG.length} cigares de référence à explorer`}
-                right={<IconButton icon="construct-outline" label="Outils & guides" onPress={() => router.push('/tools')} />}
-              />
+            {!isResults && (
+              <>
+                <PageTitle
+                  title="Découvrir"
+                  right={<IconButton icon="construct-outline" label="Outils & guides" onPress={() => router.push('/tools')} />}
+                />
+                {/* Feel it before searching: one big image first, the search bar right under it. */}
+                {!browsing && <Feature />}
+              </>
             )}
           </View>
 
@@ -341,15 +320,8 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
               style={[styles.bleed, { marginHorizontal: -gutter }]}
               contentContainerStyle={[styles.pills, { paddingHorizontal: gutter }]}>
               <QuickChip label="Tous" icon="compass" on={allOn} onPress={() => apply({ ...EMPTY_CRITERIA, all: !allOn })} />
-              {QUICK.map((x) => (
-                <QuickChip
-                  key={x.key}
-                  label={x.label}
-                  icon={x.icon}
-                  count={x.fav ? favCount : undefined}
-                  on={quickOn(x)}
-                  onPress={() => quickTap(x)}
-                />
+              {QUICK.filter((x) => !x.more || quickOn(x)).map((x) => (
+                <QuickChip key={x.key} label={x.label} icon={x.icon} on={quickOn(x)} onPress={() => quickTap(x)} />
               ))}
             </ScrollView>
 
@@ -412,9 +384,9 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
                   </Pressable>
                 </View>
                 {results.length > 1 && !comparing && (
-                  <Button label="Comparer" icon="git-compare-outline" size="sm" variant="secondary" onPress={() => useCompare.getState().start()} />
+                  <IconButton icon="git-compare-outline" label="Comparer" onPress={() => useCompare.getState().start()} />
                 )}
-                {!isResults && <Button label="Effacer" icon="close" size="sm" variant="secondary" onPress={clear} />}
+                {!isResults && <IconButton icon="close" label="Effacer la recherche" onPress={clear} />}
               </View>
 
               {results.length === 0 ? (
@@ -424,7 +396,7 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
                   </View>
                   <T variant="h3" style={{ textAlign: 'center' }}>{favOnly && favCount === 0 ? 'Pas encore de favori' : 'Aucun cigare ne correspond'}</T>
                   {favOnly && favCount === 0 && (
-                    <T variant="small" style={{ textAlign: 'center' }}>Touchez le cœur sur une carte pour la retrouver ici en un geste.</T>
+                    <T variant="small" style={{ textAlign: 'center' }}>Touchez le cœur d’une carte.</T>
                   )}
                   {ideas.length > 0 ? (
                     <>
@@ -460,6 +432,7 @@ export function DiscoverView({ mode }: { mode: 'tab' | 'results' }) {
           )}
         </Screen>
         <CompareBar bottom={barBottom} />
+        <ConsumeHost />
       </View>
     </CompareScope>
   );
@@ -476,11 +449,10 @@ const FIRST_ROWS = 4;
 export const CatalogGrid = memo(function CatalogGrid({
   cigars,
   currency,
-  action,
 }: {
   cigars: CatalogCigar[];
   currency: Settings['currency'];
-  /** Optional per-card bottom-right overlay (replaces the quick « + »). */
+  /** @deprecated Cards show the same controls as Ma cave everywhere; ignored. */
   action?: (c: CatalogCigar) => ReactNode;
 }) {
   const { gap, cols, card, onLayout } = useGridWidth();
@@ -489,7 +461,7 @@ export const CatalogGrid = memo(function CatalogGrid({
   return (
     <View onLayout={onLayout} style={[styles.cards, { columnGap: gap }]}>
       {shown.map((x) => (
-        <CatalogCard key={x.id} cigar={x} currency={currency} width={card} action={action?.(x)} />
+        <CatalogCard key={x.id} cigar={x} currency={currency} width={card} />
       ))}
     </View>
   );
@@ -522,48 +494,45 @@ const Home = memo(function Home({
     [favorites],
   );
   const favCount = favorites.length;
-  const lead = recentCigars.length ? 'recent' : favCigars.length ? 'fav' : 'top';
-  const show = (rail: typeof lead) => idle || lead === rail;
 
+  // First frame: the hero (above) + ONE rail; everything else arrives on idle.
   return (
     <View>
-      {recentSearches.length > 0 && <RecentSearches items={recentSearches} onApply={onApply} onForget={forgetSearch} />}
-
-      {recentCigars.length > 0 && show('recent') && (
-        <>
-          <SectionHeader title="Vus récemment" />
-          <Rail>
-            {recentCigars.map((x) => (
-              <CatalogCard key={x.id} cigar={x} currency={currency} />
-            ))}
-          </Rail>
-        </>
-      )}
-
-      {favCigars.length > 0 && show('fav') && (
-        <>
-          <SectionHeader title="Mes favoris" action="Tout voir" onAction={() => router.push('/favorites')} />
-          <Rail>
-            {favCigars.map((x) => (
-              <CatalogCard key={x.id} cigar={x} currency={currency} />
-            ))}
-          </Rail>
-        </>
-      )}
-
-      {show('top') && (
-        <>
-          <SectionHeader title="Les mieux notés" action="Tout voir" onAction={() => onShowAll('rating')} />
-          <Rail>
-            {TOP_RATED.map((x) => (
-              <CatalogCard key={x.id} cigar={x} currency={currency} />
-            ))}
-          </Rail>
-        </>
-      )}
+      <RailTitle title="Les mieux notés" onAll={() => onShowAll('rating')} first />
+      <Rail>
+        {TOP_RATED.map((x) => (
+          <CatalogCard key={x.id} cigar={x} currency={currency} />
+        ))}
+      </Rail>
 
       {idle ? (
-        <BelowFold currency={currency} favCount={favCount} wishCount={wishCount} onShowAll={onShowAll} />
+        <>
+          {recentCigars.length > 0 && (
+            <>
+              <RailTitle title="Vus récemment" />
+              <Rail>
+                {recentCigars.map((x) => (
+                  <CatalogCard key={x.id} cigar={x} currency={currency} />
+                ))}
+              </Rail>
+            </>
+          )}
+
+          {favCigars.length > 0 && (
+            <>
+              <RailTitle title="Mes favoris" onAll={() => router.push('/favorites')} />
+              <Rail>
+                {favCigars.map((x) => (
+                  <CatalogCard key={x.id} cigar={x} currency={currency} />
+                ))}
+              </Rail>
+            </>
+          )}
+
+          {recentSearches.length > 0 && <RecentSearches items={recentSearches} onApply={onApply} onForget={forgetSearch} />}
+
+          <BelowFold currency={currency} favCount={favCount} wishCount={wishCount} onShowAll={onShowAll} />
+        </>
       ) : (
         // Holds the page height so the scroll bar doesn't jump when the rest arrives.
         <View style={{ height: 1400 }} />
@@ -583,64 +552,127 @@ const BelowFold = memo(function BelowFold({
   wishCount: number;
   onShowAll: (s: SortKey) => void;
 }) {
+  const gutter = useGutter();
   return (
     <>
-      <SectionHeader title="Pour débuter" action="Tout voir" onAction={() => onShowAll('mild')} />
+      <RailTitle title="Pour débuter" onAll={() => onShowAll('mild')} />
       <Rail>
         {BEGINNER.map((x) => (
           <CatalogCard key={x.id} cigar={x} currency={currency} />
         ))}
       </Rail>
 
-      <SectionHeader title="Puissants" action="Tout voir" onAction={() => onShowAll('strong')} />
+      <RailTitle title="Puissants" onAll={() => onShowAll('strong')} />
       <Rail>
         {STRONG.map((x) => (
           <CatalogCard key={x.id} cigar={x} currency={currency} />
         ))}
       </Rail>
 
-      <Card style={styles.browseAll} onPress={() => onShowAll('rating')}>
-        <Ionicons name="grid-outline" size={20} color={colors.gold} />
-        <View style={{ flex: 1 }}>
-          <T variant="label">Parcourir tout le catalogue</T>
-          <T variant="small">{CATALOG.length} cigares · filtres et tri toujours à portée</T>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-      </Card>
+      <Button
+        label="Tout le catalogue"
+        icon="grid-outline"
+        variant="secondary"
+        style={{ marginTop: spacing.xxxl, alignSelf: 'center', paddingHorizontal: spacing.xxl }}
+        onPress={() => onShowAll('rating')}
+      />
 
-      <Card style={styles.browseAll} onPress={() => router.push('/tools')}>
-        <Ionicons name="construct-outline" size={20} color={colors.gold} />
-        <View style={{ flex: 1 }}>
-          <T variant="label">Outils & guides</T>
-          <T variant="small">Jauge de diamètre, formes, capes, classements</T>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-      </Card>
-
-      <SectionHeader title="Guides" action="Tous les guides" onAction={() => router.push('/guides')} />
-      <View style={styles.grid}>
+      <RailTitle title="Guides" onAll={() => router.push('/guides')} />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.bleed, { marginHorizontal: -gutter }]}
+        contentContainerStyle={[styles.pills, { paddingHorizontal: gutter, gap: spacing.md }]}>
         {GUIDES.map((g) => (
-          <Card key={g.slug} style={styles.guide} onPress={() => router.push({ pathname: '/guides/[slug]', params: { slug: g.slug } })}>
-            <View style={styles.guideIcon}>
-              <Ionicons name={g.icon} size={20} color={colors.gold} />
-            </View>
-            <T variant="label" numberOfLines={2}>{g.title}</T>
-            <T variant="small" numberOfLines={2}>{g.subtitle}</T>
-          </Card>
+          <Pressable
+            key={g.slug}
+            accessibilityRole="link"
+            accessibilityLabel={g.title}
+            onPress={() => {
+              tap();
+              router.push({ pathname: '/guides/[slug]', params: { slug: g.slug } });
+            }}
+            style={({ pressed }) => [styles.guide, pressed && { opacity: 0.8 }]}>
+            <Ionicons name={g.icon} size={22} color={colors.gold} />
+            <Text style={styles.guideTitle} numberOfLines={3}>{g.title}</Text>
+          </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
-      <SectionHeader title="Mes listes" action="Ouvrir" onAction={() => router.push('/favorites')} />
+      <RailTitle title="Mes listes" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         <ListTile icon="heart" label="Favoris" count={favCount} onPress={() => router.push({ pathname: '/favorites', params: { tab: 'favorites' } })} />
         <ListTile icon="bookmark" label="Envies" count={wishCount} onPress={() => router.push({ pathname: '/favorites', params: { tab: 'wishlist' } })} />
       </View>
-      {favCount + wishCount === 0 && (
-        <T variant="small" style={{ marginTop: spacing.sm }}>
-          Touchez le cœur sur n’importe quel cigare pour le retrouver ici.
-        </T>
-      )}
     </>
+  );
+});
+
+/** Big display-font rail title (App Store « Today » rhythm) with a quiet « Tout voir ». */
+function RailTitle({ title, onAll, first }: { title: string; onAll?: () => void; first?: boolean }) {
+  return (
+    <View style={[styles.railHead, first && { marginTop: spacing.xxl }]}>
+      <Text style={styles.railTitle} numberOfLines={1}>{title}</Text>
+      {onAll && (
+        <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel={`Tout voir : ${title}`} onPress={onAll} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+          <Text style={styles.railAll}>Tout voir</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Cigar of the day among the best-rated ones that have a real photo (stable for the whole day). */
+const FEATURE_POOL = [...CATALOG].filter((c) => cigarImage(c.id)).sort((a, b) => b.rating - a.rating).slice(0, 7);
+function featureOfTheDay() {
+  const pool = FEATURE_POOL.length ? FEATURE_POOL : TOP_RATED;
+  const day = Math.floor(Date.now() / 86_400_000);
+  return pool[day % pool.length];
+}
+
+/** Immersive lead card: one large photo, the name in big type, one quiet line. */
+const Feature = memo(function Feature() {
+  const desktop = useIsDesktop();
+  const gutter = useGutter();
+  const { width, height } = useWindowDimensions();
+  const [cigar] = useState(featureOfTheDay);
+  const photo = cigarImage(cigar.id);
+  const h = desktop ? 420 : Math.round(Math.min(Math.max(height * 0.56, 340), 500));
+  const words = `${cigar.brand} ${cigar.line}`.split(/\s+/);
+  const longest = Math.max(...words.map((x) => x.length));
+  const avail = Math.min(width, 1100) - gutter * 2 - spacing.xl * 2;
+  const fs = Math.round(Math.min(desktop ? 56 : 38, Math.max(24, avail / (longest * 0.66))));
+  const name = `${cigar.brand} ${cigar.line}`;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`À la une : ${name}`}
+      onPress={() => {
+        tap();
+        openCigar(cigar.id);
+      }}
+      style={({ pressed }) => [styles.feature, { height: h }, pressed && { opacity: 0.92, transform: [{ scale: 0.995 }] }]}>
+      {photo ? (
+        <Image source={photo.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+      ) : (
+        <LinearGradient colors={[(wrapperColors[cigar.wrapperShade] ?? colors.surfaceHigh) + '55', colors.surface]} style={StyleSheet.absoluteFill} />
+      )}
+      <LinearGradient
+        pointerEvents="none"
+        colors={['transparent', colors.bg + '8C', colors.bg + 'F2']}
+        locations={[0.3, 0.68, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <View pointerEvents="none" style={styles.featureCopy}>
+        <Text style={styles.featureEyebrow}>À LA UNE</Text>
+        <Text style={[styles.featureTitle, { fontSize: fs, lineHeight: Math.round(fs * 1.02) }]} numberOfLines={4}>
+          {name.toUpperCase()}
+        </Text>
+        <Text style={styles.featureMeta} numberOfLines={1}>
+          {cigar.vitola} · {cigar.country}
+        </Text>
+      </View>
+    </Pressable>
   );
 });
 
@@ -649,7 +681,7 @@ function RecentSearches({ items, onApply, onForget }: { items: Criteria[]; onApp
   const gutter = useGutter();
   return (
     <>
-      <SectionHeader title="Récemment" />
+      <RailTitle title="Recherches récentes" />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -690,7 +722,7 @@ function RecentSearches({ items, onApply, onForget }: { items: Criteria[]; onApp
   );
 }
 
-function QuickChip({ label, icon, on, count, onPress }: { label: string; icon: IconGlyph; on: boolean; count?: number; onPress: () => void }) {
+function QuickChip({ label, icon, on, onPress }: { label: string; icon: IconGlyph; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -701,13 +733,8 @@ function QuickChip({ label, icon, on, count, onPress }: { label: string; icon: I
         onPress();
       }}
       style={({ pressed }) => [styles.quick, on && styles.quickOn, pressed && { opacity: 0.8 }]}>
-      <Icon name={icon} size={16} color={on ? colors.onGold : colors.gold} active={on} />
+      <Icon name={icon} size={15} color={on ? colors.onGold : colors.textMuted} active={on} />
       <Text style={[styles.quickText, on && { color: colors.onGold }]}>{label}</Text>
-      {count != null && count > 0 && (
-        <View style={[styles.quickCount, on && { backgroundColor: 'rgba(0,0,0,0.18)' }]}>
-          <Text style={[styles.quickCountText, on && { color: colors.onGold }]}>{count}</Text>
-        </View>
-      )}
     </Pressable>
   );
 }
@@ -795,8 +822,6 @@ const styles = StyleSheet.create({
   },
   quickOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   quickText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.text, flexShrink: 0 },
-  quickCount: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
-  quickCountText: { fontFamily: fonts.bold, fontSize: 10.5, color: colors.gold },
   token: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -837,11 +862,32 @@ const styles = StyleSheet.create({
   resultsCount: { fontFamily: fonts.displaySemi, fontSize: 20, color: colors.text },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
   wrapCenter: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'center' },
-  browseAll: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  cards: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 },
-  guide: { flexGrow: 1, flexBasis: '46%', gap: 6, minHeight: 120 },
-  guideIcon: { width: 38, height: 38, borderRadius: 19, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
+  guide: {
+    width: 150,
+    height: 132,
+    justifyContent: 'space-between',
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+  },
+  guideTitle: { fontFamily: fonts.displaySemi, fontSize: 15, lineHeight: 19, color: colors.text },
+  railHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.xxxl + 4, marginBottom: spacing.lg },
+  railTitle: { flex: 1, minWidth: 0, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, letterSpacing: -0.5, color: colors.text },
+  railAll: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textMuted },
+  feature: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.xl,
+    borderRadius: radius.xl,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+  },
+  featureCopy: { position: 'absolute', left: spacing.xl, right: spacing.xl, bottom: spacing.xl, gap: spacing.sm },
+  featureEyebrow: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 2.4, color: 'rgba(251,246,239,0.7)' },
+  featureTitle: { fontFamily: fonts.display, letterSpacing: -1.2, color: '#FBF6EF' },
+  featureMeta: { fontFamily: fonts.medium, fontSize: 13, color: 'rgba(251,246,239,0.72)' },
   listTile: {
     flex: 1,
     minWidth: 128,

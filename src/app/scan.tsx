@@ -110,8 +110,7 @@ export default function ScanScreen() {
       {phase === 'idle' && (
         <View style={{ gap: spacing.md }}>
           <T variant="bodyMuted" style={{ textAlign: 'center' }}>
-            Cadrez la bague du cigare, bien éclairée. L'IA reconnaît la marque, la ligne et le format, puis remplit
-            toute la fiche.
+            Cadrez la bague, bien éclairée.
           </T>
           <Button label="Prendre une photo" icon="camera" size="lg" onPress={() => run('camera')} />
           <Button label="Importer une photo" icon="images" variant="secondary" onPress={() => run('library')} />
@@ -121,7 +120,6 @@ export default function ScanScreen() {
       {phase === 'scanning' && (
         <View style={{ alignItems: 'center', gap: spacing.xs }}>
           <T variant="h3">Analyse en cours…</T>
-          <T variant="small">Lecture de la bague et des couleurs</T>
           <Button label="Annuler" variant="ghost" onPress={reset} />
         </View>
       )}

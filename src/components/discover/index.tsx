@@ -1,9 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { memo, type ReactNode } from 'react';
+import { Children, createContext, memo, useContext, useEffect, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { CardPlus, CigarCard } from '@/components/cigar-card';
+import { CigarCard, starTag } from '@/components/cigar-card';
+import { ConsumeSheet } from '@/components/cellar/consume-sheet';
+import { useGridWidth, useStockActions } from '@/components/cellar/cigar-list';
+import { create } from 'zustand';
 import { cigarImage } from '@/data/cigar-images';
 import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
 
@@ -14,7 +17,7 @@ import { rememberCigar } from '@/lib/prefs';
 import { stockOf, useStore } from '@/store';
 import { money } from '@/lib/format';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
-import type { CatalogCigar, Settings, Strength } from '@/types';
+import type { CatalogCigar, CollectionItem, Settings, Strength } from '@/types';
 import { STRENGTHS } from '@/types';
 
 import { CompareCheck, useComparePick } from './compare';
@@ -96,9 +99,12 @@ export function FilterPill({
   );
 }
 
+/** Page side padding on phones (mirrors the shared PAGE_GUTTER, 14 px). */
+export const PHONE_GUTTER = 14;
+
 /** Side gutter of the page (phone vs desktop), for edge-to-edge horizontal rows. */
 export function useGutter() {
-  return useIsDesktop() ? DESKTOP_GUTTER : spacing.xl;
+  return useIsDesktop() ? DESKTOP_GUTTER : PHONE_GUTTER;
 }
 
 /** Card width for rails: 150 on small phones, 168 from 360 px, 196 on desktop. */
@@ -115,15 +121,30 @@ export function useCardWidth() {
 export function Rail({ children }: { children: ReactNode }) {
   const desktop = useIsDesktop();
   const g = useGutter();
-  if (desktop) return <View style={styles.grid}>{children}</View>;
+  if (desktop) return <DesktopRail>{children}</DesktopRail>;
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -g }}
-      contentContainerStyle={{ gap: 14, paddingHorizontal: g }}>
+      contentContainerStyle={{ gap: 10, paddingHorizontal: g }}>
       {children}
     </ScrollView>
+  );
+}
+
+/** Card width forced by the enclosing desktop rail (cards then fill the row exactly). */
+const RailCardWidth = createContext<number | undefined>(undefined);
+
+/** Desktop rail: ONE full row of the same columns as the « Tout voir » grid, edge to edge. */
+function DesktopRail({ children }: { children: ReactNode }) {
+  const { gap, cols, card, onLayout } = useGridWidth();
+  return (
+    <RailCardWidth.Provider value={card}>
+      <View onLayout={onLayout} style={[styles.grid, { columnGap: gap }]}>
+        {Children.toArray(children).slice(0, cols)}
+      </View>
+    </RailCardWidth.Provider>
   );
 }
 
@@ -135,8 +156,25 @@ export function boxDiscount(c: CatalogCigar) {
 }
 
 /**
- * Editorial product card: tall image block (iPhone continuous corners) with heart,
- * stock badge, tag and quick "+" overlays; minimal text underneath, no card box.
+ * « − » on a catalogue card opens the same stock-exit sheet as Ma cave. One sheet per screen:
+ * <ConsumeHost /> registers itself; without a host the « − » removes one cigar directly.
+ */
+const useConsume = create<{ item: CollectionItem | null; hosts: number }>(() => ({ item: null, hosts: 0 }));
+
+export function ConsumeHost() {
+  const item = useConsume((s) => s.item);
+  useEffect(() => {
+    useConsume.setState((s) => ({ hosts: s.hosts + 1 }));
+    return () => useConsume.setState((s) => ({ hosts: s.hosts - 1, item: null }));
+  }, []);
+  return <ConsumeSheet item={item} onClose={() => useConsume.setState({ item: null })} />;
+}
+
+/**
+ * Catalogue card = the SAME card as Ma cave (CigarCard is the single source of truth):
+ * heart top-left, stock badge top-right when owned, and bottom-right the same glass control —
+ * « − n + » stepper when the cigar is in the cave, « + » (add to cave) otherwise.
+ * Long-press starts a comparison (inside a CompareScope).
  */
 export const CatalogCard = memo(function CatalogCard({
   cigar,
@@ -144,7 +182,6 @@ export const CatalogCard = memo(function CatalogCard({
   onPress,
   replace,
   width: forced,
-  action,
 }: {
   cigar: CatalogCigar;
   currency: Settings['currency'];
@@ -152,16 +189,19 @@ export const CatalogCard = memo(function CatalogCard({
   /** Open with router.replace (similar-cigar rails on a cigar page). */
   replace?: boolean;
   width?: number;
-  /** Replaces the quick « + » overlay (e.g. a remove button on the Envies list). */
+  /** @deprecated Cards show the same controls everywhere; ignored. */
   action?: ReactNode;
 }) {
   const auto = useCardWidth();
-  const w = forced ?? auto;
+  const rail = useContext(RailCardWidth);
+  const w = forced ?? rail ?? auto;
   const owned = useOwned(cigar.id);
+  const stock = owned ? stockOf(owned) : 0;
+  const { increment, decrement } = useStockActions();
   const pick = useComparePick(cigar.id);
-  const tag = cigar.rating >= 4.6 ? 'Top noté' : `★ ${cigar.rating.toFixed(1).replace('.', ',')}`;
   const name = `${cigar.brand} ${cigar.line}`;
   const selecting = !!pick?.on;
+  const price = money(cigar.priceSingle, cigar.currency ?? currency);
   return (
     <CigarCard
       width={w}
@@ -169,24 +209,20 @@ export const CatalogCard = memo(function CatalogCard({
       image={cigarImage(cigar.id)?.src}
       title={name}
       subtitle={`${cigar.vitola} · ${cigar.country}`}
-      price={money(cigar.priceSingle, cigar.currency ?? currency)}
-      tag={tag}
+      price={price}
       catalogId={cigar.id}
       item={owned}
+      tag={starTag(cigar.rating)}
+      stock={owned ? stock : undefined}
+      onIncrement={owned ? () => increment(owned) : undefined}
+      onDecrement={owned ? () => (useConsume.getState().hosts > 0 ? useConsume.setState({ item: owned }) : decrement(owned)) : undefined}
+      onAdd={() => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } })}
       accessibilityRole="link"
-      accessibilityLabel={`${name}, ${money(cigar.priceSingle, cigar.currency ?? currency)}`}
+      accessibilityLabel={owned ? `${name}, ${price}, ${stock} en stock` : `${name}, ${price}`}
       onPress={selecting ? pick.toggle : onPress ?? (() => openCigar(cigar.id, { replace }))}
       onLongPress={pick && !selecting ? pick.start : undefined}
-      action={
-        selecting ? (
-          <CompareCheck picked={pick.picked} disabled={pick.disabled} name={name} onPress={pick.toggle} />
-        ) : (
-          action ?? <CardPlus
-            label={`Ajouter ${name} à ma cave`}
-            onPress={() => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } })}
-          />
-        )
-      }
+      // Compare mode only: the check replaces the pill while picking.
+      action={selecting ? <CompareCheck picked={pick.picked} disabled={pick.disabled} name={name} onPress={pick.toggle} /> : undefined}
     />
   );
 });
@@ -350,7 +386,7 @@ export function compact(n: number) {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -4,11 +4,9 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CatalogCard, Rail, StrengthMeter, browse, compact } from '@/components/discover';
+import { CatalogCard, ConsumeHost, Rail, StrengthMeter, browse, compact } from '@/components/discover';
 import { CinemaHero, HeroBack } from '@/components/cinema-hero';
 import { MoreToggle } from '@/components/more-toggle';
-import { FavButton } from '@/components/fav-button';
-import { StockBadge } from '@/components/stock-badge';
 import { WalletPill } from '@/components/wallet-pill';
 import {
   Banner,
@@ -58,7 +56,6 @@ export default function CigarDetail() {
   const items = useStore((s) => s.items);
   const logs = useStore((s) => s.logs);
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const [moreSpecs, setMoreSpecs] = useState(false);
   const [more, setMore] = useState(false);
   const catalogPhotos = useStore((st) => st.catalogPhotos?.[id]) ?? NO_PHOTOS;
   const setCatalogPhotos = useStore((st) => st.setCatalogPhotos);
@@ -170,32 +167,40 @@ export default function CigarDetail() {
           ]}
           shade={cigar.wrapperShade}
           title={[cigar.brand, cigar.line]}
-          description={cigar.description}
           caption={[cigar.vitola, cigar.country, cigar.strength].join(' · ')}
           onAddPhotos={async () => {
             const uris = await pickPhotos();
             if (uris.length) setCatalogPhotos(cigar.id, [...catalogPhotos, ...uris]);
           }}
           onRemovePhoto={(key) => setCatalogPhotos(cigar.id, catalogPhotos.filter((u) => u !== key))}
-          topRight={
-            <>
-              <WalletPill variant={winW < 380 ? 'compact' : undefined} size={44} />
-              {owned.first && <StockBadge item={owned.first} corner={false} />}
-            </>
-          }
+          topRight={<WalletPill variant={winW < 380 ? 'compact' : undefined} size={44} />}
           side={
             <>
-              <FavButton catalogId={cigar.id} corner={false} size={44} />
-              <IconButton icon="share-outline" label="Partager" onPress={share} />
+              <GlassIcon icon="share-outline" label="Partager" onPress={share} />
+              <GlassIcon
+                icon={isWish ? 'bookmark' : 'bookmark-outline'}
+                label={isWish ? 'Retirer de la liste d’envies' : 'Ajouter à la liste d’envies'}
+                selected={isWish}
+                onPress={() => toggleList('wishlist', cigar.id)}
+              />
             </>
           }
         />
-        <View style={styles.underHero}>
-          <View style={styles.metaRow}>
-            <Stars value={cigar.rating} size={16} />
-            <Text style={styles.ratingNum}>{cigar.rating.toFixed(2).replace('.', ',')}</Text>
-            <T variant="small">({compact(cigar.ratingCount)})</T>
+
+        {/* The essentials, said once: price, rating, size & time. */}
+        <View style={styles.lead}>
+          <View style={styles.priceLine}>
+            <Text style={styles.priceValue}>{money(cigar.priceSingle, priceCurrency)}</Text>
+            <Text style={styles.muted}>/ unité</Text>
           </View>
+          <View style={styles.metaRow}>
+            <Stars value={cigar.rating} size={14} />
+            <Text style={styles.ratingNum}>{cigar.rating.toFixed(1).replace('.', ',')}</Text>
+            <Text style={styles.muted}>· {compact(cigar.ratingCount)}</Text>
+          </View>
+          <Text style={styles.muted}>
+            {lengthMm} mm × {cigar.ringGauge} · {minutesLabel(minutes)}
+          </Text>
         </View>
 
         {shareNote && (
@@ -204,99 +209,47 @@ export default function CigarDetail() {
           </View>
         )}
 
-        {/* Price */}
-        <Card style={styles.price}>
-          <T variant="caption">Prix indicatif</T>
-          <View style={styles.priceLine}>
-            <Text style={styles.priceValue}>{money(cigar.priceSingle, priceCurrency)}</Text>
-            <T variant="small">/ unité</T>
-            {cigar.priceBox != null && cigar.boxCount != null && (
-              <>
-                <Text style={styles.priceDot}>·</Text>
-                <Text style={styles.priceBox}>{money(cigar.priceBox, priceCurrency)}</Text>
-                <T variant="small">/ boîte de {cigar.boxCount}</T>
-              </>
-            )}
-          </View>
-          {priceHint && <T variant="small">{priceHint}</T>}
-        </Card>
-
-        <View style={styles.pills}>
-          <Pill icon="resize" text={`${lengthMm} mm × ${cigar.ringGauge}`} onPress={() => browse({ vitola: cigar.vitola })} />
-          <Pill icon="time-outline" text={minutesLabel(minutes)} />
-          <Pill icon="flame-outline" text={cigar.strength} onPress={() => browse({ strength: strengthGroup(cigar.strength) })} />
-        </View>
-
         {owned.count > 0 && owned.first && (
           <Pressable
-            style={{ marginTop: spacing.md }}
+            accessibilityRole="link"
+            style={{ marginTop: spacing.xl }}
             onPress={() => {
               tap();
               router.push({ pathname: '/item/[id]', params: { id: owned.first!.id } });
             }}>
-            <Banner icon="archive" tone="success" text={`Vous en avez ${owned.count} dans votre cave — voir`} />
+            <Banner icon="archive" tone="success" text={`${owned.count} dans votre cave — voir`} />
           </Pressable>
         )}
 
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityState={{ checked: isWish }}
-          onPress={() => {
-            tap();
-            toggleList('wishlist', cigar.id);
-          }}
-          style={({ pressed }) => [styles.wish, isWish && styles.wishOn, pressed && { opacity: 0.8 }]}>
-          <Ionicons name={isWish ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.gold} />
-          <View style={{ flex: 1 }}>
-            <T variant="label">Liste d’envies</T>
-            <T variant="small">{isWish ? 'Ajouté à vos envies' : 'Gardez-le en tête pour un prochain achat'}</T>
-          </View>
-          <View style={[styles.toggle, isWish && styles.toggleOn]}>
-            <View style={[styles.knob, isWish && styles.knobOn]} />
-          </View>
-        </Pressable>
-
-        {/* My tastings */}
-        <SectionHeader title="Mes dégustations" action={myLogs.length ? 'Noter encore' : undefined} onAction={rate} />
-        {myLogs.length === 0 && owned.paid == null ? (
-          <Card onPress={rate} style={styles.logRow}>
-            <Ionicons name="star-outline" size={20} color={colors.gold} />
-            <View style={{ flex: 1 }}>
-              <T variant="label">Pas encore dégusté</T>
-              <T variant="small" style={{ marginTop: 2 }}>Touchez ici pour noter votre première dégustation.</T>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-          </Card>
-        ) : (
-          <Card style={{ gap: spacing.md }}>
-            <View style={styles.statsRow}>
-              <Stat label="Prix payé" value={owned.paid != null ? money(owned.paid, currency) : '—'} />
-              <Stat label="Séances" value={String(myLogs.length)} />
-              <Stat label="Durée moy." value={myStats?.dur ? `${myStats.dur} min` : '—'} />
-              <Stat label="Ma note" value={myStats ? `${myStats.avg.toFixed(1).replace('.', ',')}/5` : '—'} />
-            </View>
-            {myStats?.note && (
-              <View style={styles.note}>
-                <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.gold} />
-                <T variant="small" style={{ flex: 1, color: colors.text }} numberOfLines={3}>« {myStats.note} »</T>
+        {/* My tastings: only once there is something to show (« Noter » lives in the bar). */}
+        {myLogs.length > 0 && myStats && (
+          <>
+            <SectionHeader title="Mes dégustations" />
+            <Card style={{ gap: spacing.md }}>
+              <View style={styles.statsRow}>
+                <Stat label="Ma note" value={`${myStats.avg.toFixed(1).replace('.', ',')}/5`} />
+                <Stat label="Séances" value={String(myLogs.length)} />
+                {myStats.dur ? <Stat label="Durée moy." value={`${myStats.dur} min`} /> : null}
               </View>
-            )}
-            {myLogs.slice(0, 3).map((l) => (
-              <Pressable
-                key={l.id}
-                onPress={() => router.push({ pathname: '/log/[id]', params: { id: l.id } })}
-                style={({ pressed }) => [styles.logLine, pressed && { opacity: 0.7 }]}>
-                <Stars value={l.overall} size={13} />
-                <T variant="small" style={{ flex: 1, minWidth: 0 }} numberOfLines={2}>
-                  {relativeDays(l.smokedAt)}
-                  {l.durationMin ? ` · ${l.durationMin} min` : ''}
-                  {l.location?.label ? ` · ${l.location.label}` : ''}
-                </T>
-                <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-              </Pressable>
-            ))}
-            {myLogs.length === 0 && <Button label="Noter ma première dégustation" icon="star-outline" variant="secondary" size="sm" onPress={rate} />}
-          </Card>
+              {myStats.note && (
+                <T variant="small" style={styles.note} numberOfLines={3}>« {myStats.note} »</T>
+              )}
+              {myLogs.slice(0, 3).map((l) => (
+                <Pressable
+                  key={l.id}
+                  accessibilityRole="link"
+                  onPress={() => router.push({ pathname: '/log/[id]', params: { id: l.id } })}
+                  style={({ pressed }) => [styles.logLine, pressed && { opacity: 0.7 }]}>
+                  <Stars value={l.overall} size={13} />
+                  <T variant="small" style={{ flex: 1, minWidth: 0 }} numberOfLines={2}>
+                    {relativeDays(l.smokedAt)}
+                    {l.location?.label ? ` · ${l.location.label}` : ''}
+                  </T>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+                </Pressable>
+              ))}
+            </Card>
+          </>
         )}
 
         {/* Flavor profile */}
@@ -310,116 +263,97 @@ export default function CigarDetail() {
         <MoreToggle open={more} onToggle={() => setMore((o) => !o)} />
         {more && (
           <>
-        {/* Specs */}
-        <SectionHeader title="Spécifications" />
-        <Card style={{ paddingVertical: spacing.xs }}>
-          <View style={styles.specRow}>
-            <Ionicons name="pricetag-outline" size={19} color={colors.gold} />
-            <Text style={[styles.specLabel, { flex: 0 }]}>Ligne</Text>
-            <Text style={[styles.specValue, { flex: 1, maxWidth: undefined }]} numberOfLines={2}>{cigar.line}</Text>
-          </View>
-          <Row icon="earth-outline" label="Origine" value={cigar.country} onPress={() => browse({ country: cigar.country })} />
-          <Pressable onPress={() => browse({ shade: cigar.wrapperShade })} style={({ pressed }) => pressed && { opacity: 0.7 }}>
-            <View style={styles.specRow}>
-              <Ionicons name="color-filter-outline" size={19} color={colors.gold} />
-              <Text style={styles.specLabel}>Couleur de cape</Text>
-              <View style={[styles.swatch, { backgroundColor: shade }]} />
-              <Text style={styles.specValue} numberOfLines={1}>{cigar.wrapperShade}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </View>
-          </Pressable>
-          <View style={[styles.specRow, { flexDirection: 'column', alignItems: 'stretch', gap: spacing.sm }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-              <Ionicons name="flame-outline" size={19} color={colors.gold} />
-              <Text style={styles.specLabel}>Force</Text>
-              <Text style={styles.specValue}>{cigar.strength}</Text>
-            </View>
-            <StrengthMeter strength={cigar.strength} />
-          </View>
-          <Row icon="hand-left-outline" label="Type de roulage" value={facts.spec.rolling} />
-          <Row icon="square-outline" label="Section" value={facts.spec.section} />
-          <Row icon="shapes-outline" label="Forme" value={`${cigar.vitola} · ${facts.spec.shape}`} onPress={() => browse({ vitola: cigar.vitola })} />
-          <Row icon="ellipse-outline" label="Diamètre" value={`${cigar.ringGauge} (${ringMm} mm)`} />
-          <Row icon="resize-outline" label="Longueur" value={`${lengthMm} mm (${cigar.lengthIn}")`} last={!moreSpecs} />
-          {moreSpecs && (
-            <>
+            <T variant="body" style={{ color: colors.textMuted, marginTop: spacing.xxl }}>{cigar.description}</T>
+
+            <SectionHeader title="Spécifications" />
+            <Card style={{ paddingVertical: spacing.xs }}>
+              <Pressable onPress={() => browse({ shade: cigar.wrapperShade })} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+                <View style={styles.specRow}>
+                  <Ionicons name="color-filter-outline" size={19} color={colors.gold} />
+                  <Text style={styles.specLabel}>Couleur de cape</Text>
+                  <View style={[styles.swatch, { backgroundColor: shade }]} />
+                  <Text style={styles.specValue} numberOfLines={1}>{cigar.wrapperShade}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+                </View>
+              </Pressable>
+              <View style={[styles.specRow, { flexDirection: 'column', alignItems: 'stretch', gap: spacing.sm }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+                  <Ionicons name="flame-outline" size={19} color={colors.gold} />
+                  <Text style={styles.specLabel}>Force</Text>
+                </View>
+                <StrengthMeter strength={cigar.strength} />
+              </View>
+              <Row icon="earth-outline" label="Origine" value={cigar.country} onPress={() => browse({ country: cigar.country })} />
+              <Row icon="shapes-outline" label="Forme" value={facts.spec.shape} onPress={() => browse({ vitola: cigar.vitola })} />
+              <Row icon="hand-left-outline" label="Type de roulage" value={facts.spec.rolling} />
+              <Row icon="square-outline" label="Section" value={facts.spec.section} />
+              <Row icon="ellipse-outline" label="Diamètre" value={`${ringMm} mm`} />
+              <Row icon="resize-outline" label="Longueur" value={`${cigar.lengthIn}"`} />
               <Row icon="leaf" label="Cape" value={cigar.wrapper} />
               <Row icon="layers-outline" label="Sous-cape" value={cigar.binder} />
-              <Row icon="albums-outline" label="Tripe" value={cigar.filler} last />
-            </>
-          )}
-        </Card>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            tap();
-            setMoreSpecs((v) => !v);
-          }}
-          style={styles.more}>
-          <Text style={styles.moreText}>{moreSpecs ? 'Moins de détails' : 'Cape, sous-cape et tripe'}</Text>
-          <Ionicons name={moreSpecs ? 'chevron-up' : 'chevron-down'} size={15} color={colors.gold} />
-        </Pressable>
+              <Row
+                icon="albums-outline"
+                label="Tripe"
+                value={cigar.filler}
+                last={!(cigar.priceBox != null && cigar.boxCount != null) && owned.paid == null}
+              />
+              {cigar.priceBox != null && cigar.boxCount != null && (
+                <Row icon="cube-outline" label={`Boîte de ${cigar.boxCount}`} value={money(cigar.priceBox, priceCurrency)} last={owned.paid == null} />
+              )}
+              {owned.paid != null && <Row icon="wallet-outline" label="Prix payé" value={money(owned.paid, currency)} last />}
+            </Card>
+            {priceHint && <T variant="small" style={{ marginTop: spacing.sm }}>{priceHint}</T>}
 
-        <SectionHeader title="Description" />
-        <T variant="body" style={{ color: colors.textMuted }}>{cigar.description}</T>
-
-        {/* Community ratings */}
-        <SectionHeader title="Notes des utilisateurs" />
-        <Card style={styles.ratings}>
-          <View style={styles.bigRating}>
-            <Text style={styles.bigNum}>{cigar.rating.toFixed(2).replace('.', ',')}</Text>
-            <T variant="small">/ 5</T>
-            <Stars value={cigar.rating} size={13} />
-            <T variant="small" style={{ marginTop: 2 }}>{compact(cigar.ratingCount)}</T>
-          </View>
-          <View style={{ flex: 1, gap: 6 }}>
-            {facts.hist.map((h) => (
-              <View key={h.stars} style={styles.histRow} accessibilityLabel={`${h.stars} étoiles : ${h.count} avis`}>
-                <Text style={styles.histLabel}>{h.stars}</Text>
-                <Ionicons name="star" size={10} color={colors.gold} />
-                <View style={styles.histTrack}>
-                  <View style={[styles.histFill, { width: `${Math.max(2, (h.share / maxShare) * 100)}%` }]} />
+            <SectionHeader title="Notes des utilisateurs" />
+            <View style={{ gap: 6 }}>
+              {facts.hist.map((h) => (
+                <View key={h.stars} style={styles.histRow} accessibilityLabel={`${h.stars} étoiles : ${h.count} avis`}>
+                  <Text style={styles.histLabel}>{h.stars}</Text>
+                  <Ionicons name="star" size={10} color={colors.gold} />
+                  <View style={styles.histTrack}>
+                    <View style={[styles.histFill, { width: `${Math.max(2, (h.share / maxShare) * 100)}%` }]} />
+                  </View>
+                  <Text style={styles.histCount}>{h.count}</Text>
                 </View>
-                <Text style={styles.histCount}>{h.count}</Text>
-              </View>
-            ))}
-          </View>
-        </Card>
-
-        <SectionHeader title="Adjectifs les plus cités" />
-        <View style={styles.wrap}>
-          {facts.adj.map((a) => (
-            <View key={a.word} style={styles.adj}>
-              <Text style={styles.adjText}>{a.word}</Text>
-              <Text style={styles.adjCount}>{a.count}</Text>
-            </View>
-          ))}
-        </View>
-        <Button
-          label="Cigares similaires"
-          icon="git-compare-outline"
-          variant="secondary"
-          style={{ marginTop: spacing.md }}
-          onPress={() => browse({ strength: strengthGroup(cigar.strength), sort: 'rating' })}
-        />
-
-        {cigar.pairings && cigar.pairings.length > 0 && (
-          <>
-            <SectionHeader title="Accords" />
-            <View style={styles.wrap}>
-              {cigar.pairings.map((p) => (
-                <Chip key={p} label={p} icon="wine-outline" />
               ))}
             </View>
-          </>
-        )}
 
+            <SectionHeader title="Adjectifs les plus cités" />
+            <View style={styles.wrap}>
+              {facts.adj.map((a) => (
+                <View key={a.word} style={styles.adj}>
+                  <Text style={styles.adjText}>{a.word}</Text>
+                </View>
+              ))}
+            </View>
+
+            {cigar.pairings && cigar.pairings.length > 0 && (
+              <>
+                <SectionHeader title="Accords" />
+                <View style={styles.wrap}>
+                  {cigar.pairings.map((p) => (
+                    <Chip key={p} label={p} icon="wine-outline" />
+                  ))}
+                </View>
+              </>
+            )}
+
+            {facts.history && (
+              <>
+                <SectionHeader title={cigar.brand} />
+                <T variant="body" style={{ color: colors.textMuted }}>{facts.history}</T>
+                <Pressable accessibilityRole="link" onPress={() => browse({ q: cigar.brand })} style={styles.brandLink}>
+                  <Text style={styles.moreText}>Tous les cigares {cigar.brand}</Text>
+                  <Ionicons name="arrow-forward" size={14} color={colors.gold} />
+                </Pressable>
+              </>
+            )}
           </>
         )}
 
         {similar.length > 0 && (
           <>
-            <SectionHeader title="Cigares similaires" action="Tout voir" onAction={() => browse({ strength: strengthGroup(cigar.strength) })} />
+            <SectionHeader title="Cigares similaires" action="Tout voir" onAction={() => browse({ strength: strengthGroup(cigar.strength), sort: 'rating' })} />
             <Rail>
               {similar.map((c) => (
                 <CatalogCard key={c.id} cigar={c} currency={currency} replace />
@@ -427,25 +361,9 @@ export default function CigarDetail() {
             </Rail>
           </>
         )}
-
-        {more && (
-          <>
-        {facts.history && (
-          <>
-            <SectionHeader title="Histoire de la marque" />
-            <Card style={{ gap: spacing.sm }}>
-              <T variant="label">{cigar.brand}</T>
-              <T variant="body" style={{ color: colors.textMuted }}>{facts.history}</T>
-              <Pressable onPress={() => browse({ q: cigar.brand })} style={styles.brandLink}>
-                <Text style={styles.moreText}>Tous les cigares {cigar.brand}</Text>
-                <Ionicons name="arrow-forward" size={14} color={colors.gold} />
-              </Pressable>
-            </Card>
-          </>
-        )}
-          </>
-        )}
       </Screen>
+
+      <ConsumeHost />
 
       {/* Floating glass action bar: the main actions are always one tap away. */}
       <View pointerEvents="box-none" style={[styles.barWrap, { paddingBottom: insets.bottom + spacing.md }]}>
@@ -477,7 +395,7 @@ export default function CigarDetail() {
             <Button label="Noter" icon="star-outline" variant="secondary" style={styles.rateBtn} onPress={rate} />
           )}
           <Button
-            label={winW < 340 ? 'Ajouter' : owned.first ? (winW < 440 ? `Ajouter encore (${owned.count})` : `Ajouter au stock (${owned.count})`) : 'Ajouter à ma cave'}
+            label={winW < 340 ? 'Ajouter' : owned.first ? 'Ajouter encore' : 'Ajouter à ma cave'}
             icon="add"
             style={styles.addBtn}
             onPress={addToCave}
@@ -490,30 +408,41 @@ export default function CigarDetail() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ flex: 1, minWidth: 100, gap: 2 }}>
+    <View style={{ flex: 1, minWidth: 80, gap: 2 }}>
       <T variant="small" style={{ fontSize: 11 }}>{label}</T>
       <Text style={styles.statValue} numberOfLines={1}>{value}</Text>
     </View>
   );
 }
 
-function Pill({ icon, text, onPress }: { icon: IconName; text: string; onPress?: () => void }) {
-  const inner = (
-    <>
-      <Ionicons name={icon} size={13} color={colors.gold} />
-      <Text style={styles.pillText}>{text}</Text>
-      {onPress && <Ionicons name="chevron-forward" size={11} color={colors.goldDeep} />}
-    </>
-  );
-  if (!onPress) return <View style={styles.pill}>{inner}</View>;
+/** Round glass icon for the hero's side column (same look as the hero's « + photos »). */
+function GlassIcon({ icon, label, onPress, selected }: { icon: IconName; label: string; onPress: () => void; selected?: boolean }) {
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} style={({ pressed }) => [styles.pill, pressed && { opacity: 0.75 }]}>
-      {inner}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={selected != null ? { selected } : undefined}
+      hitSlop={6}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.round, pressed && { opacity: 0.8 }]}>
+      <Glass radius={22} />
+      <Ionicons name={icon} size={20} color={selected ? colors.gold : colors.text} style={{ position: 'relative', zIndex: 1 }} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  lead: { gap: spacing.sm, marginTop: spacing.xs },
+  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  ratingNum: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
+  muted: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted },
+  priceLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
+  priceValue: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, color: colors.gold },
+  round: { width: 44, height: 44, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  note: { color: colors.text, fontFamily: fonts.italic },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: spacing.md },
   bar: {
     width: '100%',
@@ -538,47 +467,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.goldSoft,
   },
   favBtnOn: { backgroundColor: colors.gold },
-  underHero: { gap: spacing.xs, marginTop: spacing.xs },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  ratingNum: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.goldSoft,
-  },
-  pillText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.gold },
-  price: { marginTop: spacing.lg, gap: 4 },
-  priceLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 6 },
-  priceValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 32, color: colors.gold },
-  priceBox: { fontFamily: fonts.displaySemi, fontSize: 18, color: colors.text },
-  priceDot: { fontFamily: fonts.bold, fontSize: 16, color: colors.textFaint, marginHorizontal: 2 },
-  wish: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
-    marginTop: spacing.md,
-    borderRadius: radius.lg, borderCurve: 'continuous',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  wishOn: { borderColor: colors.goldDeep },
-  toggle: { width: 44, height: 26, borderRadius: 13, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, padding: 3, justifyContent: 'center' },
-  toggleOn: { backgroundColor: colors.gold },
-  knob: { width: 20, height: 20, borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.textMuted },
-  knobOn: { backgroundColor: colors.onGold, alignSelf: 'flex-end' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   statValue: { fontFamily: fonts.displaySemi, fontSize: 17, color: colors.gold },
-  note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', backgroundColor: colors.goldSoft, padding: spacing.md, borderRadius: radius.md, borderCurve: 'continuous' },
   logLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6 },
-  logRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   specRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -590,11 +482,7 @@ const styles = StyleSheet.create({
   specLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
   specValue: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, maxWidth: '55%', textAlign: 'right' },
   swatch: { width: 14, height: 14, borderRadius: 7, borderCurve: 'continuous', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
-  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: spacing.md },
   moreText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold },
-  ratings: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
-  bigRating: { alignItems: 'center', gap: 2, minWidth: 92 },
-  bigNum: { fontFamily: fonts.display, fontSize: 38, lineHeight: 44, color: colors.text },
   histRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   histLabel: { fontFamily: fonts.semibold, fontSize: 11, color: colors.textMuted, width: 10, textAlign: 'right' },
   histTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
@@ -612,6 +500,5 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   adjText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text },
-  adjCount: { fontFamily: fonts.medium, fontSize: 10, color: colors.gold },
   brandLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
 });

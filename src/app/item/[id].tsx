@@ -6,7 +6,6 @@ import { Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from '
 
 import { ChipGroup, Field, Stepper, confirmAction, formStyles, parseNum, todayISO } from '@/components/cellar/form';
 import {
-  Banner,
   Button,
   Card,
   Chip,
@@ -15,7 +14,6 @@ import {
   Row,
   Screen,
   SectionHeader,
-  StatTile,
   Stars,
   T,
   TopBar,
@@ -68,7 +66,6 @@ export default function ItemDetail() {
   const [editLotQty, setEditLotQty] = useState(0);
   const [editLotPrice, setEditLotPrice] = useState('');
   const [more, setMore] = useState(false);
-  const [humidorPicker, setHumidorPicker] = useState(false);
   const [heroPicker, setHeroPicker] = useState(false);
   const [draftPrice, setDraftPrice] = useState('');
   const [lotOpen, setLotOpen] = useState(false);
@@ -157,7 +154,7 @@ export default function ItemDetail() {
     setLotPrice('');
   };
 
-  /** Humidor chips (used in the hero and in Détails). */
+  /** Humidor chips (opened from the humidor chip under the hero). */
   const renderHumidorPicker = (done: () => void) => (
     <View style={styles.picker}>
       <Chip
@@ -201,7 +198,7 @@ export default function ItemDetail() {
         shade={item.wrapperShade}
         title={[item.brand, item.line]}
         description={item.notes || cat?.description}
-        caption={[item.vitola, item.country, `${stock} en cave`].join(' · ')}
+        caption={[item.vitola, item.country].filter(Boolean).join(' · ')}
         onAddPhotos={async () => {
           const uris = await pickPhotos();
           if (!uris.length) return;
@@ -219,7 +216,7 @@ export default function ItemDetail() {
         }}
         topRight={
           <>
-            <WalletPill variant={winWidth < 380 ? 'compact' : undefined} size={44} />
+            <WalletPill variant={winWidth < 360 ? 'icon' : winWidth < 380 ? 'compact' : undefined} size={44} />
             <StockBadge item={item} corner={false} />
           </>
         }
@@ -227,15 +224,12 @@ export default function ItemDetail() {
           <>
             <FavButton catalogId={item.catalogId} corner={false} size={44} />
             <IconButton icon={editing ? 'close' : 'create-outline'} label={editing ? 'Fermer l’édition' : 'Modifier'} onPress={editing ? () => setEditing(false) : startEdit} />
-            <IconButton icon="trash-outline" tone="danger" label="Supprimer" onPress={onDelete} />
           </>
         }
       />
 
       <View style={styles.chips}>
         <Chip label={item.wrapperShade} color={wrapperColors[item.wrapperShade]} />
-        <Chip label={item.vitola} icon="resize-outline" />
-        <Chip label={item.country} icon="earth-outline" />
         <Chip label={item.strength} icon="flame-outline" />
         <Chip
           label={humidor?.name ?? 'Ranger dans un humidor'}
@@ -245,17 +239,6 @@ export default function ItemDetail() {
         />
       </View>
       {heroPicker && <View style={{ marginTop: spacing.md }}>{renderHumidorPicker(() => setHeroPicker(false))}</View>}
-
-      {stock === 1 && (
-        <View style={{ marginTop: spacing.lg }}>
-          <Banner icon="alert-circle" tone="info" text="Dernier exemplaire — pensez à réapprovisionner." />
-        </View>
-      )}
-      {stock === 0 && (
-        <View style={{ marginTop: spacing.lg }}>
-          <Banner icon="close-circle" tone="warning" text="Épuisé — plus aucun cigare en stock." />
-        </View>
-      )}
 
       {editing && (
         <Card style={{ marginTop: spacing.lg, gap: spacing.lg }}>
@@ -289,6 +272,7 @@ export default function ItemDetail() {
           )}
           <Field label="Notes" value={draftNotes} onChangeText={setDraftNotes} multiline placeholder="Provenance, occasion, impressions…" />
           <View style={formStyles.actions}>
+            <IconButton icon="trash-outline" tone="danger" label="Supprimer ce cigare" size={48} onPress={onDelete} />
             <Button label="Annuler" variant="secondary" onPress={() => setEditing(false)} style={formStyles.actionShort} />
             <Button
               label="Enregistrer"
@@ -315,48 +299,65 @@ export default function ItemDetail() {
         </Card>
       )}
 
-      <Button
-        label="Noter une dégustation"
-        icon="flame"
-        size="lg"
-        disabled={stock === 0}
-        onPress={() => router.push({ pathname: '/log/new', params: { itemId: item.id } })}
-        style={{ marginTop: spacing.xl }}
-      />
-      <View style={styles.quickActions}>
+      {/* Out of stock: buying again becomes the main action. */}
+      {stock === 0 ? (
         <Button
           label="Racheter"
-          icon={winWidth < 400 ? undefined : 'bag-add-outline'}
-          variant="secondary"
+          icon="bag-add-outline"
+          size="lg"
           onPress={() => router.push({ pathname: '/item/new', params: { restock: item.id } })}
-          style={{ flex: 1 }}
+          style={{ marginTop: spacing.xxl }}
         />
-        <Button
-          label="Retirer"
-          icon={winWidth < 400 ? undefined : 'remove-circle-outline'}
-          variant="secondary"
-          disabled={stock === 0}
-          onPress={() => setConsume(item)}
-          style={{ flex: 1 }}
-        />
+      ) : (
+        <>
+          <Button
+            label="Noter une dégustation"
+            icon="flame"
+            size="lg"
+            onPress={() => router.push({ pathname: '/log/new', params: { itemId: item.id } })}
+            style={{ marginTop: spacing.xxl }}
+          />
+          <View style={styles.quickActions}>
+            <Button
+              label="Racheter"
+              icon={winWidth < 400 ? undefined : 'bag-add-outline'}
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/item/new', params: { restock: item.id } })}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label="Retirer"
+              icon={winWidth < 400 ? undefined : 'remove-circle-outline'}
+              variant="secondary"
+              onPress={() => setConsume(item)}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </>
+      )}
+
+      {/* Aging clock: one open line, no box */}
+      <View style={styles.clock}>
+        <Ionicons name="hourglass-outline" size={20} color={colors.gold} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.clockValue} numberOfLines={1}>
+            {days} jour{days > 1 ? 's' : ''} de repos
+          </Text>
+          <T variant="small" numberOfLines={1}>{days >= 30 ? 'Prêt à déguster' : `Prêt dans ${30 - days} j`}</T>
+        </View>
+        <IconButton icon="refresh" label="Remettre l’horloge de repos à zéro" onPress={onResetClock} />
       </View>
 
-      {/* Aging clock */}
-      <Card style={[styles.clock, { marginTop: spacing.lg }]}>
-        <View style={styles.clockIcon}>
-          <Ionicons name="hourglass-outline" size={22} color={colors.gold} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T variant="caption" style={{ color: colors.goldDeep }}>Horloge de repos</T>
-          <Text style={styles.clockValue}>
-            {days} jour{days > 1 ? 's' : ''}
-          </Text>
-          <T variant="small">
-            depuis le {shortDate(item.restingSince)}
-            {days >= 30 ? ' · prêt à déguster' : ` · prêt dans ${30 - days} j`}
-          </T>
-        </View>
-        <IconButton icon="refresh" label="Remettre à zéro" onPress={onResetClock} />
+      <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Voir plus" />
+      {more && (
+        <>
+      {/* Details */}
+      <SectionHeader title="Détails" />
+      <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
+        <Row icon="wallet-outline" label="Valeur" value={money(derived.value, currency)} />
+        <Row icon="pricetag-outline" label="Prix moyen" value={derived.avgPrice ? money(derived.avgPrice, currency) : '—'} />
+        <Row icon="star-outline" label="Ma note" value={logs.length ? derived.avg.toFixed(1).replace('.', ',') : '—'} />
+        <Row icon="calendar-outline" label="Ajouté le" value={derived.firstPurchase ? shortDate(derived.firstPurchase) : '—'} last />
       </Card>
 
       {/* Stock alert (create / threshold / pause / delete) */}
@@ -372,7 +373,6 @@ export default function ItemDetail() {
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T variant="label">Aucune alerte</T>
-                  <T variant="small">Soyez prévenu quand il ne reste que quelques cigares.</T>
                 </View>
               </View>
               <Button label="Créer une alerte" icon="notifications" variant="secondary" onPress={() => setStockAlert(item.id, defaultThreshold)} />
@@ -395,9 +395,6 @@ export default function ItemDetail() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T variant="label">
                   {st === 'out' ? 'Épuisé' : st === 'low' ? 'Stock bas' : st === 'muted' ? 'Alerte en pause' : 'Stock surveillé'}
-                </T>
-                <T variant="small">
-                  Alerte quand il reste {alert.threshold} cigare{alert.threshold > 1 ? 's' : ''} ou moins · {stock} en stock
                 </T>
               </View>
             </View>
@@ -429,46 +426,8 @@ export default function ItemDetail() {
         );
       })()}
 
-      {/* Stats */}
-      {/* Small phones: the money value gets its own full-width tile instead of being cut ("80,…"). */}
-      {(() => {
-        const valueStr = money(derived.value, currency);
-        const stackValue = winWidth < 420 || valueStr.length > 9;
-        const value = <StatTile label="Valeur" value={valueStr} />;
-        return (
-          <>
-            <View style={styles.stats}>
-              <StatTile label="En stock" value={String(stock)} />
-              <StatTile label="Note moy." value={logs.length ? derived.avg.toFixed(1).replace('.', ',') : '—'} />
-              {!stackValue && value}
-            </View>
-            {stackValue && <View style={[styles.stats, { marginTop: spacing.sm }]}>{value}</View>}
-          </>
-        );
-      })()}
-
-      <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Voir plus : détails, ajouts, historique" />
-      {more && (
-        <>
-      {/* Details */}
-      <SectionHeader title="Détails" />
-      <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
-        <Row icon="earth-outline" label="Pays" value={item.country} />
-        <Row icon="flame-outline" label="Force" value={item.strength} />
-        <Row icon="cube-outline" label="Humidor" value={humidor?.name ?? 'Aucun'} onPress={() => setHumidorPicker((o) => !o)} />
-        {humidorPicker && renderHumidorPicker(() => setHumidorPicker(false))}
-        <Row icon="pricetag-outline" label="Prix moyen" value={derived.avgPrice ? `${money(derived.avgPrice, currency)} / pièce` : '—'} />
-        <Row icon="calendar-outline" label="Ajouté le" value={derived.firstPurchase ? shortDate(derived.firstPurchase) : '—'} last={!item.notes} />
-        {item.notes && (
-          <View style={{ paddingVertical: spacing.md }}>
-            <T variant="caption">Notes</T>
-            <T variant="bodyMuted" style={{ marginTop: 4 }}>{item.notes}</T>
-          </View>
-        )}
-      </Card>
-
       {/* Lots */}
-      <SectionHeader title={`Ajouts au stock (${item.lots.length})`} action={lotOpen ? undefined : 'Ajouter du stock'} onAction={() => setLotOpen(true)} />
+      <SectionHeader title="Achats" action={lotOpen ? undefined : 'Ajouter'} onAction={() => setLotOpen(true)} />
       {lotOpen && (
         <Card style={{ gap: spacing.lg, marginBottom: spacing.md }}>
           <T variant="h3">Ajouter du stock</T>
@@ -482,7 +441,6 @@ export default function ItemDetail() {
             onChangeText={setLotPrice}
             keyboardType="decimal-pad"
             placeholder="0"
-            hint={`Ajouté aujourd’hui · ${shortDate(todayISO())}`}
           />
           <View style={formStyles.actions}>
             <Button label="Annuler" variant="secondary" onPress={() => setLotOpen(false)} style={formStyles.actionShort} />
@@ -561,14 +519,14 @@ export default function ItemDetail() {
 
       {/* Stock exits (− in the cave → "Que s'est-il passé ?") */}
       <SectionHeader
-        title={`Mouvements de stock${moves.length ? ` (${moves.length})` : ''}`}
-        action={stock > 0 ? 'Retirer du stock' : undefined}
+        title="Mouvements"
+        action={stock > 0 ? 'Retirer' : undefined}
         onAction={() => setConsume(item)}
       />
       <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
         {moves.length === 0 ? (
           <View style={{ paddingVertical: spacing.lg }}>
-            <T variant="bodyMuted">Aucune sortie enregistrée. Utilisez « − » sur la carte pour retirer des cigares.</T>
+            <T variant="bodyMuted">Aucun mouvement.</T>
           </View>
         ) : (
           moves.map((m, i) => {
@@ -617,13 +575,10 @@ export default function ItemDetail() {
       </Card>
 
       {/* Smoke history */}
-      <SectionHeader title="Historique de dégustation" />
+      <SectionHeader title="Dégustations" />
       {logs.length === 0 ? (
         <Card onPress={stock > 0 ? () => router.push({ pathname: '/log/new', params: { itemId: item.id } }) : undefined}>
           <T variant="label">Pas encore dégusté</T>
-          <T variant="small" style={{ marginTop: 4 }}>
-            {stock > 0 ? 'Appuyez ici pour noter votre première dégustation.' : 'Ajoutez un lot pour pouvoir le déguster.'}
-          </T>
         </Card>
       ) : (
         <View style={{ gap: spacing.sm }}>
@@ -659,9 +614,10 @@ export default function ItemDetail() {
           style={{ marginTop: spacing.xl }}
         />
       )}
-      <ConsumeSheet item={consume} onClose={() => setConsume(null)} />
+      <Button label="Supprimer de ma cave" icon="trash-outline" variant="ghost" onPress={onDelete} style={{ marginTop: item.catalogId ? 0 : spacing.xl }} />
         </>
       )}
+      <ConsumeSheet item={consume} onClose={() => setConsume(null)} />
     </Screen>
   );
 }
@@ -688,9 +644,8 @@ const styles = StyleSheet.create({
   photoText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
   line: { fontFamily: fonts.displayItalic, fontSize: 18, color: colors.textMuted, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
-  clock: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: '#211B14', borderColor: '#3A2E1E' },
-  clockIcon: { width: 46, height: 46, borderRadius: 23, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
-  clockValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 32, color: colors.gold },
+  clock: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl },
+  clockValue: { fontFamily: fonts.displaySemi, fontSize: 18, lineHeight: 24, color: colors.text },
   alertCard: { gap: spacing.md },
   alertHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   alertIcon: { width: 40, height: 40, borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },

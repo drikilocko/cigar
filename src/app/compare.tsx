@@ -64,7 +64,7 @@ export default function CompareScreen() {
         <View style={styles.empty}>
           <Ionicons name="git-compare-outline" size={30} color={colors.gold} />
           <T variant="h3" style={{ textAlign: 'center' }}>Choisissez 2 ou 3 cigares</T>
-          <T variant="small" style={{ textAlign: 'center' }}>Dans Découvrir, appuyez longuement sur une carte ou touchez « Comparer » au-dessus des résultats.</T>
+          <T variant="small" style={{ textAlign: 'center' }}>Appuyez longuement sur une carte.</T>
           <Button label="Ouvrir Découvrir" icon="compass-outline" onPress={() => router.navigate('/discover')} />
         </View>
       </Screen>

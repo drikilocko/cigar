@@ -14,10 +14,7 @@ const FIGURADO = new Set(['Torpedo', 'Belicoso', 'Perfecto']);
 export default function Shapes() {
   return (
     <Screen header={<TopBar title="Formes de cigares" onBack={backOr('/tools')} />}>
-      <View style={{ gap: 4, marginTop: spacing.md, marginBottom: spacing.lg }}>
-        <T variant="h1">Les vitolas</T>
-        <T variant="bodyMuted">Dessinées à l’échelle : longueur et épaisseur (ring) réelles. Touchez un format pour voir les cigares correspondants.</T>
-      </View>
+      <T variant="h1" style={{ marginTop: spacing.md, marginBottom: spacing.lg }}>Les vitolas, à l’échelle</T>
       <View style={{ gap: spacing.sm }}>
         {VITOLA_GUIDE.map((v) => {
           const n = CATALOG.filter((c) => c.vitola === v.name).length;

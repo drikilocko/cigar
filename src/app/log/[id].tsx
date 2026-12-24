@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
+import { MoreToggle } from '@/components/more-toggle';
 import { LogEditor } from '@/components/journal/log-editor';
 import { SUB_RATINGS, durationLabel, longDate, timeLabel } from '@/components/journal/meta';
 import {
@@ -37,6 +38,7 @@ export default function LogDetail() {
   const removeLog = useStore((s) => s.removeLog);
   const restoreLog = useStore((s) => s.restoreLog);
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
   const [removed, setRemoved] = useState<RemovedLog | null>(null);
   const backToJournal = () => (router.canGoBack() ? router.back() : router.replace('/journal'));
 
@@ -132,8 +134,8 @@ export default function LogDetail() {
             tone="success"
             text={
               left != null
-                ? `Dégustation enregistrée. 1 cigare retiré de votre cave — il en reste ${left}.`
-                : 'Dégustation enregistrée dans votre journal.'
+                ? `Enregistrée · il en reste ${left} dans la cave`
+                : 'Enregistrée dans le journal'
             }
           />
           {/* Next steps right away: a 2nd cigar the same evening, or keep this one in the cave. */}
@@ -147,69 +149,20 @@ export default function LogDetail() {
 
       {editing && <LogEditor log={log} onDone={() => setEditing(false)} />}
 
-      {/* Hero */}
-      <Card style={styles.hero}>
-        <CigarThumb shade={shade} photoUri={item?.photoUri} height={120} />
-        <T variant="h1" style={{ marginTop: spacing.lg }}>{log.cigarName}</T>
-        {sub && <T variant="small" style={{ marginTop: 2 }}>{sub}</T>}
-        <View style={styles.meta}>
-          <Meta icon="calendar-outline" text={longDate(log.smokedAt)} />
-          <Meta icon="time-outline" text={`${timeLabel(log.smokedAt)} · ${durationLabel(log.durationMin)}`} />
+      {/* Hero: the cigar, the moment, the note. No box around it. */}
+      <CigarThumb shade={shade} photoUri={item?.photoUri} height={150} />
+      <T variant="h1" style={{ marginTop: spacing.xl }}>{log.cigarName}</T>
+      {sub && <T variant="small" style={{ marginTop: 4 }}>{sub}</T>}
+      <View style={styles.overall} accessibilityLabel={`Note globale : ${log.overall || 'aucune'} sur 5`}>
+        <Text style={styles.overallValue}>{log.overall ? log.overall.toFixed(1).replace('.', ',') : '—'}</Text>
+        <View style={{ gap: 6, flexShrink: 1, minWidth: 0 }}>
+          <Stars value={log.overall} size={22} />
+          <T variant="small">{cap(longDate(log.smokedAt))}</T>
+          {/* Non-breaking spaces: « 1 h 15 » never splits. */}
+          <T variant="small">{`${timeLabel(log.smokedAt)} · ${durationLabel(log.durationMin)}`.replace(/ (?=\d|h|min)/g, '\u00A0')}</T>
         </View>
-        <View style={styles.overall}>
-          <Text style={styles.overallValue}>{log.overall ? log.overall.toFixed(1).replace('.', ',') : '—'}</Text>
-          <View style={{ gap: 4, flexShrink: 1, minWidth: 0 }}>
-            <Stars value={log.overall} size={24} />
-            <T variant="small">Note globale</T>
-          </View>
-        </View>
-        <Button label="Refumer" icon="repeat" variant="secondary" style={{ marginTop: spacing.lg }} onPress={again} />
-      </Card>
-
-      {/* Location */}
-      <SectionHeader title="Lieu" />
-      {log.location ? (
-        <Card style={{ gap: spacing.md }}>
-          <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
-            <View style={styles.pin}>
-              <Ionicons name="location" size={20} color={colors.onGold} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.placeLabel}>{log.location.label ?? 'Position enregistrée'}</Text>
-              <T variant="small">
-                {log.location.latitude.toFixed(5)}, {log.location.longitude.toFixed(5)}
-              </T>
-            </View>
-          </View>
-          <Button label="Ouvrir dans Plans" icon="map-outline" variant="secondary" size="sm" onPress={openMaps} />
-        </Card>
-      ) : (
-        <Card>
-          <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
-            <Ionicons name="location-outline" size={20} color={colors.textFaint} />
-            <T variant="bodyMuted" style={{ flex: 1 }}>Aucun lieu enregistré pour cette dégustation.</T>
-          </View>
-        </Card>
-      )}
-
-      {/* Sub-ratings */}
-      <SectionHeader title="Évaluation détaillée" />
-      <Card style={{ gap: spacing.md }}>
-        {SUB_RATINGS.map((r) => {
-          const v = log.ratings[r.key] ?? 0;
-          return (
-            <View key={r.key} style={{ gap: 6 }}>
-              <View style={styles.barHead}>
-                <Text style={styles.barLabel}>{r.label}</Text>
-                <Text style={styles.barValue}>{v ? `${v}/5` : '—'}</Text>
-              </View>
-              <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: `${(v / 5) * 100}%` }]} />
-              </View>
-            </View>
-          );
-        })}
-      </Card>
+      </View>
+      <Button label="Refumer" icon="repeat" variant="secondary" style={{ marginTop: spacing.xl }} onPress={again} />
 
       {log.flavors.length > 0 && (
         <>
@@ -225,62 +178,61 @@ export default function LogDetail() {
       {(log.pairing || log.notes) && (
         <>
           <SectionHeader title="Notes" />
-          <Card style={{ gap: spacing.md }}>
+          <View style={{ gap: spacing.md }}>
             {log.pairing && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <Ionicons name="wine-outline" size={18} color={colors.gold} />
-                <T variant="label">Accord : {log.pairing}</T>
+                <T variant="label">{log.pairing}</T>
               </View>
             )}
             {log.notes && <T variant="body">{log.notes}</T>}
-          </Card>
+          </View>
         </>
       )}
 
-      {(item || cat) && (
-        <>
-          <SectionHeader title="Le cigare" />
-          <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
-            {item && (
-              <Row
-                icon="file-tray-stacked-outline"
-                label="Voir dans ma cave"
-                onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
-                last={!cat}
-              />
-            )}
-            {cat && (
-              <Row
-                icon="book-outline"
-                label="Fiche du catalogue"
-                onPress={() => openCigar(cat.id)}
-                last
-              />
-            )}
-          </Card>
-        </>
+      {/* Where + the cigar: plain tappable rows. */}
+      {(log.location || item || cat) && (
+        <Card padded={false} style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xxl }}>
+          {log.location && (
+            <Row icon="location-outline" label={log.location.label ?? 'Position enregistrée'} onPress={openMaps} last={!item && !cat} />
+          )}
+          {item && (
+            <Row
+              icon="file-tray-stacked-outline"
+              label="Voir dans ma cave"
+              onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
+              last={!cat}
+            />
+          )}
+          {cat && <Row icon="book-outline" label="Fiche du catalogue" onPress={() => openCigar(cat.id)} last />}
+        </Card>
       )}
 
-      <Button
-        label="Supprimer la dégustation"
-        icon="trash-outline"
-        variant="danger"
-        onPress={remove}
-        style={{ marginTop: spacing.xxl }}
-      />
+      <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Évaluation détaillée" />
+      {more && (
+        <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
+          {SUB_RATINGS.map((r) => {
+            const v = log.ratings[r.key] ?? 0;
+            return (
+              <View key={r.key} style={{ gap: 6 }}>
+                <View style={styles.barHead}>
+                  <Text style={styles.barLabel}>{r.label}</Text>
+                  <Text style={styles.barValue}>{v ? `${v}/5` : '—'}</Text>
+                </View>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFill, { width: `${(v / 5) * 100}%` }]} />
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
     </Screen>
   );
 }
 
-function Meta({ icon, text }: { icon: 'calendar-outline' | 'time-outline'; text: string }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Ionicons name={icon} size={15} color={colors.textMuted} />
-      {/* Sentence case only ("Dimanche 20 décembre", "1 h 15"): capitalize would give "1 H 15". */}
-      <T variant="small" style={{ flexShrink: 1, minWidth: 0 }}>{text.charAt(0).toUpperCase() + text.slice(1)}</T>
-    </View>
-  );
-}
+/** Sentence case only ("Dimanche 20 décembre"): capitalize would give "1 H 15". */
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const UNDO_MS = 5000;
 
@@ -299,20 +251,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
-  hero: { paddingBottom: spacing.xl },
-  meta: { gap: 6, marginTop: spacing.md },
   overall: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.lg,
-    marginTop: spacing.lg,
-    paddingTop: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    marginTop: spacing.xl,
   },
-  overallValue: { fontFamily: fonts.display, fontSize: 44, lineHeight: 50, color: colors.gold },
-  pin: { width: 40, height: 40, borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  placeLabel: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
+  overallValue: { fontFamily: fonts.display, fontSize: 52, lineHeight: 58, color: colors.gold },
   barHead: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   barLabel: { flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
   barValue: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted },

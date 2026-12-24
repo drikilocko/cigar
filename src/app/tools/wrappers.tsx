@@ -10,10 +10,7 @@ import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 export default function Wrappers() {
   return (
     <Screen header={<TopBar title="Couleurs de cape" onBack={backOr('/tools')} />}>
-      <View style={{ gap: 4, marginTop: spacing.md, marginBottom: spacing.md }}>
-        <T variant="h1">Du plus clair au plus foncé</T>
-        <T variant="bodyMuted">La couleur de la cape annonce le goût, pas forcément la force.</T>
-      </View>
+      <T variant="h1" style={{ marginTop: spacing.md, marginBottom: spacing.lg }}>Du plus clair au plus foncé</T>
       <View style={styles.strip}>
         {SHADE_GUIDE.map((s) => (
           <View key={s.shade} style={{ flex: 1, backgroundColor: wrapperColors[s.shade] }} />

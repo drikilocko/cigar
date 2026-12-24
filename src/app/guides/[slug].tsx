@@ -44,8 +44,8 @@ export default function GuideScreen() {
   const nextGuide = GUIDES[(idx + 1) % GUIDES.length];
 
   return (
-    <Screen header={<TopBar title={guide.title} onBack={backOr('/guides')} />}>
-      {/* Header */}
+    <Screen header={<TopBar onBack={backOr('/guides')} />}>
+      {/* Header — the title is said once, here (not repeated in the top bar) */}
       <View style={styles.head}>
         <View style={styles.headIcon}>
           <Ionicons name={guide.icon} size={28} color={colors.onGold} />
@@ -71,10 +71,7 @@ export default function GuideScreen() {
         style={styles.next}
         onPress={() => router.replace({ pathname: '/guides/[slug]', params: { slug: nextGuide.slug } })}>
         <Ionicons name={nextGuide.icon} size={22} color={colors.gold} />
-        <View style={{ flex: 1 }}>
-          <T variant="label">{nextGuide.title}</T>
-          <T variant="small">{nextGuide.subtitle}</T>
-        </View>
+        <T variant="label" style={{ flex: 1, minWidth: 0 }}>{nextGuide.title}</T>
         <Ionicons name="arrow-forward" size={18} color={colors.gold} />
       </Card>
       <Pressable onPress={() => router.navigate('/guides')} style={styles.allLink} accessibilityRole="link">

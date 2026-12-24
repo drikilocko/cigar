@@ -2,6 +2,8 @@ import { router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
+import { swipeMorphBack } from '@/lib/hero-morph';
+
 /** Tab roots: nothing to go back to. */
 const ROOTS = new Set(['/', '/discover', '/cellar', '/journal', '/onboarding']);
 
@@ -100,10 +102,15 @@ export function useSwipeBack() {
       if (!active) return;
       const go = decided && dx >= THRESHOLD;
       if (!go) return reset();
+      const moved = dx;
       active = false;
       decided = false;
       dx = 0;
       navigator.vibrate?.(8);
+      // Page opened from a card: snap the page back and let the hero shrink into the card.
+      setPage(0);
+      if (swipeMorphBack(moved, goBack)) return;
+      setPage(moved);
       setPage(window.innerWidth, 180);
       setTimeout(() => {
         goBack();

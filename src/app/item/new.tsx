@@ -271,8 +271,7 @@ export default function NewItem() {
 
         {step === 'pick' && (
           <>
-            <T variant="caption" style={{ marginTop: spacing.lg }}>Étape 1 sur 2</T>
-            <T variant="h2" style={{ marginTop: 4 }}>Quel cigare ?</T>
+            <T variant="h2" style={{ marginTop: spacing.xl }}>Quel cigare ?</T>
             <View style={styles.search}>
               <Ionicons name="search" size={18} color={colors.textFaint} />
               <TextInput
@@ -292,15 +291,19 @@ export default function NewItem() {
               style={({ pressed }) => [styles.manualRow, pressed && { opacity: 0.7 }]}>
               <Ionicons name="create-outline" size={18} color={colors.gold} />
               <Text style={styles.manualText} numberOfLines={1}>{manualLabel}</Text>
-              {!query.trim() && !narrow && <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>pas dans la liste ?</T>}
               <Ionicons name="chevron-forward" size={16} color={colors.gold} style={{ marginLeft: 'auto' }} />
             </Pressable>}
-            <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-              {results.map((c) => {
+            <View style={{ marginTop: spacing.md }}>
+              {results.map((c, idx) => {
                 const img = cigarImage(c.id);
                 const inCave = owned.get(c.id);
                 return (
-                  <Pressable key={c.id} onPress={() => choose(c)} style={({ pressed }) => [styles.result, pressed && { opacity: 0.7 }]}>
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${c.brand} ${c.line}${inCave !== undefined ? `, ${inCave} en cave` : ''}`}
+                    onPress={() => choose(c)}
+                    style={({ pressed }) => [styles.result, idx > 0 && styles.resultBorder, pressed && { opacity: 0.7 }]}>
                     <View style={styles.resultThumb}>
                       {img ? (
                         <Image source={img.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
@@ -310,15 +313,13 @@ export default function NewItem() {
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.resultBrand} numberOfLines={2}>{c.brand}</Text>
-                      <T variant="small" numberOfLines={2}>
-                        {c.line} · {c.vitola}
-                      </T>
+                      <T variant="small" numberOfLines={1}>{c.line}</T>
                       {/* Price + stock on their own line: the mono names keep the full row width. */}
                       <View style={styles.resultMeta}>
-                        <T variant="small" numberOfLines={1} style={{ color: colors.gold, fontFamily: fonts.semibold, flexShrink: 0 }}>
+                        <Text style={styles.resultPrice} numberOfLines={1}>
                           {money(c.priceSingle, c.currency ?? currency)}
-                        </T>
-                        {inCave !== undefined && (
+                        </Text>
+                        {inCave !== undefined && inCave > 0 && (
                           <Text style={styles.ownedText} numberOfLines={1}>· {inCave} en cave</Text>
                         )}
                       </View>
@@ -405,8 +406,7 @@ export default function NewItem() {
                   ))}
                 </ChipGroup>
 
-                <View style={{ gap: spacing.sm }}>
-                  <T variant="caption">Photo (facultatif)</T>
+                <View>
                   <Button
                     label={photoUri ? 'Changer la photo' : 'Ajouter une photo'}
                     icon="camera-outline"
@@ -481,26 +481,20 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minHeight: 46,
     marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md, borderCurve: 'continuous',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.goldDeep,
+    paddingHorizontal: spacing.xs,
   },
   manualText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 13, letterSpacing: -0.2, color: colors.gold },
   result: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md, borderCurve: 'continuous',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    gap: spacing.lg,
+    paddingVertical: spacing.md,
   },
+  resultBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  resultPrice: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text, flexShrink: 0 },
   resultThumb: {
-    width: 44,
-    height: 44,
+    width: 56,
+    height: 56,
     borderRadius: radius.sm, borderCurve: 'continuous',
     overflow: 'hidden',
     alignItems: 'center',

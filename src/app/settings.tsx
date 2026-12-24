@@ -125,7 +125,6 @@ export default function SettingsScreen() {
           <Ionicons name="location-outline" size={20} color={colors.gold} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.switchLabel}>Enregistrer le lieu des dégustations</Text>
-            <T variant="small">La position est demandée uniquement quand vous notez un cigare.</T>
           </View>
           <Switch
             value={settings.saveLocation}
@@ -145,7 +144,6 @@ export default function SettingsScreen() {
           <Ionicons name="notifications-outline" size={20} color={colors.gold} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.switchLabel}>Seuil par défaut</Text>
-            <T variant="small">Alerte quand il reste {threshold} cigare{threshold > 1 ? 's' : ''} ou moins.</T>
           </View>
           <View style={styles.stepper}>
             <Pressable
@@ -172,8 +170,7 @@ export default function SettingsScreen() {
         <View style={styles.switchRow}>
           <Ionicons name="flash-outline" size={20} color={colors.gold} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.switchLabel}>Alerte automatique pour chaque nouveau cigare</Text>
-            <T variant="small">Utilise le seuil par défaut, modifiable ensuite par cigare.</T>
+            <Text style={styles.switchLabel}>Alerte auto. sur chaque nouveau cigare</Text>
           </View>
           <Switch
             value={settings.autoStockAlerts ?? true}
@@ -233,14 +230,10 @@ export default function SettingsScreen() {
           }
         />
       </Card>
-      <T variant="small" style={{ marginTop: spacing.sm }}>
-        Vos données sont stockées uniquement sur cet appareil.
-      </T>
 
       <SectionHeader title="À propos" />
       <Card padded={false} style={{ paddingHorizontal: spacing.lg }}>
         <Row icon="information-circle-outline" label="Version" value={Constants.expoConfig?.version ?? '1.0.0'} />
-        <Row icon="cloud-outline" label="Synchronisation cloud" value="Bientôt" />
         <Row icon="construct-outline" label="Outils du cigare" onPress={() => router.push('/tools')} />
         <Row icon="book-outline" label="Guides du cigare" onPress={() => router.push('/guides')} last />
       </Card>
@@ -269,9 +262,6 @@ function InstallCard() {
   } else if (s.canPrompt) {
     body = (
       <>
-        <T variant="bodyMuted">
-          Ajoutez Vitola à votre écran d&apos;accueil : plein écran, lancement instantané et fonctionnement hors ligne.
-        </T>
         <Button
           label={tight ? "Installer l'app" : "Installer l'application"}
           icon="download-outline"
@@ -281,14 +271,13 @@ function InstallCard() {
             await promptInstall();
             setBusy(false);
           }}
-          style={{ marginTop: spacing.md }}
+          style={{ marginTop: spacing.sm }}
         />
       </>
     );
   } else if (s.isIOS) {
     body = (
       <>
-        <T variant="bodyMuted">Sur iPhone et iPad, dans Safari :</T>
         <Step n={1} icon="share-outline" text="Touchez le bouton Partager" />
         <Step n={2} icon="add-circle-outline" text="Choisissez « Sur l'écran d'accueil »" />
         <Step n={3} icon="checkmark-circle-outline" text="Touchez « Ajouter »" />
@@ -297,7 +286,6 @@ function InstallCard() {
   } else {
     body = (
       <>
-        <T variant="bodyMuted">Dans Chrome ou Edge, ouvrez le menu ⋮ puis choisissez :</T>
         <Step n={1} icon="ellipsis-vertical" text="Menu du navigateur" />
         <Step n={2} icon="download-outline" text="« Installer l'application » ou « Ajouter à l'écran d'accueil »" />
       </>
@@ -312,10 +300,7 @@ function InstallCard() {
           <View style={styles.appIcon}>
             <Ionicons name="phone-portrait-outline" size={20} color={colors.onGold} />
           </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.switchLabel}>Vitola sur votre écran d&apos;accueil</Text>
-            <T variant="small">Android · iPhone · ordinateur</T>
-          </View>
+          <Text style={[styles.switchLabel, { flex: 1, minWidth: 0 }]}>Vitola sur votre écran d&apos;accueil</Text>
         </View>
         {body}
       </Card>
@@ -389,7 +374,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 40 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 28, textAlign: 'center', fontFamily: fonts.bold, fontSize: 17, color: colors.text },

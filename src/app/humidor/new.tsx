@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChipGroup, Field, SheetHeader, formStyles, parseNum } from '@/components/cellar/form';
 import { Button, Chip, T } from '@/components/ui';
+import { MoreToggle } from '@/components/more-toggle';
 import { useStore } from '@/store';
 import { colors, spacing } from '@/theme';
 import type { Humidor } from '@/types';
@@ -26,6 +27,7 @@ export default function NewHumidor() {
   const [hMax, setHMax] = useState('70');
   const [tMin, setTMin] = useState('16');
   const [tMax, setTMax] = useState('21');
+  const [more, setMore] = useState(false);
 
   const nums = [capacity, hMin, hMax, tMin, tMax].map(parseNum);
   const [cap, a, b, c, d] = nums;
@@ -84,8 +86,11 @@ export default function NewHumidor() {
               <Chip key={k} label={k} selected={kind === k} onPress={() => setKind(k)} />
             ))}
           </ChipGroup>
+          {/* Defaults (capacity, 65–70 %, 16–21 °C) suit most cigars: only shown on demand. */}
+          <MoreToggle open={more} onToggle={() => setMore((o) => !o)} label="Capacité et plage cible" />
+          {more && (
+            <>
           <Field label="Capacité (cigares)" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" />
-          <T variant="h3" style={{ marginTop: spacing.sm }}>Plage cible</T>
           <View style={formStyles.row}>
             <Field label="Humidité min (%)" value={hMin} onChangeText={setHMin} keyboardType="decimal-pad" />
             <Field label="Humidité max (%)" value={hMax} onChangeText={setHMax} keyboardType="decimal-pad" />
@@ -94,11 +99,9 @@ export default function NewHumidor() {
             <Field label="Temp. min (°C)" value={tMin} onChangeText={setTMin} keyboardType="decimal-pad" />
             <Field label="Temp. max (°C)" value={tMax} onChangeText={setTMax} keyboardType="decimal-pad" />
           </View>
-          {rangeError ? (
-            <T variant="small" style={{ color: colors.ember }}>{rangeError}</T>
-          ) : (
-            <T variant="small">Conseil : 65–70 % d’humidité et 16–21 °C conviennent à la plupart des cigares.</T>
+            </>
           )}
+          {!!rangeError && <T variant="small" style={{ color: colors.ember }}>{rangeError}</T>}
           <Button
             label={assignItem ? `Créer et y ranger ${assignItem.brand}` : 'Créer l’humidor'}
             icon="checkmark"

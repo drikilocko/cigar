@@ -10,12 +10,8 @@ import { colors, spacing } from '@/theme';
 export default function GuidesIndex() {
   return (
     <Screen header={<TopBar title="Guides" onBack={backOr('/discover')} />}>
-      <View style={{ gap: 4, marginTop: spacing.md, marginBottom: spacing.xl }}>
-        <T variant="h1">Apprendre le cigare</T>
-        <T variant="bodyMuted">L’essentiel pour choisir, préparer et apprécier chaque cigare.</T>
-      </View>
-      <View style={{ gap: spacing.md }}>
-        {GUIDES.map((g, i) => (
+      <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
+        {GUIDES.map((g) => (
           <Card
             key={g.slug}
             style={styles.card}
@@ -23,10 +19,9 @@ export default function GuidesIndex() {
             <View style={styles.icon}>
               <Ionicons name={g.icon} size={24} color={colors.gold} />
             </View>
-            <View style={{ flex: 1, gap: 3 }}>
-              <T variant="caption">Guide {i + 1} · {g.readMin} min de lecture</T>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <T variant="h3">{g.title}</T>
-              <T variant="small">{g.subtitle}</T>
+              <T variant="small">{g.readMin} min</T>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
           </Card>
@@ -38,10 +33,7 @@ export default function GuidesIndex() {
         <View style={styles.icon}>
           <Ionicons name="construct-outline" size={24} color={colors.gold} />
         </View>
-        <View style={{ flex: 1, gap: 3 }}>
-          <T variant="h3">Outils</T>
-          <T variant="small">Jauge de diamètre, formes, couleurs de cape, classements</T>
-        </View>
+        <T variant="h3" style={{ flex: 1, minWidth: 0 }}>Outils</T>
         <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
       </Card>
     </Screen>

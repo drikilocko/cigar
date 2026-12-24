@@ -4,8 +4,10 @@ import { useStore } from '@/store';
 
 /** Desktop layout breakpoint (web only): sidebar navigation + wide content. */
 export const DESKTOP_MIN = 900;
-/** ≈ 1 cm of side padding on desktop screens. */
-export const DESKTOP_GUTTER = 38;
+/** Side padding of desktop screens. */
+export const DESKTOP_GUTTER = 30;
+/** Side padding of phone screens (Screen content, TopBar, StickyBar, rails' first inset). */
+export const PAGE_GUTTER = 14;
 /** Expanded desktop sidebar width. */
 export const SIDEBAR_W = 252;
 /** Icon-only (collapsed) desktop sidebar width. */
@@ -18,6 +20,11 @@ const AUTO_EXPAND_MIN = 1200;
 export function useIsDesktop(): boolean {
   const { width } = useWindowDimensions();
   return Platform.OS === 'web' && width >= DESKTOP_MIN;
+}
+
+/** Page side padding for the current layout: PAGE_GUTTER on phones, DESKTOP_GUTTER on desktop. */
+export function usePageGutter(): number {
+  return useIsDesktop() ? DESKTOP_GUTTER : PAGE_GUTTER;
 }
 
 /** Is the desktop sidebar collapsed (icons only)? The user's choice wins over the width default. */

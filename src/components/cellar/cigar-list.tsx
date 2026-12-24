@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 
-import { CardStepper, CigarCard } from '@/components/cigar-card';
+import { CigarCard, starTag } from '@/components/cigar-card';
 import { ConsumeSheet, showMoveUndo } from '@/components/cellar/consume-sheet';
 import { cigarImage } from '@/data/cigar-images';
 import { Chip, T, tap } from '@/components/ui';
@@ -258,8 +258,10 @@ export function CigarToolbar({
 
 /* ---------------- Editorial grid ---------------- */
 
-const GAP_PHONE = 14;
-const GAP_DESKTOP = 18;
+/** Page side padding on phones (the shared PAGE_GUTTER is 14 px; replace with its import once exported). */
+export const CAVE_GUTTER = 14;
+const GAP_PHONE = 10;
+const GAP_DESKTOP = 14;
 const DESKTOP_CARD = 200;
 
 /** Columns + card width for a container width (2 on phones, ~200 px auto-fill on desktop). */
@@ -275,7 +277,7 @@ export function useGridWidth() {
   const desktop = useIsDesktop();
   const sidebarW = useSidebarWidth();
   const [measured, setMeasured] = useState(0);
-  const estimate = desktop ? Math.min(width - sidebarW - DESKTOP_GUTTER * 2, 1200) : Math.min(width, 720) - spacing.xl * 2;
+  const estimate = desktop ? Math.min(width - sidebarW - DESKTOP_GUTTER * 2, 1200) : Math.min(width, 720) - CAVE_GUTTER * 2;
   const w = measured || estimate;
   return {
     ...gridLayout(w, desktop),
@@ -299,10 +301,9 @@ export function CigarList({ rows, sort, limit }: { rows: CigarRow[]; sort: Cigar
           {g.title && (
             <View style={styles.groupHead}>
               <T variant="caption">{g.title}</T>
-              <T variant="caption">{g.title === 'Épuisés' ? g.data.length : g.data.reduce((n, r) => n + r.stock, 0)}</T>
             </View>
           )}
-          <View style={[styles.grid, { columnGap: gap }, !g.title && { marginTop: spacing.md }]}>
+          <View style={[styles.grid, { columnGap: gap }, !g.title && { marginTop: spacing.lg }]}>
             {g.data.map((r) => (
               <CigarRowCard key={r.item.id} row={r} width={card} currency={currency} onMinus={setConsume} onPlus={increment} />
             ))}
@@ -329,12 +330,10 @@ export const CigarRowCard = memo(function CigarRowCard({
   onMinus: (item: CollectionItem) => void;
   onPlus: (item: CollectionItem) => void;
 }) {
-  const { item, stock, unit, myRating, myCount, days } = row;
+  const { item, cat, stock, unit, myRating, myCount } = row;
   const name = `${item.brand} ${item.line}`;
-  const edit = () => {
-    tap();
-    router.push({ pathname: '/item/[id]', params: { id: item.id, edit: '1' } });
-  };
+  // Same chip rule as Découvrir: « ★ x,x » (my own rating once tasted, else the reference rating).
+  const rating = myCount > 0 ? myRating : cat?.rating;
   return (
     <CigarCard
       width={width}
@@ -344,29 +343,19 @@ export const CigarRowCard = memo(function CigarRowCard({
       title={name}
       subtitle={[item.vitola, item.country].filter(Boolean).join(' · ')}
       price={unit ? money(unit, currency) : undefined}
-      tag={myCount > 0 ? `★ ${(Math.round(myRating * 10) / 10).toFixed(1).replace('.', ',')}` : `${days} j de repos`}
+      tag={rating ? starTag(rating) : undefined}
       catalogId={item.catalogId}
       item={item}
       dim={stock === 0}
-      wideAction
+      stock={stock}
+      onDecrement={() => onMinus(item)}
+      onIncrement={() => onPlus(item)}
       accessibilityLabel={`${name}, ${stock} en stock`}
       onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
-      onLongPress={edit}
-      action={<CardStepper count={stock} name={item.brand} onMinus={() => onMinus(item)} onPlus={() => onPlus(item)} />}
-      subRight={
-        <Pressable
-          hitSlop={10}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            e.preventDefault?.();
-            edit();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Modifier ${name}`}
-          style={({ pressed }) => [styles.pencil, pressed && { opacity: 0.7 }]}>
-          <Ionicons name="pencil" size={12} color={colors.textMuted} />
-        </Pressable>
-      }
+      onLongPress={() => {
+        tap();
+        router.push({ pathname: '/item/[id]', params: { id: item.id, edit: '1' } });
+      }}
     />
   );
 });
@@ -399,9 +388,11 @@ const styles = StyleSheet.create({
     height: 36,
     maxWidth: 120,
     borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.goldSoft,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  sortBtnOpen: { backgroundColor: colors.gold },
+  sortBtnOpen: { backgroundColor: colors.gold, borderColor: colors.gold },
   sortBtnIcon: { width: 36, paddingHorizontal: 0, justifyContent: 'center' },
   bellBubble: {
     position: 'absolute',
@@ -418,26 +409,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bellBubbleText: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 12, color: '#fff' },
-  sortText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold, flexShrink: 1 },
+  sortText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text, flexShrink: 1 },
   dirBtn: {
     width: 36,
     height: 36,
     borderRadius: 18, borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.goldSoft,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
   chipScroller: { marginHorizontal: -spacing.xl },
   chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl },
-  groupHead: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 },
-  pencil: {
-    width: 24,
-    height: 24,
-    borderRadius: 12, borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceHigh,
-    flexShrink: 0,
-  },
+  groupHead: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xxl, marginBottom: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
 });

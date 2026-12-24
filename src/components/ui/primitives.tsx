@@ -16,6 +16,8 @@ import {
 
 import { colors, fonts, radius, spacing, type } from '@/theme';
 
+import { RevealText } from './reveal';
+
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export const tap = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
@@ -273,7 +275,9 @@ export function SectionHeader({
 }) {
   return (
     <View style={styles.sectionHeader}>
-      <T variant="caption" style={styles.sectionTitle}>{title}</T>
+      <View style={styles.sectionTitle}>
+        <RevealText style={type.caption}>{title}</RevealText>
+      </View>
       {action && onAction && (
         <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel={action} onPress={onAction}>
           <Text style={styles.sectionAction}>{action}</Text>
@@ -338,7 +342,8 @@ export function EmptyState({
 }: {
   icon: IconName;
   title: string;
-  body: string;
+  /** One short line at most — optional: the title often says enough. */
+  body?: string;
   action?: string;
   onAction?: () => void;
 }) {
@@ -348,7 +353,7 @@ export function EmptyState({
         <Ionicons name={icon} size={30} color={colors.gold} />
       </View>
       <T variant="h3" style={{ textAlign: 'center' }}>{title}</T>
-      <T variant="bodyMuted" style={{ textAlign: 'center', maxWidth: 300 }}>{body}</T>
+      {body ? <T variant="bodyMuted" style={{ textAlign: 'center', maxWidth: 300 }}>{body}</T> : null}
       {action && onAction && <Button label={action} icon="add" onPress={onAction} style={{ marginTop: spacing.sm }} />}
     </View>
   );
@@ -420,12 +425,13 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
-    marginTop: spacing.xxl,
-    marginBottom: spacing.md,
+    marginTop: spacing.xxxl,
+    marginBottom: spacing.md + 2,
   },
   sectionTitle: { flex: 1, minWidth: 0 },
-  sectionAction: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold, flexShrink: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14, minHeight: 50 },
+  // Quiet by default: the action is there when needed, it doesn't compete with the gold accents.
+  sectionAction: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted, flexShrink: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 15, minHeight: 52 },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   rowLabel: { flex: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
   rowValue: { flexShrink: 1, maxWidth: '50%', fontFamily: fonts.body, fontSize: 13, letterSpacing: -0.3, color: colors.textMuted, textAlign: 'right' },

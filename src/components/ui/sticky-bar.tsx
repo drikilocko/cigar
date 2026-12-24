@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
+import { usePageGutter } from '@/lib/layout';
 import { spacing } from '@/theme';
 
 import { Glass } from './glass';
@@ -20,8 +20,7 @@ import { Glass } from './glass';
  * It bleeds over the Screen's horizontal padding so the glass spans edge to edge.
  */
 export function StickyBar({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const desktop = useIsDesktop();
-  const g = desktop ? DESKTOP_GUTTER : spacing.xl;
+  const g = usePageGutter();
   return (
     <View style={[styles.wrap, { marginHorizontal: -g }]}>
       <Glass strong rim={false} />
@@ -31,6 +30,6 @@ export function StickyBar({ children, style }: { children: ReactNode; style?: St
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginHorizontal: -spacing.xl, zIndex: 10 },
-  inner: { paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, gap: spacing.sm },
+  wrap: { zIndex: 10 },
+  inner: { paddingVertical: spacing.sm, gap: spacing.sm },
 });

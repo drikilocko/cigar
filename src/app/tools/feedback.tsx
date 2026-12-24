@@ -39,9 +39,7 @@ export default function Feedback() {
             <Ionicons name="checkmark" size={34} color={colors.onGold} />
           </View>
           <T variant="h1" style={{ textAlign: 'center' }}>Merci !</T>
-          <T variant="bodyMuted" style={{ textAlign: 'center' }}>
-            Votre message s’est ouvert dans votre messagerie : il ne reste qu’à l’envoyer. Chaque retour nous aide à améliorer Vitola.
-          </T>
+          <T variant="bodyMuted" style={{ textAlign: 'center' }}>Il ne reste qu’à l’envoyer depuis votre messagerie.</T>
           <Button label="Retour aux outils" icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/tools'))} style={{ alignSelf: 'stretch', marginTop: spacing.lg }} />
           <Button label="Écrire un autre message" variant="ghost" onPress={() => { setMessage(''); setSent(false); }} />
         </View>
@@ -51,10 +49,7 @@ export default function Feedback() {
 
   return (
     <Screen header={<TopBar title="Feedback" onBack={backOr('/tools')} />}>
-      <View style={{ gap: 4, marginTop: spacing.md }}>
-        <T variant="h1">Votre avis compte</T>
-        <T variant="bodyMuted">Une idée, un bug, un cigare manquant ? Dites-le-nous.</T>
-      </View>
+      <T variant="h1" style={{ marginTop: spacing.md }}>Votre avis compte</T>
 
       <SectionHeader title="Sujet" />
       <View style={styles.wrap}>
