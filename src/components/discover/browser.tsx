@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { ScanShortcut } from '@/components/scan/scan-shortcut';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -324,6 +325,7 @@ export function DiscoverView({
                       <Ionicons name="close-circle" size={18} color={colors.textFaint} />
                     </Pressable>
                   )}
+                  <ScanShortcut />
                 </View>
               </View>
               <Pressable

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+
 import { goBackOrParent } from '@/lib/nav-back';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -162,6 +163,7 @@ export default function CigarDetail() {
           caption={[cigar.vitola, cigar.country, cigar.strength].join(' · ')}
           side={
             <>
+              <GlassIcon icon="scan-outline" label="Scanner un cigare" onPress={() => router.push('/scan')} />
               <GlassIcon icon="share-outline" label="Partager" onPress={share} />
               <GlassIcon
                 icon={isWish ? 'bookmark' : 'bookmark-outline'}

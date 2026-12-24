@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { ScanShortcut } from '@/components/scan/scan-shortcut';
 import { router } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
@@ -186,6 +187,7 @@ export function CigarToolbar({
               <Ionicons name="close-circle" size={18} color={colors.textFaint} />
             </Pressable>
           )}
+          <ScanShortcut />
         </View>
         <Pressable
           onPress={() => {

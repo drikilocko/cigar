@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { ScanShortcut } from '@/components/scan/scan-shortcut';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -34,7 +35,7 @@ export default function FavoritesScreen() {
   const current = TABS.find((t) => t.key === tab)!;
 
   return (
-    <Screen header={<TopBar title="Mes favoris" onBack={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'explore' } }))} />}>
+    <Screen header={<TopBar title="Mes favoris" right={<ScanShortcut size={22} />} onBack={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'explore' } }))} />}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.seg}>
         {TABS.map((t) => {
           const on = t.key === tab;

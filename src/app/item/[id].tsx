@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+
 import { goBackOrParent } from '@/lib/nav-back';
 import { openCigar } from '@/components/discover';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -203,6 +204,7 @@ export default function ItemDetail() {
           <>
             <FavButton catalogId={item.catalogId} corner={false} size={44} />
             <IconButton icon="qr-code-outline" label="Étiquette QR" onPress={() => setQrOpen(true)} />
+            <IconButton icon="scan-outline" label="Scanner un cigare" onPress={() => router.push('/scan')} />
             <IconButton icon={editing ? 'close' : 'create-outline'} label={editing ? 'Fermer l’édition' : 'Modifier'} onPress={editing ? () => setEditing(false) : startEdit} />
           </>
         }

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { ScanShortcut } from '@/components/scan/scan-shortcut';
 import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { create } from 'zustand';
@@ -94,6 +95,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
             <Ionicons name="close-circle" size={18} color={colors.textFaint} />
           </Pressable>
         )}
+        <ScanShortcut />
       </View>
     </View>
   );
