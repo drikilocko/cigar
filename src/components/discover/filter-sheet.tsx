@@ -4,7 +4,7 @@ import { MotionModal } from '@/components/ui/motion-modal';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/components/icons';
+import { Icon, type IconGlyph } from '@/components/icons';
 import { Button, Glass, tap } from '@/components/ui';
 import { FILTERS, SORTS, facetCounts, type FilterKey, type Filters, type SortKey } from '@/data/browse';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
@@ -143,7 +143,7 @@ function Opt({
   count?: number;
   on: boolean;
   disabled?: boolean;
-  icon?: string;
+  icon?: IconGlyph;
   onPress: () => void;
 }) {
   return (

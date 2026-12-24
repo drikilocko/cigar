@@ -10,7 +10,7 @@ import { colors } from '@/theme';
  */
 type Glyph = { fill?: string[]; stroke: string[]; dots?: [number, number, number][] };
 
-const G: Record<string, Glyph> = {
+const G = {
   home: {
     fill: ['M4.5 10.6 12 4.4l7.5 6.2v8.2a1.7 1.7 0 0 1-1.7 1.7H6.2a1.7 1.7 0 0 1-1.7-1.7z'],
     stroke: ['M3 11.8 12 4.4l9 7.4', 'M5 10.4v8.4c0 .9.8 1.7 1.7 1.7h10.6c.9 0 1.7-.8 1.7-1.7v-8.4', 'M10 20.5v-4.3a2 2 0 0 1 4 0v4.3'],
@@ -165,7 +165,7 @@ const G: Record<string, Glyph> = {
     fill: ['M8 2.8h8c1.2 0 2.2 1 2.2 2.2v14c0 1.2-1 2.2-2.2 2.2H8c-1.2 0-2.2-1-2.2-2.2V5c0-1.2 1-2.2 2.2-2.2z'],
     stroke: ['M8 2.8h8c1.2 0 2.2 1 2.2 2.2v14c0 1.2-1 2.2-2.2 2.2H8c-1.2 0-2.2-1-2.2-2.2V5c0-1.2 1-2.2 2.2-2.2z', 'M10.5 5.3h3'],
   },
-};
+} satisfies Record<string, Glyph>;
 
 export type IconGlyph = keyof typeof G;
 
@@ -184,7 +184,8 @@ export const Icon = memo(function Icon({
   fillOpacity?: number;
   strokeWidth?: number;
 }) {
-  const g = G[name];
+  // Unknown name (never crash the screen): fall back to a neutral glyph.
+  const g: Glyph = (G as Record<string, Glyph>)[name] ?? G.dots;
   const fo = fillOpacity ?? (active ? 0.42 : 0.16);
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">

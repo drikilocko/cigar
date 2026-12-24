@@ -69,7 +69,7 @@ export default function Home() {
         <Tile icon="flame" label="Noter" a11y="Noter une dégustation" onPress={() => router.push('/log/new')} />
         <Tile icon="add" label="Ajouter" a11y="Ajouter à ma cave" onPress={() => router.push('/item/new')} />
         <Tile icon="scan" label="Scanner" a11y="Scanner un cigare" onPress={() => router.push('/scan')} />
-        <Tile icon="sparkles" label="Assistant" a11y="Assistant cigare" onPress={() => router.push('/assistant' as Href)} />
+        <Tile icon="sparkle" label="Assistant" a11y="Assistant cigare" onPress={() => router.push('/assistant' as Href)} />
       </View>
     </View>
   );
