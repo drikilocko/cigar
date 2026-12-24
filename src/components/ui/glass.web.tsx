@@ -57,7 +57,9 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255,255,255,0.22)',
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -10px 24px rgba(0,0,0,0.18)',
   } as ViewStyle,
-  strong: { backgroundColor: 'rgba(23,21,19,0.78)' },
+  // Dense tint hides most of the blur: a smaller radius looks the same and costs far less per frame
+  // (sticky bars and sheets are wide surfaces).
+  strong: { backgroundColor: 'rgba(23,21,19,0.78)', backdropFilter: 'blur(14px) saturate(160%)' } as ViewStyle,
   cheap: {
     backgroundColor: 'rgba(40,35,30,0.74)',
     backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.03) 46%, rgba(0,0,0,0.08) 100%)',
