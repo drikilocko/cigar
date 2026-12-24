@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { takePendingPhoto } from '@/lib/scan';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -107,7 +108,11 @@ export default function NewItem() {
   const [price, setPrice] = useState(
     restockLot ? (restockLot.pricePaid ? fmtNum(restockLot.pricePaid) : '') : preset ? fmtNum(preset.priceSingle) : (params.price ?? ''),
   );
-  const [photoUris, setPhotoUris] = useState<string[]>([]);
+  // A scan hands over its photo of the cigar: preselected, the user can change or remove it.
+  const [photoUris, setPhotoUris] = useState<string[]>(() => {
+    const p = takePendingPhoto();
+    return p ? [p] : [];
+  });
   const [notes, setNotes] = useState('');
 
   // Cold start on /item/new?restock=… (store hydrating): prefill once the card shows up.

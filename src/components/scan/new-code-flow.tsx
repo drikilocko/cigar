@@ -11,7 +11,8 @@ import { Stagger } from '@/components/ui/stagger';
 import { catalogById } from '@/data/catalog';
 import { cigarImage } from '@/data/cigar-images';
 import { money } from '@/lib/format';
-import { scanCigar, type ScanResult } from '@/lib/scan';
+import { scanCigar, scanPrice, type ScanResult } from '@/lib/scan';
+import { PriceBlock } from './price-block';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import { VITOLAS, type CollectionItem, type Vitola } from '@/types';
@@ -72,8 +73,11 @@ export function NewCodeFlow({
 
   const cat = r?.catalogId ? catalogById(r.catalogId) : undefined;
   const name = cat ? `${cat.brand} ${cat.line}` : r ? `${r.brand} ${r.line}`.trim() : '';
-  const unit = cat?.priceSingle ?? (r?.priceEstimate || 0);
+  const price = r ? scanPrice(r, cat, currency) : { unit: 0, box: 0, count: 0 };
+  const unit = price.unit;
   const img = cigarImage(cat?.id);
+  // No catalogue photo: the box photo taken at scan time becomes the cigar's picture.
+  const shot = snapshot ? `data:image/jpeg;base64,${snapshot}` : undefined;
 
   const add = () => {
     if (!r) return;
@@ -88,6 +92,7 @@ export function NewCodeFlow({
         country: cat?.country ?? r.country,
         wrapperShade: cat?.wrapperShade ?? r.wrapperShade,
         strength: cat?.strength ?? r.strength,
+        photoUri: img ? undefined : shot,
       },
       quantity: qty,
       reason: 'bought',
@@ -118,7 +123,7 @@ export function NewCodeFlow({
           <>
             <T variant="caption">Pas encore dans votre cave</T>
             <View style={styles.propose}>
-              {img ? <Image source={img.src} style={styles.thumb} contentFit="cover" transition={0} /> : <View style={[styles.thumb, styles.thumbEmpty]}><Ionicons name="leaf-outline" size={22} color={colors.gold} /></View>}
+              {img || shot ? <Image source={img ? img.src : { uri: shot }} style={styles.thumb} contentFit="cover" transition={0} /> : <View style={[styles.thumb, styles.thumbEmpty]}><Ionicons name="leaf-outline" size={22} color={colors.gold} /></View>}
               <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 <T variant="h2" numberOfLines={2}>{name}</T>
                 <View style={styles.chips}>
@@ -127,6 +132,7 @@ export function NewCodeFlow({
                 </View>
               </View>
             </View>
+            <PriceBlock {...price} currency={currency} estimate={!cat} />
             {!!r.description && <T variant="bodyMuted" numberOfLines={3}>{r.description}</T>}
             <Button label="Oui, l’ajouter à ma cave" icon="add-circle" size="lg" onPress={() => setStep('add')} />
             <Button label="Ce n’est pas ça" variant="ghost" onPress={() => setStep('link')} />
@@ -139,8 +145,11 @@ export function NewCodeFlow({
             <T variant="bodyMuted" numberOfLines={1}>{name}</T>
             <View style={styles.qtyRow}>
               <Stepper value={qty} onChange={setQty} min={1} max={200} label="Quantité" />
-              {unit > 0 && <Text style={styles.total}>{money(unit * qty, currency)}</Text>}
+              {unit > 0 && <Text style={styles.total}>{`${cat ? '' : '≈ '}${money(unit * qty, currency)}`}</Text>}
             </View>
+            {price.count > 1 && qty !== price.count && (
+              <Button label={`Boîte entière (${price.count})`} icon="cube-outline" variant="secondary" onPress={() => setQty(price.count)} />
+            )}
             <Button label={`Ajouter ${qty} à ma cave`} icon="checkmark" size="lg" onPress={add} />
             <Button label="Retour" variant="ghost" onPress={() => setStep('propose')} />
           </>

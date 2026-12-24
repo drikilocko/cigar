@@ -6,7 +6,8 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "functions": {
-    "api/scan.mjs": { "maxDuration": 60, "includeFiles": "src/data/catalog.ts" }
+    "api/scan.mjs": { "maxDuration": 60, "includeFiles": "src/data/catalog.ts" },
+    "api/assistant.mjs": { "maxDuration": 60 }
   },
   "rewrites": [
     { "source": "/cigar/:id", "destination": "/cigar/[id]" },

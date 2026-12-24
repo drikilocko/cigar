@@ -2,7 +2,8 @@ import Constants from 'expo-constants';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
-import type { Strength, Vitola, WrapperShade } from '@/types';
+import { convertPrice } from '@/lib/format';
+import type { Settings, Strength, Vitola, WrapperShade } from '@/types';
 
 /** What the AI returns for one photo (contract of POST /api/scan). */
 export type ScanResult = {
@@ -23,6 +24,9 @@ export type ScanResult = {
   flavors: string[];
   pairings: string[];
   priceEstimate: number;
+  /** Box price (EUR) and cigars per box; 0 when unknown (older servers omit them). */
+  priceBox?: number;
+  boxCount?: number;
   description: string;
   tips: string;
 };
@@ -97,3 +101,26 @@ export async function scanCigar(base64: string, signal?: AbortSignal, barcode?: 
   if (res.status === 404 || res.status === 405 || !body) return { ok: false, error: 'offline' };
   return { ok: false, error: 'failed' };
 }
+
+/**
+ * Best price for a scanned cigar, in the user's currency: the catalogue reference when the
+ * cigar is in it, else the AI estimate (EUR).
+ */
+export function scanPrice(r: Pick<ScanResult, 'priceEstimate' | 'priceBox' | 'boxCount'>, cat: { priceSingle: number; priceBox?: number; currency?: 'EUR' | 'USD' } | undefined, to: Settings['currency']) {
+  const from = cat ? cat.currency ?? 'EUR' : 'EUR';
+  const unit = convertPrice(cat?.priceSingle || r.priceEstimate || 0, cat?.priceSingle ? from : 'EUR', to);
+  const box = convertPrice(cat?.priceBox || r.priceBox || 0, cat?.priceBox ? from : 'EUR', to);
+  const count = r.boxCount || (unit > 0 && box > 0 ? Math.round(box / unit) : 0);
+  return { unit, box, count };
+}
+
+/** The scan photo handed to the add form (too big for a URL param). Read once. */
+let pendingPhoto: string | undefined;
+export const setPendingPhoto = (uri?: string) => {
+  pendingPhoto = uri;
+};
+export const takePendingPhoto = () => {
+  const p = pendingPhoto;
+  pendingPhoto = undefined;
+  return p;
+};

@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -69,6 +69,7 @@ export default function Home() {
         <Tile icon="flame" label="Noter" a11y="Noter une dégustation" onPress={() => router.push('/log/new')} />
         <Tile icon="add" label="Ajouter" a11y="Ajouter à ma cave" onPress={() => router.push('/item/new')} />
         <Tile icon="scan" label="Scanner" a11y="Scanner un cigare" onPress={() => router.push('/scan')} />
+        <Tile icon="sparkles" label="Assistant" a11y="Assistant cigare" onPress={() => router.push('/assistant' as Href)} />
       </View>
     </View>
   );

@@ -11,7 +11,9 @@ import { CodeMode } from '@/components/scan/code-mode';
 import { LiveCamera, type LiveCameraHandle } from '@/components/scan/live-camera';
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
-import { prepareImage, scanCigar, type ScanError, type ScanResult } from '@/lib/scan';
+import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
+import { cigarImage } from '@/data/cigar-images';
+import { PriceBlock } from '@/components/scan/price-block';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import type { CollectionItem } from '@/types';
@@ -185,7 +187,7 @@ function AiScanScreen() {
         </View>
       )}
 
-      {phase === 'result' && result && <ResultSheet r={result} currency={currency} onRetry={reset} />}
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} onRetry={reset} />}
     </View>
   );
 }
@@ -239,7 +241,21 @@ function Viewfinder({ photo, scanning, live, camRef }: { photo?: string; scannin
 
 /* ---------------------------------------------------------------- result */
 
-function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; onRetry: () => void }) {
+function PhotoChoice({ source, label, selected, onPress }: { source: number | { uri: string }; label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={label} onPress={onPress} style={[styles.choice, selected && styles.choiceOn]}>
+      <Image source={source} style={styles.choiceImg} contentFit="cover" transition={0} />
+      <Text style={[styles.choiceText, selected && { color: colors.gold }]} numberOfLines={1}>{label}</Text>
+      {selected && (
+        <View style={styles.choiceCheck}>
+          <Ionicons name="checkmark" size={14} color="#1A120B" />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; onRetry: () => void }) {
   const cat = r.catalogId ? catalogById(r.catalogId) : undefined;
   const items = useStore((s) => s.items);
   // Already in the cave: add a lot to that card instead of creating a duplicate, and log from its stock.
@@ -248,6 +264,10 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
   const ownedCount = mine.reduce((n, i) => n + stockOf(i), 0);
   const name = [r.brand, r.line].filter(Boolean).join(' ') || 'Cigare inconnu';
   const low = !r.identified || r.confidence < 50;
+  const price = scanPrice(r, cat, currency ?? 'EUR');
+  const catImg = cigarImage(cat?.id);
+  // Default picture: the catalogue photo when known, else the user's own scan photo.
+  const [useMine, setUseMine] = useState(!catImg);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
   const addHref: Href = owned && cat
@@ -263,7 +283,7 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
           country: r.country,
           shade: r.wrapperShade,
           strength: r.strength,
-          price: r.priceEstimate ? String(Math.round(r.priceEstimate)) : '',
+          price: price.unit ? String(Math.round(price.unit * 100) / 100) : '',
         },
       };
 
@@ -282,7 +302,6 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
     ['Sous-cape', r.binder || '—'],
     ['Tripe', r.filler || '—'],
     ['Force', r.strength],
-    ['Prix moyen', r.priceEstimate > 0 ? `${money(r.priceEstimate, currency)} / unité` : '—'],
   ];
 
   return (
@@ -305,6 +324,17 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
           <Chip label={r.strength} />
           <Chip label={r.wrapperShade} color={wrapperColors[r.wrapperShade]} />
           {!!r.country && <Chip label={r.country} />}
+        </View>
+        {!owned && (catImg || photo) && (
+          <View style={styles.photoPick}>
+            {catImg && (
+              <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={!useMine} onPress={() => setUseMine(false)} />
+            )}
+            {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={useMine} onPress={() => setUseMine(true)} />}
+          </View>
+        )}
+        <View style={{ marginTop: spacing.md }}>
+          <PriceBlock {...price} currency={currency ?? 'EUR'} estimate={!cat} />
         </View>
         {!!r.description && <T variant="bodyMuted" style={{ marginTop: spacing.md }}>{r.description}</T>}
       </Card>
@@ -342,7 +372,11 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
               label="Ajouter à ma cave"
               icon="add-circle"
               size="lg"
-              onPress={() => (cat ? openStockIn({ catalogId: cat.id }) : router.push(addHref))}
+              onPress={() => {
+                if (cat && !useMine) return openStockIn({ catalogId: cat.id });
+                setPendingPhoto(photo);
+                router.push(addHref);
+              }}
             />
             <View style={styles.actionsRow}>
               <View style={styles.half}>
@@ -430,6 +464,12 @@ const styles = StyleSheet.create({
   devToggleText: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint },
   // Two buttons side by side; they stack when the phone is too narrow for both labels.
   half: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
+  photoPick: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  choice: { flex: 1, minWidth: 0, maxWidth: 180, padding: 6, gap: 6, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.surface },
+  choiceOn: { borderColor: colors.gold },
+  choiceImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, borderCurve: 'continuous' },
+  choiceText: { fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted, textAlign: 'center' },
+  choiceCheck: { position: 'absolute', top: 12, right: 12, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   spec: {

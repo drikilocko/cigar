@@ -41,7 +41,7 @@ const SCHEMA = {
   additionalProperties: false,
   required: [
     'identified', 'confidence', 'catalogId', 'brand', 'line', 'vitola', 'lengthIn', 'ringGauge', 'country',
-    'wrapper', 'wrapperShade', 'binder', 'filler', 'strength', 'flavors', 'pairings', 'priceEstimate',
+    'wrapper', 'wrapperShade', 'binder', 'filler', 'strength', 'flavors', 'pairings', 'priceEstimate', 'priceBox', 'boxCount',
     'description', 'tips',
   ],
   properties: {
@@ -61,7 +61,9 @@ const SCHEMA = {
     strength: { type: 'string', enum: STRENGTHS },
     flavors: { type: 'array', items: { type: 'string' }, description: '3-6 typical flavor notes, French' },
     pairings: { type: 'array', items: { type: 'string' }, description: '1-3 drink pairings, French' },
-    priceEstimate: { type: 'number', description: 'typical retail price per cigar in EUR, 0 if unknown' },
+    priceEstimate: { type: 'number', description: 'typical retail price per cigar in EUR (Europe), 0 only if you really cannot estimate' },
+    priceBox: { type: 'number', description: 'typical retail price of a full box in EUR, 0 if unknown' },
+    boxCount: { type: 'number', description: 'number of cigars in the usual box, 0 if unknown' },
     description: { type: 'string', description: '2-3 sentences in French' },
     tips: { type: 'string', description: 'if not identified or low confidence: how to retake the photo (French), else ""' },
   },
@@ -69,7 +71,7 @@ const SCHEMA = {
 
 const SYSTEM = `Tu es l'expert tabac de l'app Sea Cave. On t'envoie la photo d'un cigare (bague, boîte ou cigare entier).
 Identifie la marque, la ligne et le format à partir du texte et des couleurs de la bague, du logo, des motifs et de la forme.
-Renvoie les caractéristiques typiques de ce cigare (origine, cape/sous-cape/tripe, force, arômes, prix moyen en euros).
+Renvoie les caractéristiques typiques de ce cigare (origine, cape/sous-cape/tripe, force, arômes) et TOUJOURS une estimation du prix public en euros : prix à l'unité, prix de la boîte et nombre de cigares par boîte. Le prix est très important pour l'utilisateur : donne ta meilleure estimation réaliste plutôt que 0.
 Si la photo ne permet pas d'identifier la marque avec une confiance raisonnable, mets identified=false, donne ta meilleure hypothèse si tu en as une et explique dans "tips" comment refaire la photo (bague face à l'objectif, bonne lumière, net).
 N'invente pas de fausses précisions : laisse lengthIn/ringGauge à 0 si tu ne sais pas.
 Tout le texte est en français.

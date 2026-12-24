@@ -67,3 +67,12 @@ export function greeting(date = new Date()) {
   if (h < 18) return 'Bon après-midi';
   return 'Bonsoir';
 }
+
+/** Approximate rates against the euro (XOF is pegged). Only for estimates shown with « ≈ ». */
+const PER_EUR: Record<Settings['currency'], number> = { EUR: 1, USD: 1.08, XOF: 655.957, CAD: 1.47, GBP: 0.85 };
+
+/** Convert a price between currencies (estimate). */
+export function convertPrice(value: number, from: Settings['currency'], to: Settings['currency']) {
+  if (!value || from === to) return value;
+  return (value / PER_EUR[from]) * PER_EUR[to];
+}

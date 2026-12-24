@@ -35,6 +35,7 @@ try {
 }
 
 import { ScanError, scanCigar } from '../server/scan-core.mjs';
+import { AssistantError, askAssistant } from '../server/assistant-core.mjs';
 
 /* ------------------------------------------------------------------ http */
 
@@ -80,6 +81,23 @@ function readBody(req, limit = 12 * 1024 * 1024) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+async function handleAssistant(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, CORS);
+    return res.end();
+  }
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'method' });
+  try {
+    const payload = JSON.parse(await readBody(req, 512 * 1024));
+    return sendJson(res, 200, await askAssistant(payload?.messages, payload?.context));
+  } catch (e) {
+    if (e instanceof AssistantError) return sendJson(res, e.status, { error: e.code, detail: e.detail });
+    if (e instanceof SyntaxError) return sendJson(res, 400, { error: 'bad_request' });
+    console.error('[assistant]', e);
+    return sendJson(res, 500, { error: 'server' });
+  }
 }
 
 async function handleScan(req, res) {
@@ -162,6 +180,7 @@ function compressed(file, enc) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/scan') return handleScan(req, res);
+  if (url.pathname === '/api/assistant') return handleAssistant(req, res);
   if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true });
   if (url.pathname === '/api/lan') return sendJson(res, 200, { port: PORT, urls: lanUrls() });
 
@@ -208,7 +227,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n  Sea Cave — mode PC\n`);
   console.log(`  Sur ce PC      http://localhost:${PORT}`);
   if (lan) console.log(`  Sur le réseau  http://${lan}:${PORT}   (téléphone sur le même Wi-Fi)`);
-  console.log(`  Scan IA        ${hasKey ? 'activé' : 'clé absente : ajoutez GEMINI_API_KEY dans vitola/.env'}\n`);
+  console.log(`  Scan IA        ${hasKey ? 'activé' : 'clé absente : ajoutez GEMINI_API_KEY dans vitola/.env'}`);
+  console.log(`  Assistant IA   ${process.env.OPENAI_API_KEY ? 'activé' : 'clé absente : ajoutez OPENAI_API_KEY dans vitola/.env'}\n`);
   if (OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "http://localhost:${PORT}"` : process.platform === 'darwin' ? `open http://localhost:${PORT}` : `xdg-open http://localhost:${PORT}`;
     exec(cmd);
