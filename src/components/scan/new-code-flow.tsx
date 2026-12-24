@@ -12,6 +12,7 @@ import { catalogById } from '@/data/catalog';
 import { cigarImage } from '@/data/cigar-images';
 import { money } from '@/lib/format';
 import { scanCigar, scanPrice, type ScanResult } from '@/lib/scan';
+import { findCigarImage, type WebImage } from '@/lib/web-image';
 import { PriceBlock } from './price-block';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -78,6 +79,17 @@ export function NewCodeFlow({
   const img = cigarImage(cat?.id);
   // No catalogue photo: the box photo taken at scan time becomes the cigar's picture.
   const shot = snapshot ? `data:image/jpeg;base64,${snapshot}` : undefined;
+  const [web, setWeb] = useState<WebImage | null>(null);
+  useEffect(() => {
+    if (!r || img) return;
+    let alive = true;
+    findCigarImage(r.brand, r.line).then((w) => alive && setWeb(w));
+    return () => {
+      alive = false;
+    };
+  }, [r, img]);
+  // Picture priority: catalogue (licensed) → Wikimedia Commons (licensed) → the box photo.
+  const pic = img ? img.src : web ? { uri: web.url } : shot ? { uri: shot } : undefined;
 
   const add = () => {
     if (!r) return;
@@ -92,7 +104,7 @@ export function NewCodeFlow({
         country: cat?.country ?? r.country,
         wrapperShade: cat?.wrapperShade ?? r.wrapperShade,
         strength: cat?.strength ?? r.strength,
-        photoUri: img ? undefined : shot,
+        photoUri: img ? undefined : web?.url ?? shot,
       },
       quantity: qty,
       reason: 'bought',
@@ -123,7 +135,7 @@ export function NewCodeFlow({
           <>
             <T variant="caption">Pas encore dans votre cave</T>
             <View style={styles.propose}>
-              {img || shot ? <Image source={img ? img.src : { uri: shot }} style={styles.thumb} contentFit="cover" transition={0} /> : <View style={[styles.thumb, styles.thumbEmpty]}><Ionicons name="leaf-outline" size={22} color={colors.gold} /></View>}
+              {pic ? <Image source={pic} style={styles.thumb} contentFit="cover" transition={0} /> : <View style={[styles.thumb, styles.thumbEmpty]}><Ionicons name="leaf-outline" size={22} color={colors.gold} /></View>}
               <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 <T variant="h2" numberOfLines={2}>{name}</T>
                 <View style={styles.chips}>

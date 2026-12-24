@@ -13,6 +13,7 @@ import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
+import { findCigarImage, type WebImage } from '@/lib/web-image';
 import { PriceBlock } from '@/components/scan/price-block';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
@@ -267,7 +268,21 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
   const price = scanPrice(r, cat, currency ?? 'EUR');
   const catImg = cigarImage(cat?.id);
   // Default picture: the catalogue photo when known, else the user's own scan photo.
-  const [useMine, setUseMine] = useState(!catImg);
+  const [pick, setPick] = useState<'catalog' | 'web' | 'mine'>(catImg ? 'catalog' : 'mine');
+  // No catalogue photo: look for an openly licensed one on Wikimedia Commons (no key, ~1 s).
+  const [web, setWeb] = useState<WebImage | null>(null);
+  useEffect(() => {
+    if (catImg || !r.brand) return;
+    let alive = true;
+    findCigarImage(r.brand, r.line).then((img) => {
+      if (!alive || !img) return;
+      setWeb(img);
+      setPick((p) => (p === 'mine' ? 'web' : p));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [catImg, r.brand, r.line]);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
   const addHref: Href = owned && cat
@@ -325,13 +340,19 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
           <Chip label={r.wrapperShade} color={wrapperColors[r.wrapperShade]} />
           {!!r.country && <Chip label={r.country} />}
         </View>
-        {!owned && (catImg || photo) && (
-          <View style={styles.photoPick}>
-            {catImg && (
-              <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={!useMine} onPress={() => setUseMine(false)} />
+        {!owned && (catImg || web || photo) && (
+          <>
+            <View style={styles.photoPick}>
+              {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
+              {web && <PhotoChoice source={{ uri: web.url }} label="Photo du web" selected={pick === 'web'} onPress={() => setPick('web')} />}
+              {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
+            </View>
+            {pick === 'web' && web && (
+              <T variant="small" style={{ marginTop: 4, color: colors.textFaint }} numberOfLines={1}>
+                {web.author} · {web.license}
+              </T>
             )}
-            {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={useMine} onPress={() => setUseMine(true)} />}
-          </View>
+          </>
         )}
         <View style={{ marginTop: spacing.md }}>
           <PriceBlock {...price} currency={currency ?? 'EUR'} estimate={!cat} />
@@ -373,8 +394,8 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
               icon="add-circle"
               size="lg"
               onPress={() => {
-                if (cat && !useMine) return openStockIn({ catalogId: cat.id });
-                setPendingPhoto(photo);
+                if (cat && pick === 'catalog') return openStockIn({ catalogId: cat.id });
+                setPendingPhoto(pick === 'web' ? web?.url : photo);
                 router.push(addHref);
               }}
             />
