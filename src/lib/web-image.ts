@@ -11,6 +11,16 @@ type OvResult = { thumbnail?: string; url?: string; license: string; license_ver
 // Most reusable licences first.
 const RANK = ['cc0', 'pdm', 'by', 'by-sa', 'by-nc', 'by-nc-sa', 'by-nd', 'by-nc-nd'];
 
+/**
+ * Light image URL: Wikimedia originals are 2–6 MB and Openverse's thumb proxy fails on them,
+ * so use Wikimedia’s own 500 px thumbnail (a standard size; others return 400); other sources use the Openverse thumbnail.
+ */
+function lightUrl(x: OvResult): string {
+  const m = x.url?.match(/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+)$/);
+  if (m) return `https://upload.wikimedia.org/wikipedia/commons/thumb/${m[1]}/${m[2]}/${m[3]}/500px-${m[3]}`;
+  return x.thumbnail ?? x.url!;
+}
+
 async function openverse(q: string): Promise<WebImage | null> {
   const r = await fetch(`https://api.openverse.org/v1/images/?page_size=12&mature=false&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(5000) });
   if (!r.ok) return null;
@@ -20,7 +30,7 @@ async function openverse(q: string): Promise<WebImage | null> {
     .sort((a, b) => RANK.indexOf(a.license) - RANK.indexOf(b.license))[0];
   if (!best) return null;
   const lic = best.license === 'cc0' || best.license === 'pdm' ? best.license.toUpperCase() : `CC ${best.license.toUpperCase()}${best.license_version ? ` ${best.license_version}` : ''}`;
-  return { url: best.thumbnail ?? best.url!, license: lic, author: best.creator || best.source || 'Openverse', sourceUrl: best.foreign_landing_url ?? '' };
+  return { url: lightUrl(best), license: lic, author: best.creator || best.source || 'Openverse', sourceUrl: best.foreign_landing_url ?? '' };
 }
 
 async function search(q: string): Promise<WebImage | null> {
