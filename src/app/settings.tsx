@@ -4,8 +4,10 @@ import { router } from 'expo-router';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Alert, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { Banner, Button, Card, Chip, Row, Screen, SectionHeader, T, TopBar } from '@/components/ui';
 import { useStockAlerts } from '@/lib/alerts';
+import { pickAvatar } from '@/lib/avatar';
 import { getInstallState, onInstallStateChange, promptInstall, type InstallState } from '@/lib/pwa';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -76,7 +78,26 @@ export default function SettingsScreen() {
 
       <SectionHeader title="Profil" />
       <Card>
-        <T variant="caption" style={{ marginBottom: spacing.sm }}>Prénom</T>
+        <View style={styles.profileRow}>
+          <Avatar size={64} />
+          <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={async () => {
+                const uri = await pickAvatar();
+                if (uri) updateSettings({ avatarUri: uri });
+              }}
+              style={({ pressed }) => [styles.profileBtn, pressed && { opacity: 0.7 }]}>
+              <Text style={styles.profileBtnText}>{settings.avatarUri ? 'Changer la photo' : 'Ajouter une photo'}</Text>
+            </Pressable>
+            {settings.avatarUri && (
+              <Pressable accessibilityRole="button" onPress={() => updateSettings({ avatarUri: undefined })} hitSlop={6}>
+                <Text style={styles.profileRemove}>Retirer la photo</Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+        <T variant="caption" style={{ marginBottom: spacing.sm, marginTop: spacing.lg }}>Prénom</T>
         <TextInput
           value={name}
           onChangeText={(v) => {
@@ -155,10 +176,10 @@ export default function SettingsScreen() {
             <T variant="small">Utilise le seuil par défaut, modifiable ensuite par cigare.</T>
           </View>
           <Switch
-            value={!!settings.autoStockAlerts}
+            value={settings.autoStockAlerts ?? true}
             onValueChange={(v) => updateSettings({ autoStockAlerts: v })}
             trackColor={{ false: colors.surfaceHigh, true: colors.goldDeep }}
-            thumbColor={settings.autoStockAlerts ? colors.gold : colors.textMuted}
+            thumbColor={(settings.autoStockAlerts ?? true) ? colors.gold : colors.textMuted}
             {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.gold, activeTrackColor: colors.goldDeep } as object) : {})}
             accessibilityLabel="Alerte automatique pour chaque nouveau cigare"
           />
@@ -229,6 +250,7 @@ export default function SettingsScreen() {
 
 /** Web only: install the PWA (Android/desktop prompt, iOS instructions, or already installed). */
 function InstallCard() {
+  const tight = useWindowDimensions().width < 400;
   const [s, setS] = useState<InstallState>(() => getInstallState());
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -251,7 +273,7 @@ function InstallCard() {
           Ajoutez Vitola à votre écran d&apos;accueil : plein écran, lancement instantané et fonctionnement hors ligne.
         </T>
         <Button
-          label="Installer l'application"
+          label={tight ? "Installer l'app" : "Installer l'application"}
           icon="download-outline"
           loading={busy}
           onPress={async () => {
@@ -314,6 +336,18 @@ function Step({ n, icon, text }: { n: number; icon: ComponentProps<typeof Ionico
 }
 
 const styles = StyleSheet.create({
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  profileBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 14,
+    height: 38,
+    borderRadius: 19,
+    borderCurve: 'continuous',
+    justifyContent: 'center',
+    backgroundColor: colors.goldSoft,
+  },
+  profileBtnText: { fontFamily: fonts.bold, fontSize: 13, color: colors.gold },
+  profileRemove: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted },
   alertRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -323,7 +357,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  alertRowLabel: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
+  alertRowLabel: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
   alertPill: {
     flexShrink: 0,
     height: 24,
@@ -333,7 +367,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,240,220,0.08)',
   },
-  alertPillText: { fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted },
+  alertPillText: { fontFamily: fonts.bold, fontSize: 11, color: colors.textMuted },
   input: {
     height: 48,
     paddingHorizontal: spacing.md,
@@ -359,11 +393,11 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 28, textAlign: 'center', fontFamily: fonts.bold, fontSize: 17, color: colors.text },
-  switchLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  switchLabel: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   installRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.xs },
   appIcon: { width: 40, height: 40, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6 },
   stepNum: { width: 24, height: 24, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
-  stepNumText: { fontFamily: fonts.bold, fontSize: 12, color: colors.gold },
-  stepText: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  stepNumText: { fontFamily: fonts.bold, fontSize: 11, color: colors.gold },
+  stepText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
 });

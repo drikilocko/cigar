@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { openCigar } from '@/components/discover';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { LogEditor } from '@/components/journal/log-editor';
 import { SUB_RATINGS, durationLabel, longDate, timeLabel } from '@/components/journal/meta';
@@ -22,7 +23,7 @@ import {
 } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { mapsUrl } from '@/lib/location';
-import { useStore } from '@/store';
+import { useStore, type RemovedLog } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 
 
@@ -31,9 +32,40 @@ export default function LogDetail() {
   const { id, saved, left } = useLocalSearchParams<{ id: string; saved?: string; left?: string }>();
   const log = useStore((s) => s.logs.find((l) => l.id === id));
   const item = useStore((s) => (log?.itemId ? s.items.find((i) => i.id === log.itemId) : undefined));
+  // "Not owned" = no card for this cigar in the cave at all (then we offer to add it).
+  const owned = useStore((s) => !!log && s.items.some((i) => i.id === log.itemId || (!!log.catalogId && i.catalogId === log.catalogId)));
   const removeLog = useStore((s) => s.removeLog);
+  const restoreLog = useStore((s) => s.restoreLog);
   const [editing, setEditing] = useState(false);
+  const [removed, setRemoved] = useState<RemovedLog | null>(null);
   const backToJournal = () => (router.canGoBack() ? router.back() : router.replace('/journal'));
+
+  // After a delete, the page offers "Annuler" for a few seconds, then goes back by itself.
+  useEffect(() => {
+    if (!removed || log) return;
+    const t = setTimeout(backToJournal, UNDO_MS);
+    return () => clearTimeout(t);
+  }, [removed, log]);
+
+  if (!log && removed) {
+    return (
+      <Screen header={<TopBar title="Dégustation" onBack={backToJournal} />}>
+        <Card style={styles.removed}>
+          <View style={styles.removedIcon}>
+            <Ionicons name="trash-outline" size={22} color={colors.danger} />
+          </View>
+          <T variant="h3" style={{ textAlign: 'center' }}>Dégustation supprimée</T>
+          <T variant="bodyMuted" style={{ textAlign: 'center' }}>
+            {removed.restored ? 'Le cigare a été remis dans votre cave.' : 'Elle a été retirée de votre journal.'}
+          </T>
+          <View style={styles.actions}>
+            <Button label="Annuler" icon="arrow-undo" variant="secondary" style={styles.action} onPress={() => restoreLog(removed)} />
+            <Button label="Journal" icon="book-outline" style={styles.action} onPress={backToJournal} />
+          </View>
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!log) {
     return (
@@ -53,20 +85,14 @@ export default function LogDetail() {
   const shade = item?.wrapperShade ?? cat?.wrapperShade ?? 'Colorado';
   const sub = item ? `${item.vitola} · ${item.country}` : cat ? `${cat.vitola} · ${cat.country}` : undefined;
 
-  const confirmDelete = () => {
-    const doDelete = () => {
-      removeLog(log.id);
-      router.canGoBack() ? router.back() : router.replace('/journal');
-    };
-    if (Platform.OS === 'web') {
-      if (window.confirm('Supprimer cette dégustation ?')) doDelete();
-      return;
-    }
-    Alert.alert('Supprimer cette dégustation ?', 'Cette action est définitive.', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: doDelete },
-    ]);
+  // No confirmation dialog: the delete can be undone from the next screen state.
+  const remove = () => {
+    setEditing(false);
+    setRemoved(removeLog(log.id));
   };
+  const again = () => router.push({ pathname: '/log/new', params: { again: log.id } });
+  const addToCave = () =>
+    router.push({ pathname: '/item/new', params: cat ? { catalogId: cat.id } : { brand: log.cigarName } });
 
   const openMaps = async () => {
     if (!log.location) return;
@@ -81,6 +107,8 @@ export default function LogDetail() {
 
   return (
     <Screen
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       header={
         <TopBar
           title="Dégustation"
@@ -92,13 +120,13 @@ export default function LogDetail() {
                 label={editing ? 'Fermer l’édition' : 'Modifier'}
                 onPress={() => setEditing((e) => !e)}
               />
-              <IconButton icon="trash-outline" label="Supprimer" tone="danger" onPress={confirmDelete} />
+              <IconButton icon="trash-outline" label="Supprimer" tone="danger" onPress={remove} />
             </>
           }
         />
       }>
       {saved === '1' && (
-        <View style={{ marginBottom: spacing.md }}>
+        <View style={{ marginBottom: spacing.md, gap: spacing.sm }}>
           <Banner
             icon="checkmark-circle"
             tone="success"
@@ -108,6 +136,12 @@ export default function LogDetail() {
                 : 'Dégustation enregistrée dans votre journal.'
             }
           />
+          {/* Next steps right away: a 2nd cigar the same evening, or keep this one in the cave. */}
+          <View style={styles.actions}>
+            <Button label="Noter un autre" icon="add" variant="secondary" size="sm" style={styles.actionWide} onPress={() => router.push('/log/new')} />
+            <Button label="Voir le journal" icon="book-outline" variant="secondary" size="sm" style={styles.actionWide} onPress={() => router.replace('/journal')} />
+          </View>
+          {!owned && <Button label="Ajouter à ma cave" icon="archive-outline" size="sm" onPress={addToCave} />}
         </View>
       )}
 
@@ -129,6 +163,7 @@ export default function LogDetail() {
             <T variant="small">Note globale</T>
           </View>
         </View>
+        <Button label="Refumer" icon="repeat" variant="secondary" style={{ marginTop: spacing.lg }} onPress={again} />
       </Card>
 
       {/* Location */}
@@ -218,7 +253,7 @@ export default function LogDetail() {
               <Row
                 icon="book-outline"
                 label="Fiche du catalogue"
-                onPress={() => router.push({ pathname: '/cigar/[id]', params: { id: cat.id } })}
+                onPress={() => openCigar(cat.id)}
                 last
               />
             )}
@@ -230,7 +265,7 @@ export default function LogDetail() {
         label="Supprimer la dégustation"
         icon="trash-outline"
         variant="danger"
-        onPress={confirmDelete}
+        onPress={remove}
         style={{ marginTop: spacing.xxl }}
       />
     </Screen>
@@ -247,7 +282,23 @@ function Meta({ icon, text }: { icon: 'calendar-outline' | 'time-outline'; text:
   );
 }
 
+const UNDO_MS = 5000;
+
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignSelf: 'stretch' },
+  action: { flexGrow: 1, flexBasis: 140 },
+  // Side by side only when both labels fit (wide phones, desktop).
+  actionWide: { flexGrow: 1, flexBasis: 220 },
+  removed: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl, paddingVertical: spacing.xxl },
+  removedIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26, borderCurve: 'continuous',
+    backgroundColor: colors.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
   hero: { paddingBottom: spacing.xl },
   meta: { gap: 6, marginTop: spacing.md },
   overall: {
@@ -261,10 +312,10 @@ const styles = StyleSheet.create({
   },
   overallValue: { fontFamily: fonts.display, fontSize: 44, lineHeight: 50, color: colors.gold },
   pin: { width: 40, height: 40, borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  placeLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  placeLabel: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   barHead: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  barLabel: { flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
-  barValue: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textMuted },
+  barLabel: { flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
+  barValue: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted },
   barTrack: { height: 6, borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.gold },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

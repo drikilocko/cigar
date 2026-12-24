@@ -20,6 +20,7 @@ import {
   tap,
 } from '@/components/ui';
 import { dayMonth, relativeDays } from '@/lib/format';
+import { fold } from '@/lib/text';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Flavor, SmokeLog } from '@/types';
@@ -42,10 +43,10 @@ type Place = { key: string; label: string; country?: string; logs: SmokeLog[]; l
 
 const openLog = (id: string) => router.push({ pathname: '/log/[id]', params: { id } });
 const newLog = () => router.push('/log/new');
+const smokeAgain = (id: string) => router.push({ pathname: '/log/new', params: { again: id } });
 
-const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const haystack = (l: SmokeLog) =>
-  norm(
+  fold(
     [l.cigarName, l.location?.label, l.location?.city, l.location?.country, l.pairing, l.notes, ...l.flavors]
       .filter(Boolean)
       .join(' '),
@@ -57,16 +58,19 @@ export default function Journal() {
   const [mode, setMode] = useState<Mode>('timeline');
   const [query, setQuery] = useState('');
   const [flavor, setFlavor] = useState<Flavor | null>(null);
+  const [place, setPlace] = useState<string | null>(null);
   const [logSort, setLogSort] = useState<LogSort>('recent');
   const [placeSort, setPlaceSort] = useState<PlaceSort>('visits');
 
   const sorted = useMemo(() => [...logs].sort((a, b) => b.smokedAt.localeCompare(a.smokedAt)), [logs]);
 
   const filtered = useMemo(() => {
-    const q = norm(query.trim());
-    if (!q && !flavor) return sorted;
-    return sorted.filter((l) => (!flavor || l.flavors.includes(flavor)) && (!q || haystack(l).includes(q)));
-  }, [sorted, query, flavor]);
+    const q = fold(query.trim());
+    if (!q && !flavor && !place) return sorted;
+    return sorted.filter(
+      (l) => (!flavor || l.flavors.includes(flavor)) && (!place || placeKey(l) === place) && (!q || haystack(l).includes(q)),
+    );
+  }, [sorted, query, flavor, place]);
 
   const timeline = useMemo(() => {
     if (logSort === 'oldest') return [...filtered].reverse();
@@ -100,7 +104,7 @@ export default function Journal() {
     };
   }, [logs, allPlaces.length, filtered]);
 
-  const resetKey = `${mode}|${query}|${flavor}|${logSort}|${placeSort}`;
+  const resetKey = `${mode}|${query}|${flavor}|${place}|${logSort}|${placeSort}`;
   const total = mode === 'timeline' ? timeline.length : places.length;
   const { limit, screenProps, onHeadLayout } = useStickyList(total, resetKey, 30);
 
@@ -118,10 +122,16 @@ export default function Journal() {
   }, [visible, logSort]);
 
   const hasLogs = logs.length > 0;
-  const isFiltered = query.trim().length > 0 || !!flavor;
+  const isFiltered = query.trim().length > 0 || !!flavor || !!place;
   const resetFilters = () => {
     setQuery('');
     setFlavor(null);
+    setPlace(null);
+  };
+  // A place card opens the timeline of that place (removable chip, like the flavor filter).
+  const openPlace = (key: string) => {
+    setPlace(key);
+    setMode('timeline');
   };
 
   return (
@@ -195,6 +205,9 @@ export default function Journal() {
             showsHorizontalScrollIndicator={false}
             style={styles.chipScroller}
             contentContainerStyle={styles.chipRow}>
+            {/* Active filters first, so they stay visible on small phones. */}
+            {place && <Chip icon="close" label={place} selected onPress={() => setPlace(null)} />}
+            {flavor && <Chip icon="close" label={flavor} selected onPress={() => setFlavor(null)} />}
             <Ionicons name="swap-vertical" size={16} color={colors.textFaint} style={{ alignSelf: 'center' }} />
             {mode === 'timeline'
               ? LOG_SORTS.map((o) => (
@@ -203,7 +216,6 @@ export default function Journal() {
               : PLACE_SORTS.map((o) => (
                   <Chip key={o.key} label={o.label} selected={placeSort === o.key} onPress={() => setPlaceSort(o.key)} />
                 ))}
-            {flavor && <Chip icon="close" label={flavor} selected onPress={() => setFlavor(null)} />}
           </ScrollView>
         </StickyBar>
       ) : (
@@ -247,7 +259,7 @@ export default function Journal() {
         ) : (
           <View style={{ gap: spacing.md, marginTop: spacing.md }}>
             {places.slice(0, limit).map((p) => (
-              <PlaceCard key={p.key} place={p} />
+              <PlaceCard key={p.key} place={p} onOpen={openPlace} />
             ))}
             {stats.unplaced > 0 && (
               <T variant="small" style={{ textAlign: 'center', marginTop: spacing.sm }}>
@@ -312,14 +324,32 @@ const LogRow = memo(function LogRow({ log }: { log: SmokeLog }) {
           </View>
         )}
       </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Refumer ${log.cigarName}`}
+        hitSlop={8}
+        onPress={() => {
+          tap();
+          smokeAgain(log.id);
+        }}
+        style={({ pressed }) => [styles.again, pressed && { opacity: 0.6 }]}>
+        <Ionicons name="repeat" size={18} color={colors.gold} />
+      </Pressable>
     </Pressable>
   );
 });
 
-const PlaceCard = memo(function PlaceCard({ place }: { place: Place }) {
+const PlaceCard = memo(function PlaceCard({ place, onOpen }: { place: Place; onOpen: (key: string) => void }) {
+  const open = () => {
+    tap();
+    onOpen(place.key);
+  };
   return (
-    <View style={styles.placeCard}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${place.logs.length > 1 ? `Voir les ${place.logs.length} dégustations` : 'Voir la dégustation'} à ${place.label}`}
+      onPress={open}
+      style={({ pressed }) => [styles.placeCard, pressed && { opacity: 0.85 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <View style={styles.pin}>
           <Ionicons name="location" size={18} color={colors.onGold} />
@@ -357,10 +387,15 @@ const PlaceCard = memo(function PlaceCard({ place }: { place: Place }) {
           </Pressable>
         ))}
         {place.logs.length > 3 && (
-          <T variant="small" style={{ marginTop: 4 }}>+ {place.logs.length - 3} autre{place.logs.length > 4 ? 's' : ''}</T>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={open} style={styles.more}>
+            <Text style={styles.moreText}>
+              + {place.logs.length - 3} autre{place.logs.length > 4 ? 's' : ''} · tout voir
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.gold} />
+          </Pressable>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 });
 
@@ -376,7 +411,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  searchInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontFamily: fonts.body, fontSize: 15 },
+  searchInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontFamily: fonts.body, fontSize: 14 },
   chipScroller: { marginHorizontal: -spacing.xl },
   chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl },
   stats: { flexDirection: 'row', gap: spacing.sm },
@@ -407,8 +442,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dateDay: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24, color: colors.gold },
-  dateMonth: { fontFamily: fonts.semibold, fontSize: 10, letterSpacing: 1, color: colors.goldDeep },
-  logTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  dateMonth: { fontFamily: fonts.semibold, fontSize: 9, letterSpacing: 1, color: colors.goldDeep },
+  logTitle: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   placeCard: {
     padding: spacing.lg,
     borderRadius: radius.lg, borderCurve: 'continuous',
@@ -426,7 +461,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  countText: { fontFamily: fonts.bold, fontSize: 15, color: colors.gold },
+  countText: { fontFamily: fonts.bold, fontSize: 14, color: colors.gold },
   placeLog: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -435,5 +470,15 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  placeLogName: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  again: {
+    width: 36,
+    height: 36,
+    borderRadius: 18, borderCurve: 'continuous',
+    backgroundColor: colors.goldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingTop: spacing.sm },
+  moreText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
+  placeLogName: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
 });

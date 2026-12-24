@@ -1,0 +1,126 @@
+import { router, usePathname } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
+
+/** Tab roots: nothing to go back to. */
+const ROOTS = new Set(['/', '/discover', '/cellar', '/journal', '/onboarding']);
+
+function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+/** Is `el` (or a parent) a horizontal scroller / control that owns horizontal drags? */
+function ownsHorizontalDrag(el: Element | null): boolean {
+  for (let n = el as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
+    const tag = n.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || n.getAttribute('role') === 'slider') return true;
+    if (n.scrollWidth > n.clientWidth + 4) {
+      const ox = getComputedStyle(n).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Web / PWA "swipe right to go back", touch only (native iOS and Android already have it
+ * through the stack and the system back gesture). The page slides with the finger; past
+ * the threshold, releasing slides it out and goes back. Starts anywhere on the page
+ * except on carousels, sliders and fields. In Safari (not installed), the first 24 px are
+ * left to Safari's own edge swipe so the page never goes back twice.
+ */
+export function useSwipeBack() {
+  const pathname = usePathname();
+  const path = useRef(pathname);
+  path.current = pathname;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const ua = navigator.userAgent;
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
+    const minX = /iP(hone|ad|od)/.test(ua) && !standalone ? 24 : 0;
+    const THRESHOLD = 90;
+
+    // The page itself follows the finger (no button / arrow), like an iPhone back swipe.
+    const page = () => (document.getElementById('root') ?? document.body.firstElementChild) as HTMLElement | null;
+    const setPage = (x: number, ms = 0) => {
+      const el = page();
+      if (!el) return;
+      el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1), box-shadow ${ms}ms` : 'none';
+      el.style.transform = x ? `translate3d(${x}px,0,0)` : '';
+      el.style.boxShadow = x ? '-14px 0 40px rgba(0,0,0,.5)' : '';
+      el.style.willChange = x ? 'transform' : '';
+    };
+    document.documentElement.style.backgroundColor = '#070504';
+
+    let sx = 0;
+    let sy = 0;
+    let active = false;
+    let decided = false;
+    let dx = 0;
+
+    const reset = () => {
+      if (decided) setPage(0, 220);
+      active = false;
+      decided = false;
+      dx = 0;
+    };
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || ROOTS.has(path.current)) return;
+      const t = e.touches[0];
+      if (t.clientX < minX || ownsHorizontalDrag(e.target as Element)) return;
+      sx = t.clientX;
+      sy = t.clientY;
+      active = true;
+      decided = false;
+      dx = 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!active) return;
+      const t = e.touches[0];
+      const mx = t.clientX - sx;
+      const my = t.clientY - sy;
+      if (!decided) {
+        if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+        // Horizontal, rightwards, clearly more than vertical → ours; anything else → let it scroll.
+        if (mx > 0 && mx > Math.abs(my) * 1.6) {
+          decided = true;
+        } else {
+          active = false;
+          return;
+        }
+      }
+      if (e.cancelable) e.preventDefault();
+      dx = mx;
+      setPage(dx);
+    };
+    const onEnd = () => {
+      if (!active) return;
+      const go = decided && dx >= THRESHOLD;
+      if (!go) return reset();
+      active = false;
+      decided = false;
+      dx = 0;
+      navigator.vibrate?.(8);
+      setPage(window.innerWidth, 180);
+      setTimeout(() => {
+        goBack();
+        requestAnimationFrame(() => requestAnimationFrame(() => setPage(0)));
+      }, 170);
+    };
+
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', reset);
+    return () => {
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', reset);
+      setPage(0);
+    };
+  }, []);
+}

@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { ChipGroup, Field, confirmAction, formStyles, notify, parseNum } from '@/components/cellar/form';
+import { MoveSheet } from '@/components/cellar/move-sheet';
+import { QuickReading, readingText, sameAsLastLabel, saveReading, staleLabel } from '@/components/cellar/quick-reading';
 import { HumidityChart } from '@/components/cellar/humidity-chart';
 import {
   Button,
@@ -19,6 +21,7 @@ import {
 } from '@/components/ui';
 import { CigarList, CigarToolbar, buildRows, matchRow, sortRows, type CigarSort } from '@/components/cellar/cigar-list';
 import { useStickyList } from '@/components/cellar/list-tools';
+import { useSnackbar } from '@/components/undo-snackbar';
 import { money, relativeDays, shortDate } from '@/lib/format';
 import { isInRange, useStore, valueOf } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -35,10 +38,11 @@ export default function HumidorDetail() {
   const updateHumidor = useStore((s) => s.updateHumidor);
   const removeHumidor = useStore((s) => s.removeHumidor);
   const removeReading = useStore((s) => s.removeReading);
+  const updateItem = useStore((s) => s.updateItem);
+  const snack = useSnackbar();
 
   const [readingOpen, setReadingOpen] = useState(false);
-  const [hum, setHum] = useState('');
-  const [temp, setTemp] = useState('');
+  const [moving, setMoving] = useState(false);
   const [editing, setEditing] = useState(false);
   // Narrow phones (≤ 380 px): shorter labels so the wide-tracked captions never overflow their tiles.
   const narrow = useWindowDimensions().width < 380;
@@ -89,16 +93,28 @@ export default function HumidorDetail() {
   const tempOk = last ? last.temperature >= humidor.targetTempMin && last.temperature <= humidor.targetTempMax : undefined;
   const allOk = isInRange(humidor, last);
 
-  const humNum = parseNum(hum);
-  const tempNum = parseNum(temp);
-  const readingValid = Number.isFinite(humNum) && humNum > 0 && humNum <= 100 && Number.isFinite(tempNum);
+  const stale = staleLabel(last);
 
-  const saveReading = () => {
-    if (!readingValid) return;
-    addReading({ humidorId: humidor.id, humidity: humNum, temperature: tempNum });
-    setHum('');
-    setTemp('');
+  /** Saved → 5 s "Annuler" (removes that reading). */
+  const onReadingSaved = (readingId: string | undefined, values: string) => {
     setReadingOpen(false);
+    snack.show({ text: `Relevé enregistré · ${values}`, action: readingId ? { label: 'Annuler', icon: 'undo', onPress: () => removeReading(readingId) } : undefined });
+  };
+
+  const deleteReading = (r: (typeof readings)[number]) => {
+    removeReading(r.id);
+    snack.show({
+      text: `Relevé du ${shortDate(r.at)} supprimé`,
+      action: { label: 'Annuler', icon: 'undo', onPress: () => addReading({ humidorId: r.humidorId, humidity: r.humidity, temperature: r.temperature, at: r.at }) },
+    });
+  };
+
+  const onMoved = (ids: string[], dest: Humidor | undefined) => {
+    const n = inside.filter((i) => ids.includes(i.id)).length;
+    snack.show({
+      text: `${n} référence${n > 1 ? 's' : ''} déplacée${n > 1 ? 's' : ''} ${dest ? `vers ${dest.name}` : 'hors humidor'}`,
+      action: { label: 'Annuler', icon: 'undo', onPress: () => ids.forEach((itemId) => updateItem(itemId, { humidorId: humidor.id })) },
+    });
   };
 
   const startEdit = () => {
@@ -150,6 +166,7 @@ export default function HumidorDetail() {
     );
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen
       stickyHeaderIndices={[1]}
       keyboardDismissMode="on-drag"
@@ -165,8 +182,14 @@ export default function HumidorDetail() {
       <T variant="h1" style={{ marginTop: spacing.md }}>{humidor.name}</T>
       <T variant="small" style={{ marginTop: 2 }}>
         {humidor.kind} · {count}/{humidor.capacity} cigares · {money(value, currency)}
-        {last ? ` · relevé ${relativeDays(last.at)}` : ''}
+        {last && !stale ? ` · relevé ${relativeDays(last.at)}` : ''}
       </T>
+      {stale && (
+        <View style={styles.stale}>
+          <Ionicons name="time-outline" size={14} color={colors.ember} />
+          <Text style={styles.staleText}>{stale}</Text>
+        </View>
+      )}
 
       {/* Current conditions */}
       <View style={styles.tiles}>
@@ -182,21 +205,31 @@ export default function HumidorDetail() {
         </View>
       )}
 
-      {/* Add reading — primary action */}
+      {/* Add reading — primary action: prefilled steppers, or one tap when nothing changed */}
       {readingOpen ? (
-        <Card style={{ marginTop: spacing.lg, gap: spacing.lg }}>
-          <T variant="h3">Nouveau relevé</T>
-          <View style={formStyles.row}>
-            <Field label="Humidité (%)" value={hum} onChangeText={setHum} keyboardType="decimal-pad" placeholder="68" autoFocus />
-            <Field label="Température (°C)" value={temp} onChangeText={setTemp} keyboardType="decimal-pad" placeholder="19" />
-          </View>
-          <View style={formStyles.actions}>
-            <Button label="Annuler" variant="secondary" onPress={() => setReadingOpen(false)} style={formStyles.actionShort} />
-            <Button label="Enregistrer" icon="checkmark" disabled={!readingValid} onPress={saveReading} style={formStyles.actionLong} />
-          </View>
+        <Card style={{ marginTop: spacing.lg, gap: spacing.md }}>
+          <T variant="h3">Relevé du jour</T>
+          <QuickReading humidor={humidor} onSaved={onReadingSaved} onCancel={() => setReadingOpen(false)} />
         </Card>
       ) : (
-        <Button label="Ajouter un relevé" icon="add" size="lg" onPress={() => setReadingOpen(true)} style={{ marginTop: spacing.lg }} />
+        <View style={[formStyles.actions, { marginTop: spacing.lg }]}>
+          <Button label="Ajouter un relevé" icon="add" size="lg" onPress={() => setReadingOpen(true)} style={formStyles.actionLong} />
+          {last && (
+            <Button
+              label={sameAsLastLabel(last)}
+              icon="checkmark-done"
+              variant="secondary"
+              size="lg"
+              onPress={() =>
+                onReadingSaved(
+                  saveReading(humidor.id, last.humidity, last.temperature),
+                  readingText(last.humidity, last.temperature),
+                )
+              }
+              style={formStyles.actionLong}
+            />
+          )}
+        </View>
       )}
 
       {/* Chart */}
@@ -264,11 +297,7 @@ export default function HumidorDetail() {
                     icon="close"
                     size={30}
                     label="Supprimer ce relevé"
-                    onPress={() =>
-                      confirmAction('Supprimer ce relevé ?', `${shortDate(r.at)} · ${r.humidity}% · ${r.temperature}°C`, 'Supprimer', () =>
-                        removeReading(r.id),
-                      )
-                    }
+                    onPress={() => deleteReading(r)}
                   />
                 </View>
               );
@@ -279,10 +308,15 @@ export default function HumidorDetail() {
 
       {/* Cigars inside */}
       <View style={styles.insideHead}>
-        <T variant="h3" style={{ flex: 1, minWidth: 0 }}>Cigares à l’intérieur</T>
-        <Text style={styles.insideTotal}>
-          {count} · {money(value, currency)}
-        </Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T variant="h3" numberOfLines={1}>{narrow ? 'À l’intérieur' : 'Cigares à l’intérieur'}</T>
+          <Text style={styles.insideTotal}>
+            {count} · {money(value, currency)}
+          </Text>
+        </View>
+        {inside.length > 0 && (
+          <Button label="Déplacer" icon="swap-horizontal" variant="secondary" size="sm" onPress={() => setMoving(true)} />
+        )}
       </View>
       </View>
 
@@ -322,6 +356,9 @@ export default function HumidorDetail() {
         </>
       )}
     </Screen>
+    {moving && <MoveSheet from={humidor} items={inside} onClose={() => setMoving(false)} onMoved={onMoved} />}
+    {snack.node}
+    </View>
   );
 }
 
@@ -363,7 +400,7 @@ const styles = StyleSheet.create({
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   bigValue: { fontFamily: fonts.display, fontSize: 38, lineHeight: 46, color: colors.text },
   statusBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderCurve: 'continuous', marginTop: spacing.md },
-  statusText: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  statusText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
   legend: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
   legendSwatch: { width: 14, height: 10, borderRadius: 3, borderCurve: 'continuous', borderWidth: 1 },
   rangeCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
@@ -372,6 +409,8 @@ const styles = StyleSheet.create({
   readingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  insideHead: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xxl, marginBottom: spacing.sm },
-  insideTotal: { fontFamily: fonts.semibold, fontSize: 14, color: colors.gold },
+  insideHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl, marginBottom: spacing.sm },
+  insideTotal: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold, marginTop: 2 },
+  stale: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: spacing.sm, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.emberSoft },
+  staleText: { fontFamily: fonts.semibold, fontSize: 11.5, color: colors.ember },
 });

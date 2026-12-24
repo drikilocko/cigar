@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   name: { flex: 1, fontFamily: fonts.displaySemi, fontSize: 17, color: colors.text },
   count: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.goldSoft },
-  countText: { fontFamily: fonts.bold, fontSize: 12, color: colors.gold },
+  countText: { fontFamily: fonts.bold, fontSize: 11, color: colors.gold },
   track: { height: 26, justifyContent: 'center' },
   bar: { backgroundColor: wrapperColors.Colorado, flexDirection: 'row', overflow: 'hidden', borderCurve: 'continuous' },
   foot: { width: 5, backgroundColor: '#3a2b22' },

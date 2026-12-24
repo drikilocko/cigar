@@ -1,13 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { CatalogRow } from '@/components/discover';
-import { FavButton } from '@/components/fav-button';
+import { CatalogGrid } from '@/components/discover/browser';
 import { Icon } from '@/components/icons';
 import { Screen, T, TopBar, tap } from '@/components/ui';
 import { CATALOG } from '@/data/catalog';
-import { money } from '@/lib/format';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { ListKind } from '@/types';
@@ -22,8 +20,10 @@ export default function FavoritesScreen() {
   const lists = useStore((s) => s.lists);
   const currency = useStore((s) => s.settings.currency);
   const toggleList = useStore((s) => s.toggleList);
+  // The tab lives in the URL: links (?tab=wishlist), reload and Back all land on the right list.
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<ListKind>(params.tab === 'wishlist' ? 'wishlist' : 'favorites');
+  const tab: ListKind = params.tab === 'wishlist' ? 'wishlist' : 'favorites';
+  const setTab = (t: ListKind) => router.setParams({ tab: t });
 
   const cigars = useMemo(() => {
     const ids = lists[tab];
@@ -77,34 +77,30 @@ export default function FavoritesScreen() {
           </Pressable>
         </View>
       ) : (
-        <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
-          {cigars.map((c) => (
-            <CatalogRow
-              key={c.id}
-              cigar={c}
-              currency={currency}
-              right={
-                <View style={{ alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
-                  {tab === 'favorites' ? (
-                    <FavButton catalogId={c.id} corner={false} size={36} />
-                  ) : (
+        <View style={{ marginTop: spacing.lg }}>
+          <CatalogGrid
+            cigars={cigars}
+            currency={currency}
+            action={
+              tab === 'wishlist'
+                ? (c) => (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Retirer de la liste d’envies"
-                      hitSlop={8}
-                      onPress={() => {
+                      accessibilityLabel={`Retirer ${c.brand} ${c.line} de la liste d’envies`}
+                      hitSlop={6}
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        e.preventDefault?.();
                         tap();
                         toggleList('wishlist', c.id);
                       }}
-                      style={styles.rm}>
-                      <Icon name="trash" size={16} color={colors.textMuted} />
+                      style={({ pressed }) => [styles.rm, pressed && { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
+                      <Icon name="trash" size={16} color={colors.text} />
                     </Pressable>
-                  )}
-                  <Text style={styles.price}>{money(c.priceSingle, currency)}</Text>
-                </View>
-              }
-            />
-          ))}
+                  )
+                : undefined
+            }
+          />
         </View>
       )}
     </Screen>
@@ -125,7 +121,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   segOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  segTxt: { fontFamily: fonts.semibold, fontSize: 14, color: colors.textMuted },
+  segTxt: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textMuted },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.emberSoft, marginBottom: spacing.sm },
   cta: {
@@ -138,7 +134,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  ctaTxt: { fontFamily: fonts.bold, fontSize: 15, color: colors.onGold },
-  rm: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
-  price: { fontFamily: fonts.bold, fontSize: 14, color: colors.gold },
+  ctaTxt: { fontFamily: fonts.bold, fontSize: 14, color: colors.onGold },
+  rm: { width: 36, height: 36, borderRadius: 18, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { confirmAction } from '@/components/cellar/form';
+import { Stepper } from '@/components/cellar/form';
 import { CigarThumb } from '@/components/cigar-art';
 import { AlertRing } from '@/components/cigar-card';
 import { Icon } from '@/components/icons';
 import { StockBadge } from '@/components/stock-badge';
 import { Screen, T, TopBar, tap } from '@/components/ui';
+import { useSnackbar, type Snack } from '@/components/undo-snackbar';
 import { ALERT_META, isTriggered, useStockAlerts, type AlertState } from '@/lib/alerts';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -18,17 +19,34 @@ import type { CollectionItem } from '@/types';
  *  Create: "Nouvelle alerte" → pick a cave cigar without alert.
  *  Read:   triggered first ("À réapprovisionner"), then watched.
  *  Update: inline threshold −/+, pause/resume.
- *  Delete: trash.
+ *  Delete: trash, immediate with a 5 s "Annuler".
+ *  Act:    "Racheter" → /item/new?restock=<id> (adds a lot to the same card).
  */
 export default function AlertsScreen() {
   const { list, triggered, withoutAlert } = useStockAlerts();
   const defaultThreshold = useStore((s) => s.settings.defaultAlertThreshold ?? 2);
   const setStockAlert = useStore((s) => s.setStockAlert);
+  const removeStockAlert = useStore((s) => s.removeStockAlert);
   const [picking, setPicking] = useState(false);
+  // One threshold for every alert created from the picker (starts at the settings default).
+  const [pickThreshold, setPickThreshold] = useState<number | null>(null);
+  const threshold = pickThreshold ?? defaultThreshold;
+  const snack = useSnackbar();
+
+  const watchAll = () => {
+    const ids = withoutAlert.map((i) => i.id);
+    ids.forEach((id) => setStockAlert(id, threshold));
+    setPicking(false);
+    snack.show({
+      text: `${ids.length} alerte${ids.length > 1 ? 's' : ''} créée${ids.length > 1 ? 's' : ''} · seuil ${threshold}`,
+      action: { label: 'Annuler', icon: 'undo', onPress: () => ids.forEach(removeStockAlert) },
+    });
+  };
 
   const watched = list.filter((a) => !isTriggered(a.state));
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen header={<TopBar title="Alertes de stock" onBack={() => (router.canGoBack() ? router.back() : router.replace('/cellar'))} />}>
       {/* Summary */}
       <View style={styles.summary}>
@@ -59,8 +77,30 @@ export default function AlertsScreen() {
 
       {picking && (
         <View style={styles.block}>
+          {withoutAlert.length > 0 && (
+            <View style={styles.pickHead}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T variant="label" numberOfLines={1}>Seuil d’alerte</T>
+                <T variant="small" numberOfLines={2} style={{ color: colors.textMuted }}>À {threshold} ou moins</T>
+              </View>
+              <Stepper value={threshold} onChange={setPickThreshold} min={0} max={99} size="sm" label="Seuil d’alerte" />
+            </View>
+          )}
+          {withoutAlert.length > 1 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Surveiller tous les cigares (${withoutAlert.length})`}
+              onPress={() => {
+                tap();
+                watchAll();
+              }}
+              style={({ pressed }) => [styles.allBtn, pressed && { opacity: 0.8 }]}>
+              <Icon name="bell" size={18} color={colors.gold} active />
+              <Text style={styles.allText} numberOfLines={1}>Tout sélectionner · {withoutAlert.length} cigares</Text>
+            </Pressable>
+          )}
           <T variant="caption" style={styles.cap}>
-            Choisissez un cigare · seuil {defaultThreshold}
+            Ou choisissez un cigare
           </T>
           {withoutAlert.length === 0 ? (
             <T variant="small" style={{ color: colors.textMuted }}>
@@ -74,7 +114,7 @@ export default function AlertsScreen() {
                 accessibilityLabel={`Créer une alerte pour ${item.brand} ${item.line}`}
                 onPress={() => {
                   tap();
-                  setStockAlert(item.id, defaultThreshold);
+                  setStockAlert(item.id, threshold);
                   if (withoutAlert.length <= 1) setPicking(false);
                 }}
                 style={({ pressed }) => [styles.pickRow, pressed && { backgroundColor: colors.surfaceHigh }]}>
@@ -112,7 +152,7 @@ export default function AlertsScreen() {
             À réapprovisionner
           </T>
           {triggered.map((a) => (
-            <AlertRow key={a.item.id} item={a.item} state={a.state} />
+            <AlertRow key={a.item.id} item={a.item} state={a.state} onSnack={snack.show} />
           ))}
         </View>
       )}
@@ -123,21 +163,42 @@ export default function AlertsScreen() {
             Surveillés
           </T>
           {watched.map((a) => (
-            <AlertRow key={a.item.id} item={a.item} state={a.state} />
+            <AlertRow key={a.item.id} item={a.item} state={a.state} onSnack={snack.show} />
           ))}
         </View>
       )}
     </Screen>
+    {snack.node}
+    </View>
   );
 }
 
-function AlertRow({ item, state }: { item: CollectionItem; state: AlertState }) {
+function AlertRow({ item, state, onSnack }: { item: CollectionItem; state: AlertState; onSnack: (s: Snack) => void }) {
   const setStockAlert = useStore((s) => s.setStockAlert);
   const muteStockAlert = useStore((s) => s.muteStockAlert);
   const removeStockAlert = useStore((s) => s.removeStockAlert);
   const threshold = item.stockAlert?.threshold ?? 0;
   const muted = state === 'muted';
   const meta = ALERT_META[state];
+  const triggered = isTriggered(state);
+
+  const remove = () => {
+    const prev = item.stockAlert;
+    removeStockAlert(item.id);
+    onSnack({
+      text: `Alerte supprimée · ${item.brand}`,
+      action: prev
+        ? {
+            label: 'Annuler',
+            icon: 'undo',
+            onPress: () => {
+              setStockAlert(item.id, prev.threshold);
+              if (prev.muted) muteStockAlert(item.id, true);
+            },
+          }
+        : undefined,
+    });
+  };
 
   return (
     <View style={styles.row}>
@@ -175,6 +236,18 @@ function AlertRow({ item, state }: { item: CollectionItem; state: AlertState }) 
           <StepBtn icon="plus" label="Monter le seuil" disabled={threshold >= 99} onPress={() => setStockAlert(item.id, threshold + 1)} />
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Racheter ${item.brand} ${item.line}`}
+            hitSlop={4}
+            onPress={() => {
+              tap();
+              router.push({ pathname: '/item/new', params: { restock: item.id } });
+            }}
+            style={({ pressed }) => [styles.buy, !triggered && styles.buyQuiet, pressed && { opacity: 0.75 }]}>
+            <Icon name="plus" size={16} color={triggered ? colors.onGold : colors.gold} strokeWidth={2.2} />
+            <Text style={[styles.buyText, !triggered && { color: colors.gold }]}>Racheter</Text>
+          </Pressable>
           <RoundBtn
             icon={muted ? 'bell' : 'bellOff'}
             label={muted ? 'Réactiver' : 'Mettre en pause'}
@@ -184,11 +257,7 @@ function AlertRow({ item, state }: { item: CollectionItem; state: AlertState }) 
             icon="trash"
             danger
             label="Supprimer l’alerte"
-            onPress={() =>
-              confirmAction('Supprimer l’alerte ?', `${item.brand} ${item.line} ne sera plus surveillé.`, 'Supprimer', () =>
-                removeStockAlert(item.id),
-              )
-            }
+            onPress={remove}
           />
         </View>
       </View>
@@ -255,7 +324,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  newTxt: { fontFamily: fonts.bold, fontSize: 15, color: colors.onGold },
+  newTxt: { fontFamily: fonts.bold, fontSize: 14, color: colors.onGold },
   block: { marginTop: spacing.xl, gap: spacing.sm },
   cap: { color: colors.textMuted, marginBottom: spacing.xs },
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
@@ -292,6 +361,38 @@ const styles = StyleSheet.create({
   },
   step: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
   stepVal: { fontFamily: fonts.bold, fontSize: 17, color: colors.text, lineHeight: 20 },
-  stepLbl: { fontFamily: fonts.medium, fontSize: 10, color: colors.textFaint, lineHeight: 12 },
+  stepLbl: { fontFamily: fonts.medium, fontSize: 9, color: colors.textFaint, lineHeight: 12 },
+  pickHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md, borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+  },
+  allBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    height: 46,
+    borderRadius: radius.pill, borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: colors.goldDeep,
+    backgroundColor: colors.goldSoft,
+    marginBottom: spacing.sm,
+  },
+  allText: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 13.5, color: colors.gold },
+  buy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill, borderCurve: 'continuous',
+    backgroundColor: colors.gold,
+  },
+  buyQuiet: { backgroundColor: colors.goldSoft },
+  buyText: { fontFamily: fonts.bold, fontSize: 13, color: colors.onGold },
   round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
 });

@@ -10,19 +10,38 @@ import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
 import { Card, CigarArt, Stars, T, tap, type IconName } from '@/components/ui';
 import { FavButton } from '@/components/fav-button';
 import { browseParams, type BrowseParams } from '@/data/browse';
+import { rememberCigar } from '@/lib/prefs';
 import { stockOf, useStore } from '@/store';
 import { money } from '@/lib/format';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import type { CatalogCigar, Settings, Strength } from '@/types';
 import { STRENGTHS } from '@/types';
 
-export const openCigar = (id: string) => router.push({ pathname: '/cigar/[id]', params: { id } });
+import { CompareCheck, useComparePick } from './compare';
+
+/**
+ * Open a catalog cigar page and record it in « Vus récemment ».
+ * `replace`: swap the current page (cigar → similar cigar) so Back never has to unwind a chain.
+ */
+export function openCigar(id: string, { replace = false }: { replace?: boolean } = {}) {
+  rememberCigar(id);
+  const to = { pathname: '/cigar/[id]', params: { id } } as const;
+  if (replace) router.replace(to);
+  else router.push(to);
+}
 
 /** Back handler that never dead-ends on a direct URL load. */
 export const backOr = (fallback: string) => () => (router.canGoBack() ? router.back() : router.replace(fallback as never));
 
-/** Jump to Découvrir with filters / search / sort pre-applied (from any screen). */
-export const browse = (p: BrowseParams) => router.navigate({ pathname: '/discover', params: browseParams(p) });
+/**
+ * Show catalogue results with filters / search / sort pre-applied, from any screen.
+ * Pushes the /browse results page: Back returns where you were, and the Découvrir tab
+ * keeps its own search untouched.
+ */
+export const browse = (p: BrowseParams) => {
+  const { n: _nonce, ...params } = browseParams(p);
+  router.push({ pathname: '/browse', params });
+};
 
 /**
  * Compact pill for sticky filter bars. `value` shows the picked option in gold; `open`
@@ -123,18 +142,26 @@ export const CatalogCard = memo(function CatalogCard({
   cigar,
   currency,
   onPress,
+  replace,
   width: forced,
+  action,
 }: {
   cigar: CatalogCigar;
   currency: Settings['currency'];
   onPress?: () => void;
+  /** Open with router.replace (similar-cigar rails on a cigar page). */
+  replace?: boolean;
   width?: number;
+  /** Replaces the quick « + » overlay (e.g. a remove button on the Envies list). */
+  action?: ReactNode;
 }) {
   const auto = useCardWidth();
   const w = forced ?? auto;
   const owned = useOwned(cigar.id);
+  const pick = useComparePick(cigar.id);
   const tag = cigar.rating >= 4.6 ? 'Top noté' : `★ ${cigar.rating.toFixed(1).replace('.', ',')}`;
   const name = `${cigar.brand} ${cigar.line}`;
+  const selecting = !!pick?.on;
   return (
     <CigarCard
       width={w}
@@ -142,18 +169,23 @@ export const CatalogCard = memo(function CatalogCard({
       image={cigarImage(cigar.id)?.src}
       title={name}
       subtitle={`${cigar.vitola} · ${cigar.country}`}
-      price={money(cigar.priceSingle, currency)}
+      price={money(cigar.priceSingle, cigar.currency ?? currency)}
       tag={tag}
       catalogId={cigar.id}
       item={owned}
       accessibilityRole="link"
-      accessibilityLabel={`${name}, ${money(cigar.priceSingle, currency)}`}
-      onPress={onPress ?? (() => openCigar(cigar.id))}
+      accessibilityLabel={`${name}, ${money(cigar.priceSingle, cigar.currency ?? currency)}`}
+      onPress={selecting ? pick.toggle : onPress ?? (() => openCigar(cigar.id, { replace }))}
+      onLongPress={pick && !selecting ? pick.start : undefined}
       action={
-        <CardPlus
-          label={`Ajouter ${name} à ma cave`}
-          onPress={() => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } })}
-        />
+        selecting ? (
+          <CompareCheck picked={pick.picked} disabled={pick.disabled} name={name} onPress={pick.toggle} />
+        ) : (
+          action ?? <CardPlus
+            label={`Ajouter ${name} à ma cave`}
+            onPress={() => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } })}
+          />
+        )
       }
     />
   );
@@ -172,7 +204,7 @@ function useOwned(catalogId: string) {
   });
 }
 
-/** Full-width list row for search results. */
+/** Full-width list row for search results. Long-press starts a comparison (inside a CompareScope). */
 export const CatalogRow = memo(function CatalogRow({
   cigar,
   currency,
@@ -182,8 +214,21 @@ export const CatalogRow = memo(function CatalogRow({
   currency: Settings['currency'];
   right?: ReactNode;
 }) {
+  const pick = useComparePick(cigar.id);
+  const selecting = !!pick?.on;
+  const name = `${cigar.brand} ${cigar.line}`;
   return (
-    <Card style={styles.row} onPress={() => openCigar(cigar.id)}>
+    <Pressable
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: pick.picked } : undefined}
+      onPress={() => {
+        if (selecting) return pick.toggle();
+        tap();
+        openCigar(cigar.id);
+      }}
+      onLongPress={pick && !selecting ? pick.start : undefined}
+      delayLongPress={400}
+      style={({ pressed }) => [styles.row, selecting && pick.picked && styles.rowPicked, pressed && styles.rowPressed]}>
       <View style={[styles.rowArt, { backgroundColor: (wrapperColors[cigar.wrapperShade] ?? '#555') + '33' }]}>
         <View style={{ transform: [{ rotate: '-20deg' }] }}>
           <CigarArt shade={cigar.wrapperShade} width={64} />
@@ -195,13 +240,20 @@ export const CatalogRow = memo(function CatalogRow({
         <Stars value={cigar.rating} size={11} />
         <Text style={styles.ratingText} numberOfLines={2}>{cigar.strength} · {cigar.country}</Text>
       </View>
-      {right ?? (
+      {selecting ? (
         <View style={{ alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
-          <FavButton catalogId={cigar.id} corner={false} size={30} />
-          <Text style={[styles.price, { marginTop: 0 }]}>{money(cigar.priceSingle, currency)}</Text>
+          <CompareCheck picked={pick.picked} disabled={pick.disabled} name={name} onPress={pick.toggle} />
+          <Text style={[styles.price, { marginTop: 0 }]}>{money(cigar.priceSingle, cigar.currency ?? currency)}</Text>
         </View>
+      ) : (
+        right ?? (
+          <View style={{ alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
+            <FavButton catalogId={cigar.id} corner={false} size={30} />
+            <Text style={[styles.price, { marginTop: 0 }]}>{money(cigar.priceSingle, cigar.currency ?? currency)}</Text>
+          </View>
+        )
       )}
-    </Card>
+    </Pressable>
   );
 });
 
@@ -312,17 +364,30 @@ const styles = StyleSheet.create({
   },
   pillOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   pillOpen: { borderColor: colors.goldDeep, backgroundColor: colors.goldSoft },
-  pillText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text, maxWidth: 180 },
+  pillText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text, maxWidth: 180 },
   brand: { fontFamily: fonts.displaySemi, fontSize: 16, color: colors.text },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  ratingText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textMuted, flexShrink: 1 },
-  price: { fontFamily: fonts.bold, fontSize: 14, color: colors.gold, marginTop: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  ratingText: { fontFamily: fonts.medium, fontSize: 10.5, color: colors.textMuted, flexShrink: 1 },
+  price: { fontFamily: fonts.bold, fontSize: 13, color: colors.gold, marginTop: 4 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  rowPicked: { borderColor: colors.gold, backgroundColor: '#241D13' },
+  rowPressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   rowArt: { width: 56, height: 56, borderRadius: radius.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   seg: { flex: 1, height: 8, borderRadius: 4 },
   progressSeg: { flex: 1, height: 5, borderRadius: 3 },
   match: { minWidth: 52, height: 30, borderRadius: radius.pill, borderCurve: 'continuous', borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  matchText: { fontFamily: fonts.bold, fontSize: 13 },
+  matchText: { fontFamily: fonts.bold, fontSize: 12 },
   option: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   optionSelected: { borderColor: colors.gold, backgroundColor: '#241D13' },
   optionIcon: { width: 44, height: 44, borderRadius: 22, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },

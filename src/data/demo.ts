@@ -53,7 +53,7 @@ export function buildDemoData() {
       id: uid(), itemId: items[0].id, catalogId: items[0].catalogId, cigarName: 'Padrón 1964 Anniversary Exclusivo',
       smokedAt: daysAgo(3), durationMin: 75, overall: 5,
       ratings: { flavor: 5, aroma: 5, construction: 5, draw: 4, burn: 5 },
-      flavors: ['Cacao', 'Café', 'Poivre'], pairing: 'Rhum vieux',
+      flavors: ['Cacao', 'Café', 'Poivre'], pairing: 'Rhum',
       notes: 'Ouverture poivrée puis cacao très présent. Cendre solide jusqu’au bout.',
       location: { latitude: 48.8566, longitude: 2.3522, label: 'Paris, France', city: 'Paris', country: 'France' },
     },

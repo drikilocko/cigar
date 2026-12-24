@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: fonts.display, fontSize: 22, color: colors.text },
   close: { width: 34, height: 34, borderRadius: 17, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
   closeX: { fontFamily: fonts.semibold, fontSize: 20, lineHeight: 22, color: colors.text },
-  section: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', color: colors.textMuted },
+  section: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', color: colors.textMuted },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   opt: {
     flexDirection: 'row',
@@ -197,11 +197,11 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   optOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  optText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.text },
-  optCount: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textFaint },
+  optText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.text },
+  optCount: { fontFamily: fonts.medium, fontSize: 10.5, color: colors.textFaint },
   swatchOpt: { alignItems: 'center', gap: 4, width: 72 },
   swatch: { width: 34, height: 34, borderRadius: 17, borderCurve: 'continuous', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
   swatchOn: { borderWidth: 3, borderColor: colors.gold },
-  swatchLabel: { fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted, textAlign: 'center' },
+  swatchLabel: { fontFamily: fonts.medium, fontSize: 10, color: colors.textMuted, textAlign: 'center' },
   footer: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.xl, paddingTop: spacing.md },
 });

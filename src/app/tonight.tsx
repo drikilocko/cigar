@@ -4,9 +4,10 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { MatchBadge, backOr, browse } from '@/components/discover';
+import { MatchBadge, backOr, browse, openCigar } from '@/components/discover';
 import { Banner, Button, Card, Chip, CigarArt, Screen, SectionHeader, Segmented, T, TopBar, type IconName } from '@/components/ui';
 import { catalogCandidates, caveCandidates, minutesLabel, recommend, type Prefs, type Scored } from '@/data/recommend';
+import { usePersisted } from '@/lib/use-persisted';
 import { useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import type { Flavor, Strength } from '@/types';
@@ -38,9 +39,10 @@ const PAIRINGS: { key: Pairing; icon: IconName; flavors: Flavor[] }[] = [
 
 export default function Tonight() {
   const items = useStore((s) => s.items);
-  const [time, setTime] = useState<Time>('60');
-  const [mood, setMood] = useState<Mood | null>(null);
-  const [pairing, setPairing] = useState<Pairing>('Rien');
+  // The last answers are remembered: most evenings look alike.
+  const [answers, setAnswers] = usePersisted<Answers>('tonight', DEFAULT_ANSWERS);
+  const { time, mood, pairing } = answers;
+  const answer = (patch: Partial<Answers>) => setAnswers({ ...answers, ...patch });
   const [shown, setShown] = useState(false);
 
   const cave = useMemo(() => caveCandidates(items), [items]);
@@ -80,19 +82,19 @@ export default function Tonight() {
           </View>
 
           <SectionHeader title="1 · Temps disponible" />
-          <Segmented options={TIMES} value={time} onChange={setTime} />
+          <Segmented options={TIMES} value={time} onChange={(t) => answer({ time: t })} />
 
           <SectionHeader title="2 · Humeur" />
           <View style={styles.wrap}>
             {MOODS.map((m) => (
-              <Chip key={m.key} label={m.key} icon={m.icon} selected={mood === m.key} onPress={() => setMood(mood === m.key ? null : m.key)} />
+              <Chip key={m.key} label={m.key} icon={m.icon} selected={mood === m.key} onPress={() => answer({ mood: mood === m.key ? null : m.key })} />
             ))}
           </View>
 
           <SectionHeader title="3 · Accord" />
           <View style={styles.wrap}>
             {PAIRINGS.map((p) => (
-              <Chip key={p.key} label={p.key} icon={p.icon} selected={pairing === p.key} onPress={() => setPairing(p.key)} />
+              <Chip key={p.key} label={p.key} icon={p.icon} selected={pairing === p.key} onPress={() => answer({ pairing: p.key })} />
             ))}
           </View>
 
@@ -117,7 +119,7 @@ export default function Tonight() {
               <T variant="caption" style={{ color: colors.goldDeep, marginTop: spacing.lg }}>
                 {fromCave ? 'Notre choix dans votre cave' : 'Notre suggestion'}
               </T>
-              <Hero r={best} fromCave={fromCave} />
+              <Hero r={best} fromCave={fromCave} answers={answers} />
 
               {alts.length > 0 && (
                 <>
@@ -148,12 +150,18 @@ export default function Tonight() {
   );
 }
 
+type Answers = { time: Time; mood: Mood | null; pairing: Pairing };
+const DEFAULT_ANSWERS: Answers = { time: '60', mood: null, pairing: 'Rien' };
+
+/** "Je le fume": the form opens with tonight's answers (duration, pairing) instead of asking again. */
+const smokeParams = (a: Answers) => ({ duration: a.time, pairing: a.pairing === 'Rien' ? 'none' : a.pairing });
+
 const openCandidate = (r: Scored) =>
   r.c.kind === 'item'
     ? router.push({ pathname: '/item/[id]', params: { id: r.c.id } })
-    : router.push({ pathname: '/cigar/[id]', params: { id: r.c.id } });
+    : openCigar(r.c.id);
 
-function Hero({ r, fromCave }: { r: Scored; fromCave: boolean }) {
+function Hero({ r, fromCave, answers }: { r: Scored; fromCave: boolean; answers: Answers }) {
   const { c } = r;
   const tint = wrapperColors[c.wrapperShade] ?? colors.surfaceHigh;
   return (
@@ -194,17 +202,27 @@ function Hero({ r, fromCave }: { r: Scored; fromCave: boolean }) {
             icon="flame"
             size="lg"
             style={{ marginTop: spacing.md }}
-            onPress={() => router.push({ pathname: '/log/new', params: { itemId: c.id } })}
+            onPress={() => router.push({ pathname: '/log/new', params: { itemId: c.id, ...smokeParams(answers) } })}
           />
         ) : (
           <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+            {/* Bought at the lounge tonight: log it directly, the cave can wait. */}
             <Button
-              label="Ajouter à ma cave"
-              icon="add"
+              label="Je le fume"
+              icon="flame"
               size="lg"
-              onPress={() => router.push({ pathname: '/item/new', params: { catalogId: c.id } })}
+              onPress={() => router.push({ pathname: '/log/new', params: { catalogId: c.id, ...smokeParams(answers) } })}
             />
-            <Button label="Voir la fiche" variant="ghost" onPress={() => openCandidate(r)} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              <Button
+                label="Ajouter à ma cave"
+                icon="add"
+                variant="secondary"
+                style={{ flexGrow: 1, flexBasis: 150 }}
+                onPress={() => router.push({ pathname: '/item/new', params: { catalogId: c.id } })}
+              />
+              <Button label="Voir la fiche" variant="ghost" style={{ flexGrow: 1, flexBasis: 120 }} onPress={() => openCandidate(r)} />
+            </View>
           </View>
         )}
       </View>
@@ -258,7 +276,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.goldSoft,
   },
-  metaText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
+  metaText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.gold },
   reason: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -268,7 +286,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.successSoft,
   },
-  reasonText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text },
+  reasonText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.text },
   alt: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   altArt: { width: 56, height: 56, borderRadius: radius.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   brand: { fontFamily: fonts.displaySemi, fontSize: 16, color: colors.text },

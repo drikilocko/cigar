@@ -7,26 +7,25 @@ import type { PropsWithChildren } from 'react';
  * pure-CSS brand splash painted underneath #root until the app renders over it.
  */
 const FONTS = [
-  'Manrope_400Regular',
-  'Manrope_500Medium',
-  'Manrope_600SemiBold',
-  'Manrope_700Bold',
-  'Manrope_800ExtraBold',
-  'Fraunces_600SemiBold',
-  'Fraunces_600SemiBold_Italic',
-  'Fraunces_700Bold',
+  'IBMPlexMono_400Regular',
+  'IBMPlexMono_400Regular_Italic',
+  'IBMPlexMono_500Medium',
+  'IBMPlexMono_600SemiBold',
+  'IBMPlexMono_700Bold',
+  'SpaceGrotesk_600SemiBold',
+  'SpaceGrotesk_700Bold',
 ];
-// Self-hosted latin-subset WOFF2 (~36 KB each vs ~340 KB TTF). `swap` = text paints
+// Self-hosted latin-subset WOFF2 (~13 KB each vs ~100 KB TTF). `swap` = text paints
 // immediately with a fallback font, never invisible while a font downloads.
 const FONT_FACES = FONTS.map(
   (f) => `@font-face{font-family:"${f}";src:url("/fonts/${f}.woff2") format("woff2");font-display:swap}`,
 ).join('');
 // Only the two faces visible above the fold on first paint are preloaded.
-const PRELOAD_FONTS = ['Manrope_500Medium', 'Fraunces_700Bold'];
+const PRELOAD_FONTS = ['IBMPlexMono_400Regular', 'SpaceGrotesk_700Bold'];
 
 const CRITICAL_CSS = `
 html,body{background:#0F0B08;color:#F6ECDF;margin:0;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
-body::before{content:"Vitola";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px/1 Georgia,"Times New Roman",serif;letter-spacing:.5px;color:#E6BA6C;z-index:0}
+body::before{content:"Vitola";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px/1 SpaceGrotesk_700Bold,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-1px;color:#E6BA6C;z-index:0}
 #root{position:relative;z-index:1}
 input,textarea{font-size:16px}
 *{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}

@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MatchBadge, OptionCard, StepProgress, browse } from '@/components/discover';
+import { MatchBadge, OptionCard, StepProgress, browse, openCigar } from '@/components/discover';
 import { Banner, Button, Card, Chip, CigarArt, EmptyState, Screen, T, TopBar, type IconName } from '@/components/ui';
 import {
   catalogCandidates,
@@ -192,7 +192,9 @@ export default function Finder() {
             )}
             {results.length > 0 && (
               <T variant="small" style={{ textAlign: 'center', marginTop: spacing.xs }}>
-                Touchez un cigare pour voir sa fiche et l’ajouter à votre cave.
+                {source === 'cave'
+                  ? 'Touchez un cigare pour voir sa fiche, ou « Je le fume » pour le noter.'
+                  : 'Touchez un cigare pour voir sa fiche et l’ajouter à votre cave.'}
               </T>
             )}
           </View>
@@ -241,7 +243,7 @@ function ResultCard({ r, top }: { r: Scored; top: boolean }) {
   const open = () =>
     c.kind === 'item'
       ? router.push({ pathname: '/item/[id]', params: { id: c.id } })
-      : router.push({ pathname: '/cigar/[id]', params: { id: c.id } });
+      : openCigar(c.id);
   return (
     <Card onPress={open} style={[styles.result, top && styles.resultTop]}>
       <View style={styles.resultHead}>
@@ -268,6 +270,16 @@ function ResultCard({ r, top }: { r: Scored; top: boolean }) {
             </View>
           ))}
         </View>
+      )}
+      {c.kind === 'item' && (
+        <Button
+          label="Je le fume"
+          icon="flame"
+          size="sm"
+          variant={top ? 'primary' : 'secondary'}
+          style={{ marginTop: spacing.md }}
+          onPress={() => router.push({ pathname: '/log/new', params: { itemId: c.id } })}
+        />
       )}
     </Card>
   );
@@ -299,5 +311,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.successSoft,
   },
-  reasonText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text },
+  reasonText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.text },
 });

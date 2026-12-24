@@ -12,19 +12,49 @@ import { uid } from '@/lib/id';
 import type {
   CollectionItem,
   Humidor,
+  GeoPlace,
   HumidorReading,
   ListKind,
   Lot,
   Settings,
   SmokeLog,
+  StockMove,
+  StockMoveReason,
 } from '@/types';
+
+export interface RemovedLog {
+  log: SmokeLog;
+  /** The stock move the log belonged to (undone with it). */
+  move?: StockMove;
+  /** Cigars given back to the item: lots + quantities. */
+  restored: { itemId: string; lots: { lotId: string; quantity: number }[] } | null;
+}
+
+export interface ConsumeInput {
+  itemId: string;
+  quantity: number;
+  reason: StockMoveReason;
+  note?: string;
+  withWho?: string;
+  recipient?: string;
+  price?: number;
+  rating?: number;
+  location?: GeoPlace;
+  /** Create a quick journal entry (smoked / shared) linked to the move. */
+  createLog?: boolean;
+}
 
 export interface AppState {
   humidors: Humidor[];
   readings: HumidorReading[];
   items: CollectionItem[];
   logs: SmokeLog[];
+  /** Stock exits history (most recent first). */
+  moves: StockMove[];
   lists: Record<ListKind, string[]>; // catalog ids
+  /** User photos added on catalog pages (catalog id → data URIs). */
+  catalogPhotos: Record<string, string[]>;
+  setCatalogPhotos: (catalogId: string, uris: string[]) => void;
   settings: Settings;
   hydrated: boolean;
 
@@ -51,7 +81,23 @@ export interface AppState {
   // smoke logs (decrements stock of linked item)
   addLog: (l: Omit<SmokeLog, 'id'>) => string;
   updateLog: (id: string, patch: Partial<SmokeLog>) => void;
-  removeLog: (id: string) => void;
+  /**
+   * Delete a tasting and give back the stock it consumed: its own `consumedFrom`
+   * (+1 cigar), or — if it belongs to a StockMove — the whole move is undone (qty restored, move deleted).
+   * Returns a snapshot for a 5 s "Annuler" (pass it to restoreLog), or null if not found.
+   */
+  removeLog: (id: string) => RemovedLog | null;
+  /** Undo removeLog: re-insert the log (and its move) and take the stock out again. */
+  restoreLog: (removed: RemovedLog) => void;
+
+  // stock exits (multi-cigar, with reason / place / optional journal entry)
+  consumeStock: (input: ConsumeInput) => { moveId: string; logId?: string } | null;
+  undoMove: (id: string) => void;
+  /** "+" on a card: buy 1 → new lot dated now at the last unit price + an 'added' move. Returns the move id. */
+  restockOne: (itemId: string) => string | null;
+  linkMoveLog: (moveId: string, logId: string) => void;
+  /** Late GPS fix (confirmed while still locating): set the place on the move and its journal entry. */
+  setMoveLocation: (moveId: string, place: GeoPlace) => void;
 
   // lists
   toggleList: (kind: ListKind, catalogId: string) => void;
@@ -67,17 +113,65 @@ const initialData = {
   readings: [] as HumidorReading[],
   items: [] as CollectionItem[],
   logs: [] as SmokeLog[],
+  moves: [] as StockMove[],
   lists: { favorites: [], wishlist: [] } as Record<ListKind, string[]>,
+  catalogPhotos: {} as Record<string, string[]>,
   settings: { currency: 'EUR', saveLocation: true, onboarded: false } as Settings,
 };
 
-/** Remove one cigar from the oldest non-empty lot. */
-function decrementStock(item: CollectionItem): CollectionItem {
-  const lots = [...item.lots].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt));
-  const idx = lots.findIndex((l) => l.quantity > 0);
-  if (idx === -1) return item;
-  lots[idx] = { ...lots[idx], quantity: lots[idx].quantity - 1 };
+/** Put cigars back into the lots they came from (deleted lot → newest lot, or a new lot). */
+function giveBack(item: CollectionItem, fromLots: { lotId: string; quantity: number }[]): CollectionItem {
+  let lots = [...item.lots];
+  let orphan = 0;
+  for (const f of fromLots) {
+    const idx = lots.findIndex((l) => l.id === f.lotId);
+    if (idx === -1) orphan += f.quantity;
+    else lots[idx] = { ...lots[idx], quantity: lots[idx].quantity + f.quantity };
+  }
+  if (orphan > 0) {
+    const newest = [...lots].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt))[0];
+    lots = newest
+      ? lots.map((l) => (l.id === newest.id ? { ...l, quantity: l.quantity + orphan } : l))
+      : [{ id: uid(), quantity: orphan, pricePaid: 0, purchasedAt: new Date().toISOString() }];
+  }
   return { ...item, lots };
+}
+
+/** Inverse of giveBack (for redo): remove the same quantities again, never below 0. */
+function takeBackLots(item: CollectionItem, fromLots: { lotId: string; quantity: number }[]): CollectionItem {
+  const want = fromLots.reduce((n, f) => n + f.quantity, 0);
+  const exact = fromLots.every((f) => (item.lots.find((l) => l.id === f.lotId)?.quantity ?? -1) >= f.quantity);
+  if (exact) {
+    return {
+      ...item,
+      lots: item.lots.map((l) => {
+        const f = fromLots.find((x) => x.lotId === l.id);
+        return f ? { ...l, quantity: l.quantity - f.quantity } : l;
+      }),
+    };
+  }
+  return takeStock(item, want).item;
+}
+
+/** Remove `quantity` cigars, oldest lots first (FIFO). Returns the new item and what was taken from each lot. */
+function takeStock(item: CollectionItem, quantity: number) {
+  const order = [...item.lots].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt));
+  const taken = new Map<string, number>();
+  let left = quantity;
+  for (const l of order) {
+    if (left <= 0) break;
+    const n = Math.min(l.quantity, left);
+    if (n > 0) {
+      taken.set(l.id, n);
+      left -= n;
+    }
+  }
+  const lots = item.lots.map((l) => (taken.has(l.id) ? { ...l, quantity: l.quantity - taken.get(l.id)! } : l));
+  return {
+    item: { ...item, lots },
+    fromLots: Array.from(taken, ([lotId, q]) => ({ lotId, quantity: q })),
+    count: quantity - left,
+  };
 }
 
 export const useStore = create<AppState>()(
@@ -142,6 +236,7 @@ export const useStore = create<AppState>()(
         set((s) => ({
           items: s.items.filter((i) => i.id !== id),
           logs: s.logs.map((l) => (l.itemId === id ? { ...l, itemId: undefined } : l)),
+          moves: s.moves.filter((m) => m.itemId !== id),
         })),
       addLot: (itemId, lot) =>
         set((s) => ({
@@ -163,15 +258,151 @@ export const useStore = create<AppState>()(
 
       addLog: (l) => {
         const id = uid();
-        set((s) => ({
-          logs: [{ ...l, id }, ...s.logs],
-          items: l.itemId ? s.items.map((i) => (i.id === l.itemId ? decrementStock(i) : i)) : s.items,
-        }));
+        set((s) => {
+          const item = l.itemId ? s.items.find((i) => i.id === l.itemId) : undefined;
+          const taken = item ? takeStock(item, 1) : null;
+          const consumedFrom = taken && taken.count > 0 ? taken.fromLots : undefined;
+          return {
+            logs: [{ ...l, id, consumedFrom }, ...s.logs],
+            items: taken && item ? s.items.map((i) => (i.id === item.id ? taken.item : i)) : s.items,
+          };
+        });
         return id;
       },
       updateLog: (id, patch) =>
         set((s) => ({ logs: s.logs.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
-      removeLog: (id) => set((s) => ({ logs: s.logs.filter((l) => l.id !== id) })),
+      removeLog: (id) => {
+        const s = get();
+        const log = s.logs.find((l) => l.id === id);
+        if (!log) return null;
+        const move = s.moves.find((m) => m.logId === id);
+        // A move owns the stock of its log: undo the whole move (all its cigars), else the log's own cigar.
+        const lots = move ? move.fromLots : log.itemId ? log.consumedFrom ?? [] : [];
+        const itemId = move ? move.itemId : log.itemId;
+        const restored = itemId && lots.length && s.items.some((i) => i.id === itemId) ? { itemId, lots } : null;
+        set((st) => ({
+          logs: st.logs.filter((l) => l.id !== id),
+          moves: move ? st.moves.filter((m) => m.id !== move.id) : st.moves,
+          items: restored ? st.items.map((i) => (i.id === restored.itemId ? giveBack(i, restored.lots) : i)) : st.items,
+        }));
+        return { log, move, restored };
+      },
+      restoreLog: ({ log, move, restored }) =>
+        set((st) => ({
+          logs: st.logs.some((l) => l.id === log.id) ? st.logs : [log, ...st.logs].sort((a, b) => b.smokedAt.localeCompare(a.smokedAt)),
+          moves: move && !st.moves.some((m) => m.id === move.id) ? [move, ...st.moves].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : st.moves,
+          items: restored ? st.items.map((i) => (i.id === restored.itemId ? takeBackLots(i, restored.lots) : i)) : st.items,
+        })),
+
+      consumeStock: (input) => {
+        const s = get();
+        const item = s.items.find((i) => i.id === input.itemId);
+        if (!item || input.quantity <= 0) return null;
+        const { item: nextItem, fromLots, count } = takeStock(item, Math.round(input.quantity));
+        if (count === 0) return null;
+        const now = new Date().toISOString();
+        const moveId = uid();
+        const cigarName = `${item.brand} ${item.line}`;
+        let log: SmokeLog | undefined;
+        if (input.createLog && (input.reason === 'smoked' || input.reason === 'shared')) {
+          const bits = [
+            count > 1 ? `×${count}` : '',
+            input.reason === 'shared' ? `Partagé${input.withWho ? ` avec ${input.withWho}` : ''}` : '',
+            input.note ?? '',
+          ].filter(Boolean);
+          log = {
+            id: uid(),
+            itemId: item.id,
+            catalogId: item.catalogId,
+            cigarName,
+            smokedAt: now,
+            ratings: { flavor: 0, aroma: 0, construction: 0, draw: 0, burn: 0 },
+            overall: input.rating ?? 0,
+            flavors: [],
+            notes: bits.length ? bits.join(' · ') : undefined,
+            location: input.location,
+          };
+        }
+        const move: StockMove = {
+          id: moveId,
+          itemId: item.id,
+          cigarName,
+          quantity: count,
+          reason: input.reason,
+          note: input.note || undefined,
+          withWho: input.withWho || undefined,
+          recipient: input.recipient || undefined,
+          price: input.price,
+          rating: input.rating || undefined,
+          location: input.location,
+          logId: log?.id,
+          fromLots,
+          createdAt: now,
+        };
+        // One set(): stock, history and journal stay consistent (and the stock toast fires once).
+        set((st) => ({
+          items: st.items.map((i) => (i.id === item.id ? nextItem : i)),
+          moves: [move, ...st.moves],
+          logs: log ? [log, ...st.logs] : st.logs,
+        }));
+        return { moveId, logId: log?.id };
+      },
+      restockOne: (itemId) => {
+        const item = get().items.find((i) => i.id === itemId);
+        if (!item) return null;
+        const last = [...item.lots].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt))[0];
+        const now = new Date().toISOString();
+        const lot: Lot = { id: uid(), quantity: 1, pricePaid: last?.pricePaid ?? 0, purchasedAt: now, shop: last?.shop };
+        const move: StockMove = {
+          id: uid(),
+          itemId,
+          cigarName: `${item.brand} ${item.line}`,
+          quantity: 1,
+          reason: 'added',
+          price: lot.pricePaid || undefined,
+          fromLots: [{ lotId: lot.id, quantity: 1 }],
+          createdAt: now,
+        };
+        set((s) => ({
+          items: s.items.map((i) => (i.id === itemId ? { ...i, lots: [...i.lots, lot] } : i)),
+          moves: [move, ...s.moves],
+        }));
+        return move.id;
+      },
+      undoMove: (id) =>
+        set((s) => {
+          const move = s.moves.find((m) => m.id === id);
+          if (!move) return {};
+          if (move.reason === 'added') {
+            // Remove the cigars that were added; drop the lot it created once empty.
+            const created = new Set(move.fromLots.map((f) => f.lotId));
+            return {
+              moves: s.moves.filter((m) => m.id !== id),
+              items: s.items.map((i) => {
+                if (i.id !== move.itemId) return i;
+                const lots = takeBackLots(i, move.fromLots).lots.filter((l) => !(created.has(l.id) && l.quantity === 0));
+                return { ...i, lots };
+              }),
+            };
+          }
+          const items = s.items.map((i) => (i.id === move.itemId ? giveBack(i, move.fromLots) : i));
+          return {
+            items,
+            moves: s.moves.filter((m) => m.id !== id),
+            logs: move.logId ? s.logs.filter((l) => l.id !== move.logId) : s.logs,
+          };
+        }),
+      linkMoveLog: (moveId, logId) =>
+        set((s) => ({ moves: s.moves.map((m) => (m.id === moveId ? { ...m, logId } : m)) })),
+      setMoveLocation: (moveId, place) =>
+        set((s) => {
+          const move = s.moves.find((m) => m.id === moveId);
+          if (!move) return {};
+          return {
+            moves: s.moves.map((m) => (m.id === moveId ? { ...m, location: place } : m)),
+            logs: move.logId ? s.logs.map((l) => (l.id === move.logId && !l.location ? { ...l, location: place } : l)) : s.logs,
+          };
+        }),
 
       toggleList: (kind, catalogId) =>
         set((s) => {
@@ -180,8 +411,16 @@ export const useStore = create<AppState>()(
           return { lists: { ...s.lists, [kind]: next } };
         }),
 
+      setCatalogPhotos: (catalogId, uris) =>
+        set((s) => {
+          const next = { ...(s.catalogPhotos ?? {}) };
+          if (uris.length) next[catalogId] = uris;
+          else delete next[catalogId];
+          return { catalogPhotos: next };
+        }),
+
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      loadDemo: () => set({ ...buildDemoData(), settings: { ...get().settings, onboarded: true } }),
+      loadDemo: () => set({ moves: [], ...buildDemoData(), settings: { ...get().settings, onboarded: true } }),
       resetAll: () => set({ ...initialData, settings: { ...initialData.settings, onboarded: true } }),
     }),
     {

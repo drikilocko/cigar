@@ -8,14 +8,14 @@ import { Icon, type IconGlyph } from '@/components/icons';
 import { CigarRowCard, ConsumeSheet, buildRows, useStockActions } from '@/components/cellar/cigar-list';
 import { Rail, useCardWidth } from '@/components/discover';
 import { Screen, Stars, T, tap } from '@/components/ui';
+import { Avatar } from '@/components/avatar';
 import { useStockAlerts } from '@/lib/alerts';
-import { greeting, money, relativeDays } from '@/lib/format';
+import { money, relativeDays } from '@/lib/format';
 import { useIsDesktop } from '@/lib/layout';
 import { daysResting, isInRange, latestReading, stockOf, useStore, valueOf } from '@/store';
 import { colors, fonts, gradients, radius, spacing } from '@/theme';
 import type { CollectionItem, Humidor, HumidorReading } from '@/types';
 
-const DATE_FMT = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Small phones (iPhone SE 1st gen, Galaxy mini…): tighter tiles and type so nothing truncates. */
 const COMPACT_MAX = 360;
@@ -56,13 +56,13 @@ export default function Home() {
   }, [items]);
 
   const cardW = useCardWidth();
-  const { decrement, increment } = useStockActions();
+  const { increment } = useStockActions();
   const [consume, setConsume] = useState<CollectionItem | null>(null);
   const ready = useMemo(() => buildRows(stats.ready.slice(0, 10), logs), [stats.ready, logs]);
   const restock = useMemo(() => buildRows(triggered.slice(0, 10).map((a) => a.item), logs), [triggered, logs]);
 
   const lastLog = logs[0];
-  const today = DATE_FMT.format(new Date());
+  const avatar = compact ? 42 : 46;
 
   const actions = (
     <View style={{ gap: spacing.md }}>
@@ -89,56 +89,37 @@ export default function Home() {
 
   return (
     <Screen tabs>
-      {/* Header */}
+      {/* Header: profile photo + name (→ Réglages), stock alerts bell. */}
       <View style={styles.header}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[styles.date, compact && { letterSpacing: 1 }]}>{today}</Text>
-          <Text style={styles.hello}>
-            {greeting()}
-            {settings.userName ? `, ${settings.userName}` : ''}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Profil et réglages"
+          onPress={() => {
+            tap();
+            router.push('/settings');
+          }}
+          style={({ pressed }) => [styles.profile, pressed && styles.pressed]}>
+          <Avatar size={avatar + 6} />
+          <Text style={[styles.name, compact && styles.nameCompact]} numberOfLines={1}>
+            {settings.userName || 'Mon profil'}
           </Text>
-        </View>
-        <View style={styles.headerActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={triggered.length ? `Alertes de stock : ${triggered.length}` : 'Alertes de stock'}
-            onPress={() => {
-              tap();
-              router.push('/alerts');
-            }}
-            style={({ pressed }) => [styles.avatar, compact && styles.avatarCompact, pressed && styles.pressed]}>
-            <Icon name="bell" size={20} color={triggered.length ? colors.ember : colors.text} fillOpacity={triggered.length ? 0.3 : 0} />
-            {triggered.length > 0 && (
-              <View style={styles.bubble}>
-                <Text style={styles.bubbleText}>{triggered.length > 9 ? '9+' : triggered.length}</Text>
-              </View>
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Réglages"
-            onPress={() => {
-              tap();
-              router.push('/settings');
-            }}
-            style={({ pressed }) => [styles.avatar, compact && styles.avatarCompact, pressed && styles.pressed]}>
-            {settings.userName ? (
-              <Text style={styles.avatarText}>{settings.userName.slice(0, 1).toUpperCase()}</Text>
-            ) : (
-              <Icon name="sliders" size={20} color={colors.text} />
-            )}
-          </Pressable>
-        </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={triggered.length ? `Alertes de stock : ${triggered.length}` : 'Alertes de stock'}
+          onPress={() => {
+            tap();
+            router.push('/alerts');
+          }}
+          style={({ pressed }) => [styles.avatar, compact && styles.avatarCompact, pressed && styles.pressed]}>
+          <Icon name="bell" size={20} color={triggered.length ? colors.ember : colors.text} fillOpacity={triggered.length ? 0.3 : 0} />
+          {triggered.length > 0 && (
+            <View style={styles.bubble}>
+              <Text style={styles.bubbleText}>{triggered.length > 9 ? '9+' : triggered.length}</Text>
+            </View>
+          )}
+        </Pressable>
       </View>
-      <Text style={[styles.headline, compact && styles.headlineCompact]}>
-        {stats.count > 0 ? (
-          <>
-            <Text style={styles.headlineNum}>{stats.count}</Text> cigares vous attendent
-          </>
-        ) : (
-          'Votre cave commence ici'
-        )}
-      </Text>
 
       {triggered.length > 0 && (
         <Pressable
@@ -200,7 +181,7 @@ export default function Home() {
           </Rail>
         </>
       )}
-      <ConsumeSheet item={consume} onClose={() => setConsume(null)} onConsume={(it) => decrement(it)} />
+      <ConsumeSheet item={consume} onClose={() => setConsume(null)} />
 
       {/* Last tasting */}
       <SectionTitle title="Dernière dégustation" action={logs.length > 1 ? 'Tout le journal' : undefined} onAction={() => router.push('/journal')} />
@@ -280,8 +261,8 @@ function Tile({ icon, label, hint, onPress }: { icon: IconGlyph; label: string; 
         <Icon name={icon} size={compact ? 22 : 24} color={colors.gold} />
       </View>
       <View style={{ minWidth: 0 }}>
-        <Text style={[styles.tileLabel, compact && { fontSize: 14 }]} numberOfLines={1}>{label}</Text>
-        <Text style={[styles.tileHint, compact && { fontSize: 11.5 }]} numberOfLines={2}>{hint}</Text>
+        <Text style={[styles.tileLabel, compact && { fontSize: 13 }]} numberOfLines={1}>{label}</Text>
+        <Text style={[styles.tileHint, compact && { fontSize: 10, letterSpacing: -0.4 }]} numberOfLines={2}>{hint}</Text>
       </View>
     </Pressable>
   );
@@ -487,8 +468,11 @@ const card = {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
 
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginTop: spacing.lg },
-  date: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textFaint, marginBottom: 6 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, marginBottom: spacing.xl },
+  profile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  name: { flexShrink: 1, fontFamily: fonts.display, fontSize: 26, lineHeight: 31, letterSpacing: -0.5, color: colors.text },
+  nameCompact: { fontSize: 22, lineHeight: 27 },
+  date: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textFaint, marginBottom: 6 },
   hello: { fontFamily: fonts.displayItalic, fontSize: 20, lineHeight: 24, color: colors.gold },
   headline: { fontFamily: fonts.display, fontSize: 30, lineHeight: 35, letterSpacing: -0.7, color: colors.text, marginTop: 4, marginBottom: spacing.xl },
   headlineCompact: { fontSize: 26, lineHeight: 31, letterSpacing: -0.5 },
@@ -522,7 +506,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.bg,
   },
-  bubbleText: { fontFamily: fonts.black, fontSize: 10, lineHeight: 12, color: '#fff' },
+  bubbleText: { fontFamily: fonts.black, fontSize: 9, lineHeight: 12, color: '#fff' },
 
   alert: {
     flexDirection: 'row',
@@ -546,8 +530,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(233,120,74,0.16)',
   },
-  alertTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 20, color: colors.text },
-  alertBody: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.textMuted },
+  alertTitle: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.text },
+  alertBody: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 17, color: colors.textMuted },
 
   fav: { ...card, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, paddingHorizontal: spacing.md },
   favIcon: {
@@ -559,10 +543,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(233,120,74,0.13)',
   },
-  favTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 20, color: colors.text },
-  favBody: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.textMuted },
+  favTitle: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.text },
+  favBody: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 17, letterSpacing: -0.3, color: colors.textMuted },
   favCount: { flexShrink: 0, minWidth: 26, height: 22, paddingHorizontal: 7, borderRadius: 11, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
-  favCountText: { fontFamily: fonts.bold, fontSize: 12, color: colors.gold },
+  favCountText: { fontFamily: fonts.bold, fontSize: 11, color: colors.gold },
   avatarText: { fontFamily: fonts.display, fontSize: 19, color: colors.gold },
 
   desktopRow: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' },
@@ -589,10 +573,10 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     backgroundColor: 'rgba(28,19,9,0.12)',
   },
-  heroBadgeText: { fontFamily: fonts.black, fontSize: 11, letterSpacing: 1.2, color: colors.onGold },
+  heroBadgeText: { fontFamily: fonts.black, fontSize: 10, letterSpacing: 1.2, color: colors.onGold },
   heroTitle: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, letterSpacing: -0.8, color: colors.onGold, marginTop: 36 },
   heroTitleCompact: { fontSize: 27, lineHeight: 29 },
-  heroBody: { fontFamily: fonts.medium, fontSize: 14, color: 'rgba(28,19,9,0.72)', marginTop: 6 },
+  heroBody: { fontFamily: fonts.medium, fontSize: 13, color: 'rgba(28,19,9,0.72)', marginTop: 6 },
   heroCta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -606,7 +590,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     backgroundColor: colors.onGold,
   },
-  heroCtaText: { fontFamily: fonts.bold, fontSize: 14, color: colors.gold },
+  heroCtaText: { fontFamily: fonts.bold, fontSize: 13, color: colors.gold },
 
   tiles: { flexDirection: 'row', gap: spacing.sm },
   tile: { ...card, flex: 1, minWidth: 0, padding: spacing.md, gap: spacing.md, minHeight: 112, justifyContent: 'space-between' },
@@ -620,10 +604,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.goldSoft,
   },
-  tileLabel: { fontFamily: fonts.bold, fontSize: 15, letterSpacing: -0.2, color: colors.text },
-  tileHint: { fontFamily: fonts.medium, fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  tileLabel: { fontFamily: fonts.bold, fontSize: 14, letterSpacing: -0.2, color: colors.text },
+  tileHint: { fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted, marginTop: 1 },
 
-  caption: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textFaint },
+  caption: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.textFaint },
 
   value: { ...card, overflow: 'hidden', padding: spacing.lg, gap: spacing.xs },
   valueGlow: {
@@ -638,7 +622,7 @@ const styles = StyleSheet.create({
   },
   valueNum: { fontFamily: fonts.display, fontSize: 38, lineHeight: 44, letterSpacing: -1, color: colors.text },
   valueStats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
-  statText: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted },
+  statText: { fontFamily: fonts.medium, fontSize: 12, color: colors.textMuted },
   statNum: { fontFamily: fonts.bold, color: colors.gold },
   dot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.textFaint },
 
@@ -646,16 +630,16 @@ const styles = StyleSheet.create({
   climateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
   climateSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   climateTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  climateName: { flex: 1, minWidth: 0, fontFamily: fonts.bold, fontSize: 15, lineHeight: 20, color: colors.text },
+  climateName: { flex: 1, minWidth: 0, fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.text },
   statusPill: { flexShrink: 0, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, borderCurve: 'continuous' },
-  statusText: { fontFamily: fonts.bold, fontSize: 11.5 },
+  statusText: { fontFamily: fonts.bold, fontSize: 10.5 },
   gauge: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  gaugeText: { position: 'absolute', fontFamily: fonts.bold, fontSize: 13, color: colors.text },
+  gaugeText: { position: 'absolute', fontFamily: fonts.bold, fontSize: 12, color: colors.text },
   gaugeUnit: { fontSize: 9, color: colors.textMuted },
 
   section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.xxl, marginBottom: spacing.md },
   sectionTitle: { flexShrink: 1, minWidth: 0, fontFamily: fonts.display, fontSize: 21, lineHeight: 26, letterSpacing: -0.4, color: colors.text },
-  sectionAction: { fontFamily: fonts.bold, fontSize: 13, color: colors.gold },
+  sectionAction: { fontFamily: fonts.bold, fontSize: 12, color: colors.gold },
 
 
   link: { ...card, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
@@ -668,5 +652,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.goldSoft,
   },
-  linkTitle: { fontFamily: fonts.bold, fontSize: 15, letterSpacing: -0.1, color: colors.text },
+  linkTitle: { fontFamily: fonts.bold, fontSize: 14, letterSpacing: -0.1, color: colors.text },
 });

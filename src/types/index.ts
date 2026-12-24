@@ -79,6 +79,8 @@ export interface CatalogCigar {
   priceSingle: number;
   priceBox?: number;
   boxCount?: number;
+  /** Currency of the reference prices (US MSRP in USD, Cuban in EUR). */
+  currency?: 'EUR' | 'USD';
   rating: number; // community average 0-5
   ratingCount: number;
   description: string;
@@ -128,6 +130,8 @@ export interface CollectionItem {
   strength: Strength;
   humidorId?: string;
   photoUri?: string;
+  /** Secondary photos (gallery after the main one). */
+  photos?: string[];
   lots: Lot[];
   restingSince: string; // aging clock start
   notes?: string;
@@ -175,6 +179,41 @@ export interface SmokeLog {
   pairing?: string;
   notes?: string;
   location?: GeoPlace;
+  /**
+   * Lots this tasting actually decremented (set by addLog). Deleting the log gives
+   * these cigars back. Absent = it never consumed stock (demo data, unlinked, or the
+   * stock was removed by a StockMove — that move then owns the stock).
+   */
+  consumedFrom?: { lotId: string; quantity: number }[];
+}
+
+/** Why cigars left the cave — or 'added' for a quick "+1" purchase (fromLots = the new lot). */
+export type StockMoveReason = 'smoked' | 'shared' | 'gifted' | 'damaged' | 'lost' | 'sold' | 'other' | 'added';
+
+/**
+ * A stock exit ("−" in the cave → "Que s'est-il passé ?"). Table `stock_moves`.
+ * `fromLots` records exactly which lots were decremented so the move can be undone.
+ */
+export interface StockMove {
+  id: string;
+  itemId: string;
+  /** Denormalized for display if the item is later deleted. */
+  cigarName: string;
+  quantity: number;
+  reason: StockMoveReason;
+  note?: string;
+  /** Shared: who smoked with me. */
+  withWho?: string;
+  /** Gifted: who received it. */
+  recipient?: string;
+  /** Sold / exchanged: total price received. */
+  price?: number;
+  rating?: number;
+  location?: GeoPlace;
+  /** Journal entry created with this move (smoked / shared). */
+  logId?: string;
+  fromLots: { lotId: string; quantity: number }[];
+  createdAt: string;
 }
 
 export type ListKind = 'favorites' | 'wishlist';
@@ -184,6 +223,8 @@ export interface Settings {
   saveLocation: boolean;
   onboarded: boolean;
   userName?: string;
+  /** Profile photo (small JPEG data URI). */
+  avatarUri?: string;
   /** Threshold proposed when creating a stock alert (default 2). */
   defaultAlertThreshold?: number;
   /** Create an alert automatically for every cigar added to the cave. */

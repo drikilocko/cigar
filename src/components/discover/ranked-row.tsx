@@ -59,5 +59,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.md },
   brand: { fontFamily: fonts.displaySemi, fontSize: 16, color: colors.text },
   metric: { fontFamily: fonts.bold, fontSize: 16, color: colors.gold },
-  hint: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint },
+  hint: { fontFamily: fonts.medium, fontSize: 10, color: colors.textFaint },
 });

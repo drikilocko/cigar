@@ -66,5 +66,5 @@ const styles = StyleSheet.create({
   action: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   icon: { flexShrink: 0, width: 46, height: 46, borderRadius: 23, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: fonts.semibold, fontSize: 16, color: colors.text },
-  body: { fontFamily: fonts.body, fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  body: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted, marginTop: 2 },
 });

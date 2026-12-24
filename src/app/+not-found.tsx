@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
   icon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
   title: { fontFamily: fonts.display, fontSize: 26, color: colors.text, textAlign: 'center' },
-  body: { fontFamily: fonts.body, fontSize: 15, color: colors.textMuted, textAlign: 'center', maxWidth: 320 },
+  body: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, textAlign: 'center', maxWidth: 320 },
   cta: {
     marginTop: spacing.md,
     height: 50,
@@ -41,5 +41,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  ctaTxt: { fontFamily: fonts.bold, fontSize: 15, color: colors.onGold },
+  ctaTxt: { fontFamily: fonts.bold, fontSize: 14, color: colors.onGold },
 });

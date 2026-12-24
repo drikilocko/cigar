@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useSwipeBack } from '@/lib/swipe-back';
+import { MoveUndoToast } from '@/components/cellar/consume-sheet';
 import { StockToast } from '@/components/stock-toast';
 import { RootView } from '@/components/ui/root-view';
 import { registerServiceWorker } from '@/lib/pwa';
@@ -39,6 +41,8 @@ export default function RootLayout() {
     registerServiceWorker();
   }, [ready]);
 
+  useSwipeBack(); // web / PWA: swipe right → back
+
   if (!ready) return null;
 
   return (
@@ -51,6 +55,9 @@ export default function RootLayout() {
               headerShown: false,
               contentStyle: { backgroundColor: colors.bg },
               animation: push,
+              // Swipe right to go back, from anywhere on the page (iOS); Android uses its system back gesture.
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true,
             }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" options={{ animation: fade, gestureEnabled: false }} />
@@ -61,6 +68,8 @@ export default function RootLayout() {
           </Stack>
           {/* Global stock-alert toast (crossing into low / sold out). */}
           <StockToast />
+          {/* 5 s "Annuler" after a stock exit (− → sheet → Confirmer). */}
+          <MoveUndoToast />
         </ThemeProvider>
       </SafeAreaProvider>
     </RootView>

@@ -143,9 +143,9 @@ const styles = StyleSheet.create({
   },
   icon: { position: 'relative', zIndex: 1, width: 36, height: 36, borderRadius: 12, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   body: { position: 'relative', zIndex: 1, flex: 1, minWidth: 0 },
-  line: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.text },
+  line: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.text },
   title: { fontFamily: fonts.bold },
-  sub: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+  sub: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
   action: {
     position: 'relative',
     zIndex: 1,
@@ -156,5 +156,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.onGold },
+  actionText: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.onGold },
 });

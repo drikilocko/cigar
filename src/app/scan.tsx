@@ -1,27 +1,32 @@
 import { Ionicons } from '@expo/vector-icons';
+import { openCigar } from '@/components/discover';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
 import { prepareImage, scanCigar, type ScanError, type ScanResult } from '@/lib/scan';
-import { useStore } from '@/store';
-import { colors, radius, spacing, wrapperColors } from '@/theme';
+import { stockOf, useStore } from '@/store';
+import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 
 type Phase = 'idle' | 'scanning' | 'result' | 'error';
+type Source = 'camera' | 'library';
 
-const ERRORS: Record<ScanError, { title: string; body: string }> = {
+/** Messages for the user; `dev` (setup hints) stays folded under "Détails techniques". */
+const ERRORS: Record<ScanError, { title: string; body: string; dev?: string }> = {
   no_key: {
-    title: 'IA non configurée',
-    body: "Le serveur de scan n'a pas de clé API. Ajoutez ANTHROPIC_API_KEY dans vitola/.env puis relancez « npm run pc ».",
+    title: 'Scan indisponible',
+    body: "Le scan IA n'est pas encore activé sur cet appareil. Vous pouvez noter ou ajouter le cigare sans scan.",
+    dev: 'Le serveur de scan n’a pas de clé API : ajoutez ANTHROPIC_API_KEY dans vitola/.env puis relancez « npm run pc ».',
   },
   offline: {
-    title: 'Serveur de scan injoignable',
-    body: 'Le scan passe par le serveur Vitola. Lancez « npm run pc » sur le PC (même Wi-Fi que le téléphone).',
+    title: 'Scan injoignable',
+    body: 'Le service de scan ne répond pas. Vérifiez votre connexion puis réessayez.',
+    dev: 'Le scan passe par le serveur Vitola : lancez « npm run pc » sur le PC (même Wi-Fi que le téléphone).',
   },
   refused: { title: 'Photo non analysable', body: 'Essayez une autre photo du cigare ou de sa bague.' },
   rate_limited: { title: 'Trop de scans à la suite', body: 'Patientez quelques secondes puis réessayez.' },
@@ -39,12 +44,15 @@ export default function ScanScreen() {
   const [photo, setPhoto] = useState<string>();
   const [result, setResult] = useState<ScanResult>();
   const [error, setError] = useState<ScanError>();
+  const [source, setSource] = useState<Source>('camera');
+  const [devOpen, setDevOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  const run = async (source: 'camera' | 'library') => {
+  const run = async (source: Source) => {
     tap();
+    setSource(source); // "Réessayer" reuses it
     if (Platform.OS !== 'web') {
       const perm =
         source === 'camera'
@@ -121,8 +129,23 @@ export default function ScanScreen() {
       {phase === 'error' && error && (
         <View style={{ gap: spacing.md }}>
           <Banner icon="alert-circle" tone="warning" text={`${ERRORS[error].title} — ${ERRORS[error].body}`} />
-          <Button label="Réessayer" icon="camera" onPress={() => run('camera')} />
-          <Button label="Choisir dans le catalogue" icon="search" variant="secondary" onPress={() => router.replace('/item/new')} />
+          <Button label="Réessayer" icon={source === 'camera' ? 'camera' : 'images'} onPress={() => run(source)} />
+          <Button
+            label="Noter sans scan"
+            icon="flame"
+            variant="secondary"
+            onPress={() => router.replace({ pathname: '/log/new', params: { focus: '1' } })}
+          />
+          <Button label="Depuis le catalogue" icon="search" variant="ghost" onPress={() => router.replace('/item/new')} />
+          {ERRORS[error].dev && (
+            <View style={{ gap: spacing.xs }}>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setDevOpen((o) => !o)} style={styles.devToggle}>
+                <Text style={styles.devToggleText}>Détails techniques</Text>
+                <Ionicons name={devOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textFaint} />
+              </Pressable>
+              {devOpen && <T variant="small" style={{ textAlign: 'center' }}>{ERRORS[error].dev}</T>}
+            </View>
+          )}
         </View>
       )}
 
@@ -180,10 +203,17 @@ function Viewfinder({ photo, scanning }: { photo?: string; scanning: boolean }) 
 
 function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; onRetry: () => void }) {
   const cat = r.catalogId ? catalogById(r.catalogId) : undefined;
+  const items = useStore((s) => s.items);
+  // Already in the cave: add a lot to that card instead of creating a duplicate, and log from its stock.
+  const mine = cat ? items.filter((i) => i.catalogId === cat.id) : [];
+  const owned = mine.find((i) => stockOf(i) > 0) ?? mine[0];
+  const ownedCount = mine.reduce((n, i) => n + stockOf(i), 0);
   const name = [r.brand, r.line].filter(Boolean).join(' ') || 'Cigare inconnu';
   const low = !r.identified || r.confidence < 50;
 
-  const addHref: Href = cat
+  const addHref: Href = owned && cat
+    ? { pathname: '/item/new', params: { catalogId: cat.id, restock: owned.id } }
+    : cat
     ? { pathname: '/item/new', params: { catalogId: cat.id } }
     : {
         pathname: '/item/new',
@@ -196,6 +226,13 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
           strength: r.strength,
           price: r.priceEstimate ? String(Math.round(r.priceEstimate)) : '',
         },
+      };
+
+  const logHref: Href = cat
+    ? { pathname: '/log/new', params: owned && stockOf(owned) > 0 ? { itemId: owned.id } : { catalogId: cat.id } }
+    : {
+        pathname: '/log/new',
+        params: { name, shade: r.wrapperShade, vitola: r.vitola, flavors: r.flavors.join(',') },
       };
 
   const specs: [string, string][] = [
@@ -234,11 +271,16 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
       </Card>
 
       <View style={{ gap: spacing.sm }}>
-        <Button label="Ajouter à ma cave" icon="add-circle" size="lg" onPress={() => router.push(addHref)} />
+        <Button
+          label={owned ? `Ajouter au stock (${ownedCount})` : 'Ajouter à ma cave'}
+          icon="add-circle"
+          size="lg"
+          onPress={() => router.push(addHref)}
+        />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
           {cat && (
             <View style={styles.half}>
-              <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => router.push(`/cigar/${cat.id}`)} />
+              <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => openCigar(cat.id)} />
             </View>
           )}
           <View style={styles.half}>
@@ -246,7 +288,7 @@ function ResultSheet({ r, currency, onRetry }: { r: ScanResult; currency: Parame
               label="Noter"
               icon="flame"
               variant="secondary"
-              onPress={() => router.push(cat ? { pathname: '/log/new', params: { catalogId: cat.id } } : '/log/new')}
+              onPress={() => router.push(logHref)}
             />
           </View>
         </View>
@@ -319,6 +361,8 @@ const styles = StyleSheet.create({
   tr: { top: 12, right: 12, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 10 },
   bl: { bottom: 12, left: 12, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 10 },
   br: { bottom: 12, right: 12, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 10 },
+  devToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'center' },
+  devToggleText: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint },
   // Two buttons side by side; they stack when the phone is too narrow for both labels.
   half: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },

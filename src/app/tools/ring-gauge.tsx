@@ -122,10 +122,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  cardText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
+  cardText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.gold },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   step: { width: 48, height: 48, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
-  ppi: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
+  ppi: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
   ruler: { gap: 6, marginHorizontal: -spacing.xl },
   strip: {
     flexDirection: 'row',
@@ -139,5 +139,5 @@ const styles = StyleSheet.create({
   },
   stripOn: { backgroundColor: colors.gold },
   ring: { fontFamily: fonts.display, fontSize: 18, color: colors.text, minWidth: 28 },
-  mm: { fontFamily: fonts.medium, fontSize: 12, color: colors.textMuted },
+  mm: { fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted },
 });

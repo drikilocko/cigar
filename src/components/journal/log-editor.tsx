@@ -1,27 +1,42 @@
-import { useState } from 'react';
-import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Field, ChipGroup, formStyles } from '@/components/cellar/form';
-import { Button, Card, Chip, Stars, T } from '@/components/ui';
+import { Button, Card, Chip, Stars, T, tap } from '@/components/ui';
+import { catalogById } from '@/data/catalog';
 import { getCurrentPlace } from '@/lib/location';
 import { useStore } from '@/store';
-import { spacing } from '@/theme';
+import { colors, fonts, spacing } from '@/theme';
 import { FLAVORS, type Flavor, type GeoPlace, type SmokeLog, type SubRatings } from '@/types';
 
-import { DURATIONS, PAIRINGS, SUB_RATINGS, durationLabel } from './meta';
+import { DURATIONS, SUB_RATINGS, durationLabel, pairingOptions, placeShort, recentPlaces } from './meta';
+import { WhenPicker } from './when-picker';
 
 /** Inline editor for an existing smoking session (Update of the CRUD). */
 export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }) {
   const updateLog = useStore((s) => s.updateLog);
+  const logs = useStore((s) => s.logs);
   const [name, setName] = useState(log.cigarName);
+  const [smokedAt, setSmokedAt] = useState(log.smokedAt);
   const [ratings, setRatings] = useState<SubRatings>(log.ratings);
   const [overall, setOverall] = useState(log.overall);
+  // Detailed criteria stay folded unless this tasting already has some.
+  const [detailed, setDetailed] = useState(() => Object.values(log.ratings).some((v) => v > 0));
   const [duration, setDuration] = useState<number | undefined>(log.durationMin);
   const [flavors, setFlavors] = useState<Flavor[]>(log.flavors);
   const [pairing, setPairing] = useState<string | undefined>(log.pairing);
   const [notes, setNotes] = useState(log.notes ?? '');
   const [location, setLocation] = useState<GeoPlace | undefined>(log.location);
   const [locating, setLocating] = useState(false);
+
+  // Same order as the new-tasting form: the cigar's own flavors first.
+  const flavorOptions = useMemo(() => {
+    const sheet = catalogById(log.catalogId)?.flavors ?? [];
+    return [...sheet, ...FLAVORS.filter((f) => !sheet.includes(f))];
+  }, [log.catalogId]);
+  const durations = duration && !DURATIONS.includes(duration) ? [...DURATIONS, duration].sort((a, b) => a - b) : DURATIONS;
+  const usualPlaces = useMemo(() => recentPlaces(logs.filter((l) => l.id !== log.id)), [logs, log.id]);
 
   const toggleFlavor = (f: Flavor) =>
     setFlavors((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
@@ -36,6 +51,7 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
   const save = () => {
     updateLog(log.id, {
       cigarName: name.trim() || log.cigarName,
+      smokedAt,
       ratings,
       overall,
       durationMin: duration,
@@ -54,30 +70,51 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
 
       <View style={{ gap: spacing.sm }}>
         <T variant="caption">Note globale</T>
-        <Stars value={overall} onChange={setOverall} size={30} />
+        <Stars value={overall} onChange={setOverall} size={32} />
       </View>
 
-      {SUB_RATINGS.map((r) => (
-        <View key={r.key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
-          <T variant="label" style={{ flexShrink: 1, minWidth: 0 }}>{r.label}</T>
-          <Stars value={ratings[r.key]} onChange={(v) => setRatings((cur) => ({ ...cur, [r.key]: v }))} size={22} />
-        </View>
-      ))}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: detailed }}
+        onPress={() => {
+          tap();
+          setDetailed((d) => !d);
+        }}
+        style={({ pressed }) => [styles.toggle, pressed && { opacity: 0.7 }]}>
+        <Text style={styles.toggleText}>Détailler</Text>
+        <Ionicons name={detailed ? 'chevron-up' : 'chevron-down'} size={16} color={colors.gold} />
+      </Pressable>
+      {detailed &&
+        SUB_RATINGS.map((r) => (
+          <View key={r.key} style={styles.ratingRow}>
+            <T variant="label" style={{ flexShrink: 1, minWidth: 0 }}>{r.label}</T>
+            <Stars
+              value={ratings[r.key]}
+              onChange={(v) => setRatings((cur) => ({ ...cur, [r.key]: cur[r.key] === v ? 0 : v }))}
+              size={22}
+            />
+          </View>
+        ))}
+
+      <View style={{ gap: spacing.sm }}>
+        <T variant="caption">Quand</T>
+        <WhenPicker value={smokedAt} onChange={setSmokedAt} initialMode={null} />
+      </View>
 
       <ChipGroup label="Durée">
-        {DURATIONS.map((d) => (
+        {durations.map((d) => (
           <Chip key={d} label={durationLabel(d)} selected={duration === d} onPress={() => setDuration(duration === d ? undefined : d)} />
         ))}
       </ChipGroup>
 
       <ChipGroup label="Saveurs">
-        {FLAVORS.map((f) => (
+        {flavorOptions.map((f) => (
           <Chip key={f} label={f} selected={flavors.includes(f)} onPress={() => toggleFlavor(f)} />
         ))}
       </ChipGroup>
 
       <ChipGroup label="Accord">
-        {PAIRINGS.map((p) => (
+        {pairingOptions(pairing).map((p) => (
           <Chip key={p} label={p} selected={pairing === p} onPress={() => setPairing(pairing === p ? undefined : p)} />
         ))}
       </ChipGroup>
@@ -87,8 +124,22 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
       <View style={{ gap: spacing.sm }}>
         <T variant="caption">Lieu</T>
         <T variant="bodyMuted">{location?.label ?? (location ? 'Position enregistrée' : 'Aucun lieu')}</T>
+        {/* Where it was smoked is usually a usual place, not where the user is now. */}
+        {usualPlaces.length > 0 && (
+          <View style={styles.wrap}>
+            {usualPlaces.map((p) => (
+              <Chip
+                key={placeShort(p)}
+                label={placeShort(p)}
+                icon="location-outline"
+                selected={!!location && placeShort(location) === placeShort(p)}
+                onPress={() => setLocation(p)}
+              />
+            ))}
+          </View>
+        )}
         {/* Wraps to two lines on small phones rather than cutting the labels. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <View style={styles.wrap}>
           <Button label="Position actuelle" icon="locate" size="sm" variant="secondary" loading={locating} onPress={relocate} style={{ flexGrow: 1, flexBasis: 200 }} />
           {location && (
             <Button label="Retirer" icon="close" size="sm" variant="danger" onPress={() => setLocation(undefined)} style={{ flexGrow: 1, flexBasis: 110 }} />
@@ -103,3 +154,10 @@ export function LogEditor({ log, onDone }: { log: SmokeLog; onDone: () => void }
     </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 2 },
+  toggleText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+});

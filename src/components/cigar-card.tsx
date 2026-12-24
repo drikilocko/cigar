@@ -181,7 +181,7 @@ export const CigarCard = memo(function CigarCard({
   const state = item ? alertState(item) : 'none';
   const raise = wideAction && width < RAISE_TAG_UNDER;
   // Very narrow cards (2 columns at 320 px): price goes under the name so the name keeps the full width.
-  const stack = width < 150;
+  const stack = width < 160; // mono names need ~12 chars of room beside the price
   return (
     <Pressable
       accessibilityRole={accessibilityRole}
@@ -201,6 +201,13 @@ export const CigarCard = memo(function CigarCard({
             </View>
           </LinearGradient>
         )}
+        {/* Bottom shade melting the image into the app background (keeps tag/stepper legible). */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={['transparent', colors.bg + '8C', colors.bg + 'E6']}
+          locations={[0, 0.6, 1]}
+          style={styles.fade}
+        />
         {state === 'out' && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: OUT_TINT }]} />}
         <FavButton catalogId={catalogId} size={32} />
         {item && <StockBadge item={item} compact />}
@@ -240,6 +247,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,240,220,0.06)',
   },
   center: { alignItems: 'center', justifyContent: 'center' },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '42%' },
   art: { transform: [{ rotate: '-28deg' }] },
   shadow: {
     position: 'absolute',
@@ -255,8 +263,8 @@ const styles = StyleSheet.create({
     bottom: 11,
     maxWidth: '70%',
     fontFamily: fonts.medium,
-    fontSize: 11,
-    letterSpacing: 0.6,
+    fontSize: 10.5,
+    letterSpacing: 0.2,
     color: colors.textMuted,
   },
   tagRaised: { bottom: 46, maxWidth: '85%' },
@@ -289,12 +297,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepPressed: { backgroundColor: 'rgba(255,255,255,0.14)' },
-  count: { minWidth: 20, textAlign: 'center', fontFamily: fonts.bold, fontSize: 14, color: colors.text },
+  count: { minWidth: 20, textAlign: 'center', fontFamily: fonts.bold, fontSize: 13, color: colors.text },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10 },
   rowStack: { flexDirection: 'column', gap: 2 },
-  name: { flex: 1, minWidth: 0, fontFamily: fonts.semibold, fontSize: 14.5, lineHeight: 19, color: colors.text },
+  name: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, letterSpacing: -0.2, color: colors.text },
   nameStack: { flex: 0, alignSelf: 'stretch' },
-  price: { fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.text, flexShrink: 0 },
+  price: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 19, letterSpacing: -0.3, color: colors.text, flexShrink: 0 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-  sub: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 12.5, color: colors.textMuted },
+  sub: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 11.5, letterSpacing: -0.1, color: colors.textMuted },
 });

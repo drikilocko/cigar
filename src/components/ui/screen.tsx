@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewProps } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Measure, WalletPill } from '@/components/wallet-pill';
 import { DESKTOP_GUTTER, useIsDesktop } from '@/lib/layout';
 import { colors, spacing, TAB_BAR_CLEARANCE } from '@/theme';
 
@@ -18,12 +19,18 @@ export function Screen({
   tabs = false,
   header,
   contentStyle,
+  fullBleed = false,
+  overlay,
   ...rest
 }: {
   children: ReactNode;
   scroll?: boolean;
   tabs?: boolean;
   header?: ReactNode;
+  /** Content starts under the status bar (for an edge-to-edge CinemaHero). */
+  fullBleed?: boolean;
+  /** Fixed on screen above the scrolling content (e.g. a back pill that stays visible). */
+  overlay?: ReactNode;
   contentStyle?: ScrollViewProps['contentContainerStyle'];
 } & Omit<ScrollViewProps, 'children'>) {
   const insets = useSafeAreaInsets();
@@ -32,7 +39,7 @@ export function Screen({
   const bottom = (tabs && !desktop ? TAB_BAR_CLEARANCE : spacing.xxxl) + insets.bottom;
   const wide = desktop ? styles.contentDesktop : null;
   return (
-    <View style={[styles.root, { paddingTop: header ? 0 : insets.top }]}>
+    <View style={[styles.root, { paddingTop: header || fullBleed ? 0 : insets.top }]}>
       {header}
       {scroll ? (
         <ScrollView
@@ -45,16 +52,31 @@ export function Screen({
       ) : (
         <View style={[styles.content, wide, { flex: 1, paddingBottom: 0 }]}>{children}</View>
       )}
+      {overlay}
     </View>
   );
 }
 
-/** Top bar for pushed screens: back button, centered serif title, optional right action. */
+const w = (set: (n: number) => void) => (e: LayoutChangeEvent) => set(Math.ceil(e.nativeEvent.layout.width));
+
+/**
+ * Top bar for pushed screens: back button, centered serif title, portfolio pill, optional
+ * right actions. The pill takes only the room the title doesn't need (full → compact →
+ * icon → hidden), so it never truncates the title.
+ */
 export function TopBar({ title, right, onBack }: { title?: string; right?: ReactNode; onBack?: () => void }) {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
+  const [barW, setBarW] = useState(0);
+  const [titleW, setTitleW] = useState(0);
+  const [rightW, setRightW] = useState(0);
+  const padH = desktop ? DESKTOP_GUTTER - 4 : spacing.lg;
+  // back (40) + gap · title · gap · [pill · gap(8)] · right
+  const budget = barW ? barW - padH * 2 - 40 - spacing.md - titleW - spacing.md - (right ? rightW + spacing.sm : 0) - 4 : -1;
   return (
-    <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }, desktop && { paddingHorizontal: DESKTOP_GUTTER - 4 }]}>
+    <View
+      onLayout={w(setBarW)}
+      style={[styles.topBar, { paddingTop: insets.top + spacing.sm }, desktop && { paddingHorizontal: padH }]}>
       <IconButton
         icon="chevron-back"
         label="Retour"
@@ -63,22 +85,47 @@ export function TopBar({ title, right, onBack }: { title?: string; right?: React
       <T variant="h3" numberOfLines={1} style={styles.topTitle}>
         {title ?? ''}
       </T>
-      <View style={styles.topRight}>{right}</View>
+      {!!title && (
+        <Measure onWidth={setTitleW}>
+          <T variant="h3">{title}</T>
+        </Measure>
+      )}
+      <View style={styles.topRight}>
+        <WalletPill budget={budget} />
+        {right && (
+          <View onLayout={w(setRightW)} style={styles.topActions}>
+            {right}
+          </View>
+        )}
+      </View>
     </View>
   );
 }
 
-/** Large serif page title used at the top of tab screens. */
+/** Large page title at the top of tab screens. Title only: `subtitle` is accepted but not shown (kept clean). */
 export function PageTitle({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   // Small phones: a slightly smaller serif so long French words never break mid-word.
   const narrow = useWindowDimensions().width < 380;
+  const [rowW, setRowW] = useState(0);
+  const [titleW, setTitleW] = useState(0);
+  const [rightW, setRightW] = useState(0);
+  const budget = rowW && titleW ? rowW - titleW - spacing.md - (right ? rightW + spacing.sm : 0) - 2 : -1;
   return (
-    <View style={styles.pageTitle}>
+    <View style={styles.pageTitle} onLayout={w(setRowW)}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T variant="hero" style={narrow && styles.heroNarrow}>{title}</T>
-        {subtitle && <T variant="small" style={{ marginTop: 2 }}>{subtitle}</T>}
       </View>
-      {right && <View style={{ flexDirection: 'row', flexShrink: 0, gap: spacing.sm }}>{right}</View>}
+      <Measure onWidth={setTitleW}>
+        <T variant="hero" style={narrow && styles.heroNarrow}>{title}</T>
+      </Measure>
+      <View style={styles.pageRight}>
+        <WalletPill budget={budget} />
+        {right && (
+          <View onLayout={w(setRightW)} style={styles.topActions}>
+            {right}
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -97,7 +144,9 @@ const styles = StyleSheet.create({
   },
   topTitle: { flex: 1, minWidth: 0, textAlign: 'center' },
   heroNarrow: { fontSize: 31, lineHeight: 35, letterSpacing: -0.6 },
-  topRight: { minWidth: 40, flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
+  topRight: { minWidth: 40, flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pageRight: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: spacing.sm },
   pageTitle: {
     flexDirection: 'row',
     alignItems: 'flex-end',

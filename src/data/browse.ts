@@ -191,3 +191,64 @@ export const browseParams = (p: BrowseParams) => {
 
 export const FILTER_KEYS = FILTERS.map((f) => f.key);
 export const isSortKey = (s: unknown): s is SortKey => SORTS.some((x) => x.key === s);
+
+/* ---------------- Criteria (URL, recents) ---------------- */
+
+/** Everything that defines a Découvrir result list. */
+export interface Criteria {
+  q: string;
+  filters: Filters;
+  sort: SortKey;
+  all: boolean;
+  fav: boolean;
+}
+
+export const EMPTY_CRITERIA: Criteria = { q: '', filters: {}, sort: DEFAULT_SORT, all: false, fav: false };
+
+/** URL params that carry criteria (plus `n`, the deep-link nonce). */
+export const CRITERIA_KEYS = ['q', 'sort', 'all', 'fav', ...FILTER_KEYS] as const;
+export type CriteriaParams = Partial<Record<(typeof CRITERIA_KEYS)[number] | 'n', string>>;
+
+/** Parse URL params, ignoring unknown values (old links keep working: raw strengths map to groups). */
+export function criteriaFromParams(p: CriteriaParams): Criteria {
+  const filters: Filters = {};
+  FILTER_KEYS.forEach((k) => {
+    let v = p[k];
+    if (k === 'strength' && v && !filterDef(k).options.some((o) => o.value === v)) v = strengthGroup(v);
+    if (v && filterDef(k).options.some((o) => o.value === v)) filters[k] = v;
+  });
+  const sort = isSortKey(p.sort) ? p.sort : DEFAULT_SORT;
+  return { q: p.q ?? '', filters, sort, all: p.all === '1' || isSortKey(p.sort), fav: p.fav === '1' };
+}
+
+/** Criteria → URL params; every key is present (undefined clears it with router.setParams). */
+export function criteriaToParams(c: Criteria): Record<(typeof CRITERIA_KEYS)[number], string | undefined> {
+  const out = {} as Record<(typeof CRITERIA_KEYS)[number], string | undefined>;
+  CRITERIA_KEYS.forEach((k) => (out[k] = undefined));
+  if (c.q.trim()) out.q = c.q.trim();
+  if (c.sort !== DEFAULT_SORT) out.sort = c.sort;
+  if (c.all && c.sort === DEFAULT_SORT) out.all = '1';
+  if (c.fav) out.fav = '1';
+  FILTER_KEYS.forEach((k) => c.filters[k] && (out[k] = c.filters[k]));
+  return out;
+}
+
+/** Stable identity of a criteria set (same results ⇔ same key). */
+export const criteriaKey = (c: Criteria) =>
+  [c.q.trim().toLowerCase(), ...FILTER_KEYS.map((k) => c.filters[k] ?? ''), c.sort, c.all && c.sort === DEFAULT_SORT ? 1 : 0, c.fav ? 1 : 0].join('|');
+
+export const isEmptyCriteria = (c: Criteria) => criteriaKey(c) === criteriaKey(EMPTY_CRITERIA);
+
+/** Worth remembering as a "recent search": typed text or at least one filter / list. */
+export const isMeaningful = (c: Criteria) => !!c.q.trim() || c.fav || FILTER_KEYS.some((k) => c.filters[k]);
+
+/** Short human summary: « chocolat · Cuba · Doux ». */
+export function criteriaLabel(c: Criteria) {
+  const parts = [
+    ...(c.q.trim() ? [c.q.trim()] : []),
+    ...(c.fav ? ['Favoris'] : []),
+    ...FILTERS.filter((f) => c.filters[f.key]).map((f) => shortLabel(f.key, c.filters[f.key]!)),
+    ...(c.sort !== DEFAULT_SORT ? [sortLabel(c.sort)] : []),
+  ];
+  return parts.join(' · ') || 'Tout le catalogue';
+}

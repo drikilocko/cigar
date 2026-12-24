@@ -1,26 +1,36 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { T, tap } from '@/components/ui';
+import { Chip, T, tap } from '@/components/ui';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { GeoPlace } from '@/types';
 
+import { placeShort } from './meta';
+
 export type CaptureState = 'idle' | 'loading' | 'ok' | 'denied' | 'unavailable' | 'removed' | 'off';
 
-/** Location card of the tasting form: spinner → place, with refresh / remove. */
+/**
+ * Location card of the tasting form: spinner → place, with refresh / remove.
+ * When the GPS fails (indoors, lounge, cellar), the usual places are offered as one-tap chips.
+ */
 export function LocationCapture({
   state,
   place,
   onRefresh,
   onRemove,
+  recent = [],
+  onPick,
 }: {
   state: CaptureState;
   place?: GeoPlace | null;
   onRefresh: () => void;
   onRemove: () => void;
+  recent?: GeoPlace[];
+  onPick?: (p: GeoPlace) => void;
 }) {
   const loading = state === 'loading';
   const has = state === 'ok' && !!place;
+  const showRecent = !!onPick && recent.length > 0 && (state === 'denied' || state === 'unavailable' || state === 'removed' || state === 'idle');
 
   let title = 'Lieu non enregistré';
   let note: string | undefined;
@@ -48,6 +58,16 @@ export function LocationCapture({
           <View style={styles.actions}>
             <Action icon="refresh" label={has ? 'Actualiser' : 'Localiser'} onPress={onRefresh} />
             {has && <Action icon="close" label="Retirer" onPress={onRemove} />}
+          </View>
+        )}
+        {showRecent && (
+          <View style={styles.recent}>
+            <T variant="small">Lieux habituels</T>
+            <View style={styles.chips}>
+              {recent.map((p) => (
+                <Chip key={placeShort(p)} label={placeShort(p)} icon="location-outline" onPress={() => onPick!(p)} />
+              ))}
+            </View>
           </View>
         )}
       </View>
@@ -90,8 +110,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text, marginTop: 2 },
+  title: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text, marginTop: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, marginTop: spacing.sm },
   action: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
-  actionText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold },
+  recent: { gap: spacing.sm, marginTop: spacing.md },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  actionText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
 });

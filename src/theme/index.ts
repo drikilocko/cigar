@@ -1,7 +1,7 @@
 /**
  * Vitola design system.
  * Dark "humidor" palette: deep tobacco-charcoal surfaces, warm gold accent,
- * serif display type (Playfair Display) + clean sans body (Inter).
+ * Space Grotesk display titles + IBM Plex Mono minimal editorial body.
  */
 import { Platform } from 'react-native';
 
@@ -60,38 +60,58 @@ export const wrapperColors: Record<string, string> = {
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28, xxxl: 40 } as const;
 export const radius = { sm: 10, md: 14, lg: 20, xl: 26, pill: 999 } as const;
 
-export const fonts = {
-  // Fraunces: soft, characterful modern serif (titles, numbers). Italic = signature accent.
-  display: 'Fraunces_700Bold',
-  displaySemi: 'Fraunces_600SemiBold',
-  displayItalic: 'Fraunces_600SemiBold_Italic',
-  // Manrope: precise geometric sans for UI.
-  body: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semibold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
-  black: 'Manrope_800ExtraBold',
-} as const;
+/**
+ * On web each family carries a metric-compatible system fallback, so with
+ * `font-display: swap` text is painted immediately in a mono/grotesque look-alike
+ * (never in the browser's default serif) until the WOFF2 arrives.
+ */
+const MONO_FB = 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+const SANS_FB = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const face = (name: string, fallback: string) =>
+  Platform.OS === 'web' ? `${name}, ${fallback}` : name;
 
+export const fonts = {
+  // Space Grotesk: minimal grotesque with a technical edge, for titles & display only.
+  display: face('SpaceGrotesk_700Bold', SANS_FB),
+  displaySemi: face('SpaceGrotesk_600SemiBold', SANS_FB),
+  // Editorial italic accent (home greeting, item tagline): mono italic reads like a typewritten note.
+  displayItalic: face('IBMPlexMono_400Regular_Italic', MONO_FB),
+  // IBM Plex Mono: minimal editorial monospace for all UI/body text. Bold weights carry
+  // prices, values, counts, active labels and CTAs.
+  body: face('IBMPlexMono_400Regular', MONO_FB),
+  italic: face('IBMPlexMono_400Regular_Italic', MONO_FB),
+  medium: face('IBMPlexMono_500Medium', MONO_FB),
+  semibold: face('IBMPlexMono_600SemiBold', MONO_FB),
+  // Mono 700 reads like a slab at UI sizes: `bold` stays SemiBold, 700 is reserved
+  // for `black` (badges, counters) so emphasis remains crisp and minimal.
+  bold: face('IBMPlexMono_600SemiBold', MONO_FB),
+  black: face('IBMPlexMono_700Bold', MONO_FB),
+};
+
+/**
+ * Type scale tuned for a monospace body: mono glyphs are ~0.6em wide (wider than a
+ * proportional sans), so body sizes are ~7% smaller with neutral/negative tracking.
+ * Display sizes (Space Grotesk) use tight negative tracking.
+ */
 export const type = {
-  hero: { fontFamily: fonts.display, fontSize: 36, lineHeight: 40, letterSpacing: -0.8, color: colors.text },
-  h1: { fontFamily: fonts.display, fontSize: 30, lineHeight: 35, letterSpacing: -0.6, color: colors.text },
-  h2: { fontFamily: fonts.display, fontSize: 23, lineHeight: 28, letterSpacing: -0.4, color: colors.text },
-  h3: { fontFamily: fonts.displaySemi, fontSize: 18, lineHeight: 23, letterSpacing: -0.2, color: colors.text },
-  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.text },
-  bodyMuted: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.textMuted },
-  label: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, letterSpacing: -0.1, color: colors.text },
-  small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.textMuted },
+  hero: { fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: -1, color: colors.text },
+  h1: { fontFamily: fonts.display, fontSize: 29, lineHeight: 34, letterSpacing: -0.9, color: colors.text },
+  h2: { fontFamily: fonts.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.6, color: colors.text },
+  h3: { fontFamily: fonts.displaySemi, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text },
+  body: { fontFamily: fonts.body, fontSize: 14, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
+  bodyMuted: { fontFamily: fonts.body, fontSize: 14, lineHeight: 21, letterSpacing: -0.2, color: colors.textMuted },
+  label: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, letterSpacing: -0.2, color: colors.text },
+  small: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, letterSpacing: -0.1, color: colors.textMuted },
   caption: {
-    fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
     lineHeight: 14,
-    letterSpacing: 1.6,
+    letterSpacing: 1.2,
     textTransform: 'uppercase' as const,
     color: colors.textFaint,
   },
-  number: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.6, color: colors.gold },
-  accent: { fontFamily: fonts.displayItalic, fontSize: 18, lineHeight: 23, color: colors.gold },
+  number: { fontFamily: fonts.bold, fontSize: 25, lineHeight: 30, letterSpacing: -1, color: colors.gold },
+  accent: { fontFamily: fonts.displayItalic, fontSize: 16, lineHeight: 22, letterSpacing: -0.2, color: colors.gold },
 } as const;
 
 export const shadow = Platform.select({
@@ -106,4 +126,4 @@ export const shadow = Platform.select({
 });
 
 /** Height reserved at the bottom of scroll views so content clears the floating tab bar. */
-export const TAB_BAR_CLEARANCE = 120;
+export const TAB_BAR_CLEARANCE = 176; // tab bar + wallet dock above it

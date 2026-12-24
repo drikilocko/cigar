@@ -1,4 +1,4 @@
-import type { SmokeLog, SubRatings } from '@/types';
+import type { GeoPlace, SmokeLog, SubRatings } from '@/types';
 
 export const SUB_RATINGS: { key: keyof SubRatings; label: string }[] = [
   { key: 'flavor', label: 'Saveur' },
@@ -38,3 +38,30 @@ export function placeKey(l: SmokeLog): string | null {
   if (!p) return null;
   return p.city ?? p.label ?? `${p.latitude.toFixed(2)}, ${p.longitude.toFixed(2)}`;
 }
+
+/** Pairing chips, plus the current value when it is not one of them (so a prefilled value is always visible). */
+export function pairingOptions(current?: string) {
+  return current && !PAIRINGS.includes(current) ? [...PAIRINGS, current] : PAIRINGS;
+}
+
+/** Usual places, most visited first (ties: most recent). One entry per place key, with its latest coordinates. */
+export function recentPlaces(logs: SmokeLog[], limit = 3): GeoPlace[] {
+  const map = new Map<string, { place: GeoPlace; n: number; last: string }>();
+  for (const l of logs) {
+    const k = placeKey(l);
+    if (!k || !l.location) continue;
+    const cur = map.get(k);
+    if (!cur) map.set(k, { place: l.location, n: 1, last: l.smokedAt });
+    else {
+      cur.n++;
+      if (l.smokedAt > cur.last) Object.assign(cur, { place: l.location, last: l.smokedAt });
+    }
+  }
+  return [...map.values()]
+    .sort((a, b) => b.n - a.n || b.last.localeCompare(a.last))
+    .slice(0, limit)
+    .map((x) => x.place);
+}
+
+/** Short label for a place chip ("Paris" rather than the full address). */
+export const placeShort = (p: GeoPlace) => p.city ?? p.label ?? `${p.latitude.toFixed(2)}, ${p.longitude.toFixed(2)}`;

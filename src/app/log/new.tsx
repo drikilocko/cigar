@@ -15,92 +15,183 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationCapture, type CaptureState } from '@/components/journal/location-capture';
-import { DURATIONS, PAIRINGS, SUB_RATINGS, durationLabel, timeLabel } from '@/components/journal/meta';
+import { DURATIONS, SUB_RATINGS, durationLabel, pairingOptions, recentPlaces } from '@/components/journal/meta';
+import { WhenPicker, presetIso } from '@/components/journal/when-picker';
 import { Banner, Button, Card, Chip, CigarThumb, SectionHeader, Stars, T, tap } from '@/components/ui';
 import { CATALOG, catalogById } from '@/data/catalog';
-import { shortDate } from '@/lib/format';
+import { typicalMinutes } from '@/data/recommend';
+import { relativeDays } from '@/lib/format';
 import { locateSession } from '@/lib/location';
+import { fold } from '@/lib/text';
 import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
-import { FLAVORS, type Flavor, type GeoPlace, type SubRatings, type WrapperShade } from '@/types';
+import {
+  FLAVORS,
+  WRAPPER_SHADES,
+  type CatalogCigar,
+  type CollectionItem,
+  type Flavor,
+  type GeoPlace,
+  type SmokeLog,
+  type SubRatings,
+  type WrapperShade,
+} from '@/types';
 
-type Pick = { itemId?: string; catalogId?: string; name: string; shade: WrapperShade; sub?: string; stock?: number };
+type Pick = {
+  itemId?: string;
+  catalogId?: string;
+  name: string;
+  shade: WrapperShade;
+  sub?: string;
+  stock?: number;
+  vitola?: string;
+  /** Flavors of the cigar's sheet (catalog or scan), offered first and as one "Arômes de la fiche" chip. */
+  flavors?: Flavor[];
+};
 
-const WHEN = [
-  { key: 'now', label: 'Maintenant' },
-  { key: '1h', label: 'Il y a 1 h' },
-  { key: '2h', label: 'Il y a 2 h' },
-  { key: 'yesterday', label: 'Hier soir' },
-] as const;
-type WhenKey = (typeof WHEN)[number]['key'];
+/** Values carried over from the previous screen ("Ce soir", "Refumer"). pairing null = explicitly none. */
+type Prefill = { duration?: number; pairing?: string | null };
 
-function whenToIso(k: WhenKey) {
-  const d = new Date();
-  if (k === '1h') d.setHours(d.getHours() - 1);
-  if (k === '2h') d.setHours(d.getHours() - 2);
-  if (k === 'yesterday') {
-    d.setDate(d.getDate() - 1);
-    d.setHours(21, 0, 0, 0);
-  }
-  return d.toISOString();
-}
+type Params = {
+  itemId?: string;
+  catalogId?: string;
+  consumed?: string;
+  moveId?: string;
+  /** Re-smoke: id of a past log (same cigar, pairing and duration). */
+  again?: string;
+  duration?: string;
+  pairing?: string;
+  /** Off-catalog cigar (scan result): name, wrapper shade, vitola, comma-separated flavors. */
+  name?: string;
+  shade?: string;
+  vitola?: string;
+  flavors?: string;
+  /** Focus the search field of the picker. */
+  focus?: string;
+};
 
 const roundHalf = (n: number) => Math.round(n * 2) / 2;
+const nearestDuration = (min: number) => DURATIONS.reduce((a, b) => (Math.abs(b - min) < Math.abs(a - min) ? b : a));
+const asFlavors = (list: string[] = []) => list.filter((f): f is Flavor => (FLAVORS as string[]).includes(f));
 
-/** "Noter une dégustation" — pick a cigar (if needed), then one scrollable form. */
+const itemPick = (i: CollectionItem): Pick => ({
+  itemId: i.id,
+  catalogId: i.catalogId,
+  name: `${i.brand} ${i.line}`,
+  shade: i.wrapperShade,
+  sub: `${i.vitola} · ${i.country}`,
+  stock: stockOf(i),
+  vitola: i.vitola,
+});
+
+/** A catalog cigar the user owns resolves to its cave item, so logging it takes one out of stock. */
+const catalogPick = (c: CatalogCigar, items: CollectionItem[]): Pick => {
+  const owned = items.find((i) => i.catalogId === c.id && stockOf(i) > 0);
+  return owned
+    ? itemPick(owned)
+    : { catalogId: c.id, name: `${c.brand} ${c.line}`, shade: c.wrapperShade, sub: `${c.vitola} · ${c.country}`, vitola: c.vitola };
+};
+
+function logPick(l: SmokeLog, items: CollectionItem[]): Pick {
+  const item = items.find((i) => i.id === l.itemId && stockOf(i) > 0);
+  if (item) return itemPick(item);
+  const c = catalogById(l.catalogId);
+  if (c) return catalogPick(c, items);
+  return { name: l.cigarName, shade: 'Colorado' };
+}
+
+/** "Noter une dégustation": pick a cigar (if needed), then one scrollable form. */
 export default function NewLog() {
-  const params = useLocalSearchParams<{ itemId?: string; catalogId?: string; consumed?: string }>();
+  const params = useLocalSearchParams<Params>();
   // consumed=1: the cigar was already removed from stock ("−" → "Dégusté" in the cave), don't remove it twice.
   const consumed = params.consumed === '1';
   const items = useStore((s) => s.items);
+  const logs = useStore((s) => s.logs);
 
-  const initial = useMemo<Pick | null>(() => {
+  const { initial, prefill } = useMemo(() => {
+    const prefill: Prefill = {};
+    if (params.duration && Number(params.duration) > 0) prefill.duration = Number(params.duration);
+    if (params.pairing) prefill.pairing = params.pairing === 'none' ? null : params.pairing;
+
     const item = params.itemId ? items.find((i) => i.id === params.itemId) : undefined;
-    if (item)
-      return {
-        itemId: item.id,
-        catalogId: item.catalogId,
-        name: `${item.brand} ${item.line}`,
-        shade: item.wrapperShade,
-        sub: `${item.vitola} · ${item.country}`,
-        stock: stockOf(item),
-      };
+    if (item) return { initial: itemPick(item), prefill };
+
+    const again = params.again ? logs.find((l) => l.id === params.again) : undefined;
+    if (again) {
+      prefill.duration ??= again.durationMin;
+      if (prefill.pairing === undefined) prefill.pairing = again.pairing ?? null;
+      return { initial: logPick(again, items), prefill };
+    }
+
     const c = catalogById(params.catalogId);
-    if (c) return { catalogId: c.id, name: `${c.brand} ${c.line}`, shade: c.wrapperShade, sub: `${c.vitola} · ${c.country}` };
-    return null;
+    if (c) return { initial: catalogPick(c, items), prefill };
+
+    const name = params.name?.trim();
+    if (name) {
+      const shade = (WRAPPER_SHADES as string[]).includes(params.shade ?? '') ? (params.shade as WrapperShade) : 'Colorado';
+      const vitola = params.vitola && params.vitola !== 'Autre' ? params.vitola : undefined;
+      const flavors = asFlavors(params.flavors?.split(','));
+      const scanned: Pick = { name, shade, vitola, sub: vitola, flavors: flavors.length ? flavors : undefined };
+      return { initial: scanned, prefill };
+    }
+    return { initial: null, prefill };
+    // Resolved once from the route: later stock changes must not swap the cigar under the user.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.itemId, params.catalogId]);
+  }, [params.itemId, params.catalogId, params.again, params.name]);
 
   const [pick, setPick] = useState<Pick | null>(initial);
 
-  if (!pick) return <CigarPicker onPick={setPick} />;
-  return <LogForm pick={pick} consumed={consumed && pick.itemId === params.itemId} onChangeCigar={initial ? undefined : () => setPick(null)} />;
+  if (!pick) return <CigarPicker onPick={setPick} autoFocus={params.focus === '1'} />;
+  const locked = consumed && pick.itemId === params.itemId;
+  return (
+    <LogForm
+      // A new cigar = a fresh form (defaults depend on the cigar).
+      key={pick.itemId ?? pick.catalogId ?? pick.name}
+      pick={pick}
+      prefill={pick === initial ? prefill : {}}
+      consumed={locked}
+      moveId={params.moveId}
+      onChangeCigar={locked ? undefined : () => setPick(null)}
+    />
+  );
 }
 
 /* ---------------- Step 1: choose a cigar ---------------- */
 
-function CigarPicker({ onPick }: { onPick: (p: Pick) => void }) {
+function CigarPicker({ onPick, autoFocus }: { onPick: (p: Pick) => void; autoFocus?: boolean }) {
   const insets = useSafeAreaInsets();
   const narrow = useWindowDimensions().width < 400;
   const items = useStore((s) => s.items);
+  const logs = useStore((s) => s.logs);
   const [q, setQ] = useState('');
-  const query = q.trim().toLowerCase();
+  const query = fold(q.trim());
+
+  // Last 3 distinct cigars smoked: most people repeat the same references.
+  const recents = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { pick: Pick; at: string }[] = [];
+    for (const l of [...logs].sort((a, b) => b.smokedAt.localeCompare(a.smokedAt))) {
+      const k = l.catalogId ?? l.itemId ?? fold(l.cigarName);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ pick: logPick(l, items), at: l.smokedAt });
+      if (out.length === 3) break;
+    }
+    return out;
+  }, [logs, items]);
 
   const inStock = useMemo(
-    () =>
-      items
-        .filter((i) => stockOf(i) > 0)
-        .filter((i) => !query || `${i.brand} ${i.line} ${i.vitola}`.toLowerCase().includes(query)),
+    () => items.filter((i) => stockOf(i) > 0 && (!query || fold(`${i.brand} ${i.line} ${i.vitola}`).includes(query))),
     [items, query],
   );
-  const catalog = useMemo(
-    () =>
-      (query ? CATALOG.filter((c) => `${c.brand} ${c.line} ${c.vitola}`.toLowerCase().includes(query)) : CATALOG).slice(
-        0,
-        query ? 30 : 12,
-      ),
-    [query],
-  );
+  const catalog = useMemo(() => {
+    // A cigar already listed in the cave (or in the recents) is not repeated in the catalog.
+    const listed = new Set([...inStock.map((i) => i.catalogId), ...(query ? [] : recents.map((r) => r.pick.catalogId))]);
+    return CATALOG.filter((c) => !listed.has(c.id) && (!query || fold(`${c.brand} ${c.line} ${c.vitola}`).includes(query))).slice(
+      0,
+      query ? 30 : 12,
+    );
+  }, [inStock, recents, query]);
 
   return (
     <View style={styles.root}>
@@ -114,6 +205,7 @@ function CigarPicker({ onPick }: { onPick: (p: Pick) => void }) {
           placeholderTextColor={colors.textFaint}
           style={styles.searchInput}
           autoCorrect={false}
+          autoFocus={autoFocus}
           returnKeyType="search"
         />
         {!!q && (
@@ -124,6 +216,7 @@ function CigarPicker({ onPick }: { onPick: (p: Pick) => void }) {
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}>
         {!!query && (
           <PickRow
@@ -132,6 +225,20 @@ function CigarPicker({ onPick }: { onPick: (p: Pick) => void }) {
             sub="Cigare hors catalogue"
             onPress={() => onPick({ name: q.trim(), shade: 'Colorado' })}
           />
+        )}
+        {!query && recents.length > 0 && (
+          <>
+            <SectionHeader title="Récents" />
+            {recents.map(({ pick, at }) => (
+              <PickRow
+                key={pick.itemId ?? pick.catalogId ?? pick.name}
+                shade={pick.shade}
+                title={pick.name}
+                sub={[`Fumé ${relativeDays(at)}`, pick.stock != null ? `${pick.stock} en stock` : undefined].filter(Boolean).join(' · ')}
+                onPress={() => onPick(pick)}
+              />
+            ))}
+          </>
         )}
         {inStock.length > 0 && (
           <>
@@ -143,16 +250,7 @@ function CigarPicker({ onPick }: { onPick: (p: Pick) => void }) {
                 title={`${i.brand} ${i.line}`}
                 sub={`${i.vitola} · ${stockOf(i)} en stock`}
                 badge="Cave"
-                onPress={() =>
-                  onPick({
-                    itemId: i.id,
-                    catalogId: i.catalogId,
-                    name: `${i.brand} ${i.line}`,
-                    shade: i.wrapperShade,
-                    sub: `${i.vitola} · ${i.country}`,
-                    stock: stockOf(i),
-                  })
-                }
+                onPress={() => onPick(itemPick(i))}
               />
             ))}
           </>
@@ -167,9 +265,7 @@ function CigarPicker({ onPick }: { onPick: (p: Pick) => void }) {
               shade={c.wrapperShade}
               title={`${c.brand} ${c.line}`}
               sub={`${c.vitola} · ${c.country}`}
-              onPress={() =>
-                onPick({ catalogId: c.id, name: `${c.brand} ${c.line}`, shade: c.wrapperShade, sub: `${c.vitola} · ${c.country}` })
-              }
+              onPress={() => onPick(catalogPick(c, items))}
             />
           ))
         )}
@@ -226,14 +322,28 @@ function PickRow({
 
 /* ---------------- Step 2: the form ---------------- */
 
-function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boolean; onChangeCigar?: () => void }) {
+function LogForm({
+  pick,
+  prefill,
+  consumed,
+  moveId,
+  onChangeCigar,
+}: {
+  pick: Pick;
+  prefill: Prefill;
+  consumed?: boolean;
+  moveId?: string;
+  onChangeCigar?: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const narrow = useWindowDimensions().width < 400;
   const addLog = useStore((s) => s.addLog);
   const updateLog = useStore((s) => s.updateLog);
-  // Smart defaults: reuse the duration / pairing of the last session (most people repeat their ritual).
-  const lastLog = useStore((s) => s.logs[0]);
+  const linkMoveLog = useStore((s) => s.linkMoveLog);
+  const logs = useStore((s) => s.logs);
+  const lastLog = logs[0];
   const saveLocation = useStore((s) => s.settings.saveLocation);
+  const usualPlaces = useMemo(() => recentPlaces(logs), [logs]);
 
   const [locState, setLocState] = useState<CaptureState>(saveLocation ? 'loading' : 'off');
   const [place, setPlace] = useState<GeoPlace | null>(null);
@@ -265,32 +375,43 @@ function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boo
     setPlace(null);
     setLocState('removed');
   };
+  const choosePlace = (p: GeoPlace) => {
+    reqId.current++;
+    setPlace(p);
+    setLocState('ok');
+  };
 
-  const [when, setWhen] = useState<WhenKey>('now');
-  const [duration, setDuration] = useState<number | undefined>(lastLog?.durationMin ?? 60);
-  const [customDur, setCustomDur] = useState(
-    lastLog?.durationMin && !DURATIONS.includes(lastLog.durationMin) ? String(lastLog.durationMin) : '',
-  );
+  // Smart defaults, most specific first: the previous screen's answer, the cigar's own size, the last session.
+  const [initialDuration] = useState(() => {
+    if (prefill.duration) return prefill.duration;
+    const typical = typicalMinutes(pick.catalogId, pick.vitola);
+    return typical ? nearestDuration(typical) : lastLog?.durationMin ?? 60;
+  });
+
+  const [smokedAt, setSmokedAt] = useState(() => presetIso('now'));
+  const [duration, setDuration] = useState<number | undefined>(initialDuration);
+  const [customDur, setCustomDur] = useState(DURATIONS.includes(initialDuration) ? '' : String(initialDuration));
   const [ratings, setRatings] = useState<SubRatings>({ flavor: 0, aroma: 0, construction: 0, draw: 0, burn: 0 });
   const [overallManual, setOverallManual] = useState<number | null>(null);
+  const [detailed, setDetailed] = useState(false);
   const [flavors, setFlavors] = useState<Flavor[]>([]);
-  const [pairing, setPairing] = useState<string | undefined>(lastLog?.pairing);
+  const [pairing, setPairing] = useState<string | undefined>(
+    prefill.pairing !== undefined ? prefill.pairing ?? undefined : lastLog?.pairing,
+  );
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
   const rated = Object.values(ratings).filter((v) => v > 0);
   const suggested = rated.length ? roundHalf(rated.reduce((a, b) => a + b, 0) / rated.length) : 0;
   const overall = overallManual ?? suggested;
-  const smokedAt = useMemo(() => whenToIso(when), [when]);
 
-  const catalogFlavors = catalogById(pick.catalogId)?.flavors ?? [];
-  const flavorOptions = useMemo(
-    () => [...catalogFlavors, ...FLAVORS.filter((f) => !catalogFlavors.includes(f))],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pick.catalogId],
-  );
+  const sheetFlavors = useMemo(() => pick.flavors ?? catalogById(pick.catalogId)?.flavors ?? [], [pick]);
+  const flavorOptions = useMemo(() => [...sheetFlavors, ...FLAVORS.filter((f) => !sheetFlavors.includes(f))], [sheetFlavors]);
+  const sheetApplied = sheetFlavors.length > 0 && sheetFlavors.every((f) => flavors.includes(f));
 
   const toggleFlavor = (f: Flavor) => setFlavors((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
+  const toggleSheet = () =>
+    setFlavors((cur) => (sheetApplied ? cur.filter((f) => !sheetFlavors.includes(f)) : [...new Set([...cur, ...sheetFlavors])]));
 
   const save = () => {
     if (saving) return;
@@ -310,6 +431,8 @@ function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boo
       location: locState === 'ok' && place ? place : undefined,
     });
     if (consumed && pick.itemId) updateLog(id, { itemId: pick.itemId });
+    // Opened from the stock-exit sheet ("Noter en détail ensuite"): link the journal entry to the move (undo removes both).
+    if (consumed && moveId) linkMoveLog(moveId, id);
     reqId.current++;
     const params: { id: string; saved: string; left?: string } = { id, saved: '1' };
     if (pick.itemId && pick.stock != null) params.left = String(Math.max(0, consumed ? pick.stock : pick.stock - 1));
@@ -317,10 +440,11 @@ function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boo
   };
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <SheetHeader title="Dégustation" onSave={save} saving={saving} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}>
         {/* Cigar header */}
@@ -347,18 +471,71 @@ function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boo
         </Card>
 
         <View style={{ marginTop: spacing.md }}>
-          <LocationCapture state={locState} place={place} onRefresh={locate} onRemove={removePlace} />
+          <LocationCapture
+            state={locState}
+            place={place}
+            onRefresh={locate}
+            onRemove={removePlace}
+            recent={usualPlaces}
+            onPick={choosePlace}
+          />
         </View>
 
+        {/* One tap is enough: the overall rating comes first, the detailed criteria are optional. */}
+        <SectionHeader title="Note" />
+        <Card style={styles.overallCard}>
+          <View style={{ flex: 1, minWidth: 120 }}>
+            <Text style={styles.overallValue}>{overall ? overall.toFixed(1).replace('.', ',') : '—'}</Text>
+            <T variant="small">
+              {overallManual != null ? 'Choisie par vous' : rated.length ? 'Moyenne des critères' : 'Touchez une étoile'}
+            </T>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: spacing.sm }}>
+            <Stars value={overall} size={narrow ? 30 : 36} onChange={(v) => setOverallManual(v)} />
+            {overallManual != null && rated.length > 0 && (
+              <Pressable hitSlop={8} onPress={() => setOverallManual(null)}>
+                <Text style={styles.link}>Utiliser la moyenne</Text>
+              </Pressable>
+            )}
+          </View>
+        </Card>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: detailed }}
+          onPress={() => {
+            tap();
+            setDetailed((d) => !d);
+          }}
+          style={({ pressed }) => [styles.detailToggle, pressed && { opacity: 0.7 }]}>
+          <Ionicons name="options-outline" size={18} color={colors.gold} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.detailTitle}>Détailler</Text>
+            <T variant="small" numberOfLines={2}>
+              {rated.length
+                ? `${rated.length} critère${rated.length > 1 ? 's' : ''} noté${rated.length > 1 ? 's' : ''} sur 5`
+                : 'Saveur, arôme, construction, tirage, combustion'}
+            </T>
+          </View>
+          <Ionicons name={detailed ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+        </Pressable>
+        {detailed && (
+          <Card style={{ marginTop: spacing.sm }}>
+            {SUB_RATINGS.map((r, i) => (
+              <View key={r.key} style={[styles.ratingRow, i < SUB_RATINGS.length - 1 && styles.rowBorder]}>
+                <Text style={styles.ratingLabel}>{r.label}</Text>
+                <Stars
+                  value={ratings[r.key]}
+                  size={22}
+                  onChange={(v) => setRatings((cur) => ({ ...cur, [r.key]: cur[r.key] === v ? 0 : v }))}
+                />
+              </View>
+            ))}
+          </Card>
+        )}
+
         <SectionHeader title="Quand" />
-        <View style={styles.wrap}>
-          {WHEN.map((w) => (
-            <Chip key={w.key} label={w.label} selected={when === w.key} onPress={() => setWhen(w.key)} />
-          ))}
-        </View>
-        <T variant="small" style={{ marginTop: spacing.sm }}>
-          {shortDate(smokedAt)} à {timeLabel(smokedAt)}
-        </T>
+        <WhenPicker value={smokedAt} onChange={setSmokedAt} />
 
         <SectionHeader title={`Durée · ${durationLabel(duration)}`} />
         <View style={styles.wrap}>
@@ -391,40 +568,11 @@ function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boo
           </View>
         </View>
 
-        <SectionHeader title="Évaluation" />
-        <Card>
-          {SUB_RATINGS.map((r, i) => (
-            <View key={r.key} style={[styles.ratingRow, i < SUB_RATINGS.length - 1 && styles.rowBorder]}>
-              <Text style={styles.ratingLabel}>{r.label}</Text>
-              <Stars
-                value={ratings[r.key]}
-                size={22}
-                onChange={(v) => setRatings((cur) => ({ ...cur, [r.key]: cur[r.key] === v ? 0 : v }))}
-              />
-            </View>
-          ))}
-        </Card>
-
-        <Card style={styles.overallCard}>
-          <View style={{ flex: 1, minWidth: 140 }}>
-            <T variant="caption" style={{ color: colors.goldDeep }}>Note globale</T>
-            <Text style={styles.overallValue}>{overall ? overall.toFixed(1).replace('.', ',') : '—'}</Text>
-            <T variant="small">
-              {overallManual != null ? 'Choisie par vous' : rated.length ? 'Moyenne suggérée' : 'Notez les critères ci-dessus'}
-            </T>
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: spacing.sm }}>
-            <Stars value={overall} size={28} onChange={(v) => setOverallManual(v)} />
-            {overallManual != null && (
-              <Pressable hitSlop={8} onPress={() => setOverallManual(null)}>
-                <Text style={styles.link}>Utiliser la moyenne</Text>
-              </Pressable>
-            )}
-          </View>
-        </Card>
-
         <SectionHeader title={`Saveurs perçues${flavors.length ? ` · ${flavors.length}` : ''}`} />
         <View style={styles.wrap}>
+          {sheetFlavors.length > 0 && (
+            <Chip label="Arômes de la fiche" icon="sparkles" selected={sheetApplied} onPress={toggleSheet} />
+          )}
           {flavorOptions.map((f) => (
             <Chip key={f} label={f} selected={flavors.includes(f)} onPress={() => toggleFlavor(f)} />
           ))}
@@ -432,7 +580,7 @@ function LogForm({ pick, consumed, onChangeCigar }: { pick: Pick; consumed?: boo
 
         <SectionHeader title="Accord" />
         <View style={styles.wrap}>
-          {PAIRINGS.map((p) => (
+          {pairingOptions(pairing).map((p) => (
             <Chip key={p} label={p} selected={pairing === p} onPress={() => setPairing(pairing === p ? undefined : p)} />
           ))}
         </View>
@@ -539,7 +687,7 @@ const styles = StyleSheet.create({
     alignSelf: Platform.OS === 'web' ? 'center' : 'auto',
     width: Platform.OS === 'web' ? '90%' : undefined,
   },
-  searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 15, color: colors.text, height: '100%' },
+  searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 14, color: colors.text, height: '100%' },
   pickRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -557,12 +705,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pickTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  pickTitle: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, borderCurve: 'continuous', backgroundColor: colors.goldSoft },
-  badgeText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.gold },
+  badgeText: { fontFamily: fonts.semibold, fontSize: 10, color: colors.gold },
   cigarCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  stockNote: { fontFamily: fonts.medium, fontSize: 12, color: colors.gold, marginTop: 2 },
-  link: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold },
+  stockNote: { fontFamily: fonts.medium, fontSize: 11, color: colors.gold, marginTop: 2 },
+  link: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   customDur: {
     flexDirection: 'row',
@@ -575,13 +723,26 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     gap: 4,
   },
-  customInput: { fontFamily: fonts.medium, fontSize: 13, color: colors.text, width: 44, padding: 0 },
-  small: { fontFamily: fonts.medium, fontSize: 12, color: colors.textMuted },
+  customInput: { fontFamily: fonts.medium, fontSize: 12, color: colors.text, width: 44, padding: 0 },
+  small: { fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted },
   ratingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingVertical: 12 },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  ratingLabel: { flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
+  ratingLabel: { flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
   // Wraps the stars under the value on small phones instead of squeezing the text into a narrow column.
-  overallCard: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md, columnGap: spacing.md, alignItems: 'center', marginTop: spacing.md, backgroundColor: '#1F1A13', borderColor: colors.goldDeep },
+  overallCard: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md, columnGap: spacing.md, alignItems: 'center', backgroundColor: '#1F1A13', borderColor: colors.goldDeep },
+  detailToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.lg, borderCurve: 'continuous',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  detailTitle: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   overallValue: { fontFamily: fonts.display, fontSize: 36, lineHeight: 42, color: colors.gold },
   notes: {
     minHeight: 110,
@@ -592,7 +753,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 22,
   },
 });

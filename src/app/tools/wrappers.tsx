@@ -53,8 +53,8 @@ const styles = StyleSheet.create({
   strip: { flexDirection: 'row', height: 28, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden' },
   card: { flexDirection: 'row', overflow: 'hidden' },
   art: { width: 96, alignItems: 'center', justifyContent: 'center' },
-  num: { position: 'absolute', top: 6, left: 8, fontFamily: fonts.bold, fontSize: 12, color: 'rgba(255,255,255,0.85)' },
+  num: { position: 'absolute', top: 6, left: 8, fontFamily: fonts.bold, fontSize: 11, color: 'rgba(255,255,255,0.85)' },
   name: { fontFamily: fonts.displaySemi, fontSize: 17, color: colors.text },
   link: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  linkText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold },
+  linkText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
 });

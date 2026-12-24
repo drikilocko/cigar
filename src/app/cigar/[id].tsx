@@ -1,19 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CatalogCard, Rail, StrengthMeter, browse, compact } from '@/components/discover';
+import { CinemaHero, HeroBack } from '@/components/cinema-hero';
+import { MoreToggle } from '@/components/more-toggle';
 import { FavButton } from '@/components/fav-button';
 import { StockBadge } from '@/components/stock-badge';
+import { WalletPill } from '@/components/wallet-pill';
 import {
   Banner,
   Button,
   Card,
   Chip,
-  CigarArt,
   EmptyState,
   Glass,
   IconButton,
@@ -28,7 +29,9 @@ import {
 } from '@/components/ui';
 import { CATALOG, catalogById } from '@/data/catalog';
 import { strengthGroup } from '@/data/browse';
+import { pickPhotos } from '@/lib/photos';
 import { adjectives, brandHistory, ratingHistogram, specs } from '@/data/cigar-facts';
+import { cigarImage } from '@/data/cigar-images';
 import { estimateMinutes, minutesLabel } from '@/data/recommend';
 import { money, relativeDays } from '@/lib/format';
 import { stockOf, useStore } from '@/store';
@@ -38,6 +41,8 @@ const goBack = () => (router.canGoBack() ? router.back() : router.replace('/disc
 
 /** Height of the floating action bar (without the safe-area inset). */
 const BAR_H = 76;
+
+const NO_PHOTOS: string[] = [];
 
 export default function CigarDetail() {
   const insets = useSafeAreaInsets();
@@ -54,6 +59,9 @@ export default function CigarDetail() {
   const logs = useStore((s) => s.logs);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [moreSpecs, setMoreSpecs] = useState(false);
+  const [more, setMore] = useState(false);
+  const catalogPhotos = useStore((st) => st.catalogPhotos?.[id]) ?? NO_PHOTOS;
+  const setCatalogPhotos = useStore((st) => st.setCatalogPhotos);
 
   const owned = useMemo(() => {
     const mine = items.filter((i) => i.catalogId === id);
@@ -136,54 +144,81 @@ export default function CigarDetail() {
     }
   };
 
-  const addToCave = () => router.push({ pathname: '/item/new', params: { catalogId: cigar.id } });
-  const rate = () => router.push({ pathname: '/log/new', params: { catalogId: cigar.id } });
+  const photo = cigarImage(cigar.id);
+  // Catalog prices are public prices in their own currency (US MSRP in USD, Cuban in EUR).
+  const priceCurrency = cigar.currency ?? currency;
+  const priceHint = cigar.currency && cigar.currency !== currency ? (cigar.currency === 'USD' ? 'Prix public indicatif (US)' : 'Prix France') : null;
+
+  // Already in the cave: add a lot to that card (no duplicate), and log from its stock.
+  const addToCave = () =>
+    router.push({ pathname: '/item/new', params: owned.first ? { catalogId: cigar.id, restock: owned.first.id } : { catalogId: cigar.id } });
+  const rate = () =>
+    router.push({
+      pathname: '/log/new',
+      params: owned.first && stockOf(owned.first) > 0 ? { itemId: owned.first.id } : { catalogId: cigar.id },
+    });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen
-        contentStyle={{ paddingBottom: BAR_H + insets.bottom + spacing.xxl }}
-        header={<TopBar title={cigar.brand} onBack={goBack} right={<IconButton icon="share-outline" label="Partager" onPress={share} />} />}>
-        {/* Hero */}
-        <LinearGradient colors={[shade + '55', '#1A1613', colors.bg]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
-          <View style={{ transform: [{ rotate: '-10deg' }] }}>
-            <CigarArt shade={cigar.wrapperShade} width={260} />
+      <Screen fullBleed overlay={<HeroBack onPress={goBack} />} contentStyle={{ paddingBottom: BAR_H + insets.bottom + spacing.xxl }}>
+        <CinemaHero
+          images={[
+            ...(photo
+              ? [{ key: 'catalog', src: photo.src, credit: { author: photo.author, license: photo.license, sourceUrl: photo.sourceUrl, brand: photo.kind === 'brand' } }]
+              : []),
+            ...catalogPhotos.map((uri) => ({ key: uri, src: { uri }, mine: true })),
+          ]}
+          shade={cigar.wrapperShade}
+          title={[cigar.brand, cigar.line]}
+          description={cigar.description}
+          caption={[cigar.vitola, cigar.country, cigar.strength].join(' · ')}
+          onAddPhotos={async () => {
+            const uris = await pickPhotos();
+            if (uris.length) setCatalogPhotos(cigar.id, [...catalogPhotos, ...uris]);
+          }}
+          onRemovePhoto={(key) => setCatalogPhotos(cigar.id, catalogPhotos.filter((u) => u !== key))}
+          topRight={
+            <>
+              <WalletPill variant={winW < 380 ? 'compact' : undefined} size={44} />
+              {owned.first && <StockBadge item={owned.first} corner={false} />}
+            </>
+          }
+          side={
+            <>
+              <FavButton catalogId={cigar.id} corner={false} size={44} />
+              <IconButton icon="share-outline" label="Partager" onPress={share} />
+            </>
+          }
+        />
+        <View style={styles.underHero}>
+          <View style={styles.metaRow}>
+            <Stars value={cigar.rating} size={16} />
+            <Text style={styles.ratingNum}>{cigar.rating.toFixed(2).replace('.', ',')}</Text>
+            <T variant="small">({compact(cigar.ratingCount)})</T>
           </View>
-          <FavButton catalogId={cigar.id} size={40} style={{ top: 12, left: 12 }} />
-          {owned.first && <StockBadge item={owned.first} style={{ top: 14, right: 14 }} />}
-        </LinearGradient>
+        </View>
 
         {shareNote && (
-          <View style={{ marginBottom: spacing.md }}>
+          <View style={{ marginTop: spacing.md }}>
             <Banner icon="checkmark-circle" tone="success" text={shareNote} />
           </View>
         )}
-
-        <Pressable accessibilityRole="link" onPress={() => browse({ country: cigar.country })}>
-          <T variant="caption" style={{ color: colors.goldDeep }}>{cigar.country} · {cigar.vitola}</T>
-        </Pressable>
-        <T variant="hero" style={{ marginTop: 4 }}>{cigar.brand}</T>
-        <T variant="h3" style={{ color: colors.textMuted }}>{cigar.line}</T>
-        <View style={styles.metaRow}>
-          <Stars value={cigar.rating} size={16} />
-          <Text style={styles.ratingNum}>{cigar.rating.toFixed(2).replace('.', ',')}</Text>
-          <T variant="small">({compact(cigar.ratingCount)})</T>
-        </View>
 
         {/* Price */}
         <Card style={styles.price}>
           <T variant="caption">Prix indicatif</T>
           <View style={styles.priceLine}>
-            <Text style={styles.priceValue}>{money(cigar.priceSingle, currency)}</Text>
+            <Text style={styles.priceValue}>{money(cigar.priceSingle, priceCurrency)}</Text>
             <T variant="small">/ unité</T>
             {cigar.priceBox != null && cigar.boxCount != null && (
               <>
                 <Text style={styles.priceDot}>·</Text>
-                <Text style={styles.priceBox}>{money(cigar.priceBox, currency)}</Text>
+                <Text style={styles.priceBox}>{money(cigar.priceBox, priceCurrency)}</Text>
                 <T variant="small">/ boîte de {cigar.boxCount}</T>
               </>
             )}
           </View>
+          {priceHint && <T variant="small">{priceHint}</T>}
         </Card>
 
         <View style={styles.pills}>
@@ -272,6 +307,9 @@ export default function CigarDetail() {
           ))}
         </View>
 
+        <MoreToggle open={more} onToggle={() => setMore((o) => !o)} />
+        {more && (
+          <>
         {/* Specs */}
         <SectionHeader title="Spécifications" />
         <Card style={{ paddingVertical: spacing.xs }}>
@@ -376,17 +414,22 @@ export default function CigarDetail() {
           </>
         )}
 
+          </>
+        )}
+
         {similar.length > 0 && (
           <>
             <SectionHeader title="Cigares similaires" action="Tout voir" onAction={() => browse({ strength: strengthGroup(cigar.strength) })} />
             <Rail>
               {similar.map((c) => (
-                <CatalogCard key={c.id} cigar={c} currency={currency} />
+                <CatalogCard key={c.id} cigar={c} currency={currency} replace />
               ))}
             </Rail>
           </>
         )}
 
+        {more && (
+          <>
         {facts.history && (
           <>
             <SectionHeader title="Histoire de la marque" />
@@ -398,6 +441,8 @@ export default function CigarDetail() {
                 <Ionicons name="arrow-forward" size={14} color={colors.gold} />
               </Pressable>
             </Card>
+          </>
+        )}
           </>
         )}
       </Screen>
@@ -432,7 +477,7 @@ export default function CigarDetail() {
             <Button label="Noter" icon="star-outline" variant="secondary" style={styles.rateBtn} onPress={rate} />
           )}
           <Button
-            label={winW < 340 ? 'Ajouter' : owned.count > 0 ? 'Ajouter encore' : 'Ajouter à ma cave'}
+            label={winW < 340 ? 'Ajouter' : owned.first ? (winW < 440 ? `Ajouter encore (${owned.count})` : `Ajouter au stock (${owned.count})`) : 'Ajouter à ma cave'}
             icon="add"
             style={styles.addBtn}
             onPress={addToCave}
@@ -482,7 +527,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
   },
-  rateBtn: { width: 92, paddingHorizontal: 10 },
+  rateBtn: { flexShrink: 0, paddingHorizontal: 14 },
   addBtn: { flex: 1, paddingHorizontal: 10 },
   favBtn: {
     width: 46,
@@ -493,19 +538,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.goldSoft,
   },
   favBtnOn: { backgroundColor: colors.gold },
-  hero: {
-    height: 190,
-    borderRadius: radius.xl, borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
+  underHero: { gap: spacing.xs, marginTop: spacing.xs },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  ratingNum: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
+  ratingNum: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   pill: {
     flexDirection: 'row',
@@ -516,7 +551,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, borderCurve: 'continuous',
     backgroundColor: colors.goldSoft,
   },
-  pillText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold },
+  pillText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.gold },
   price: { marginTop: spacing.lg, gap: 4 },
   priceLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 6 },
   priceValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 32, color: colors.gold },
@@ -552,19 +587,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  specLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
-  specValue: { fontFamily: fonts.body, fontSize: 15, color: colors.textMuted, maxWidth: '55%', textAlign: 'right' },
+  specLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  specValue: { fontFamily: fonts.body, fontSize: 14, color: colors.textMuted, maxWidth: '55%', textAlign: 'right' },
   swatch: { width: 14, height: 14, borderRadius: 7, borderCurve: 'continuous', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: spacing.md },
-  moreText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.gold },
+  moreText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold },
   ratings: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   bigRating: { alignItems: 'center', gap: 2, minWidth: 92 },
   bigNum: { fontFamily: fonts.display, fontSize: 38, lineHeight: 44, color: colors.text },
   histRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  histLabel: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted, width: 10, textAlign: 'right' },
+  histLabel: { fontFamily: fonts.semibold, fontSize: 11, color: colors.textMuted, width: 10, textAlign: 'right' },
   histTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
   histFill: { height: '100%', borderRadius: 4, backgroundColor: colors.gold },
-  histCount: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint, minWidth: 34, textAlign: 'right' },
+  histCount: { fontFamily: fonts.medium, fontSize: 10, color: colors.textFaint, minWidth: 34, textAlign: 'right' },
   adj: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -576,7 +611,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  adjText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
-  adjCount: { fontFamily: fonts.medium, fontSize: 11, color: colors.gold },
+  adjText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.text },
+  adjCount: { fontFamily: fonts.medium, fontSize: 10, color: colors.gold },
   brandLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
 });

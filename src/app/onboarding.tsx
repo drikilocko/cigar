@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, CigarArt, T, type IconName } from '@/components/ui';
@@ -29,6 +29,7 @@ const SLIDES: { icon: IconName; title: string; body: string }[] = [
 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
+  const tight = useWindowDimensions().width < 360;
   const [i, setI] = useState(0);
   const updateSettings = useStore((s) => s.updateSettings);
   const loadDemo = useStore((s) => s.loadDemo);
@@ -78,7 +79,7 @@ export default function Onboarding() {
 
       {/* Lazy-friendly: the two exits are available on every slide (1 tap to the app). */}
       <View style={{ gap: spacing.sm }}>
-        <Button label="Explorer avec des exemples" size="lg" icon="sparkles" onPress={() => finish(true)} />
+        <Button label={tight ? 'Explorer la démo' : 'Explorer avec des exemples'} size="lg" icon="sparkles" onPress={() => finish(true)} />
         <Button label="Partir d’une cave vide" size="lg" variant="secondary" onPress={() => finish(false)} />
       </View>
     </View>

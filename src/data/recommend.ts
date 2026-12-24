@@ -62,6 +62,14 @@ export function estimateMinutes(vitola: Vitola, lengthIn?: number, ring?: number
   return Math.max(20, Math.round((ref.minutes * lenFactor * ringFactor) / 5) * 5);
 }
 
+/** Typical smoking time of a cigar: its catalog size when known, else its vitola. Undefined for an unknown format. */
+export function typicalMinutes(catalogId?: string, vitola?: string): number | undefined {
+  const c = catalogById(catalogId);
+  if (c) return estimateMinutes(c.vitola, c.lengthIn, c.ringGauge);
+  const v = vitola as Vitola | undefined;
+  return v && vitolaInfo(v) ? estimateMinutes(v) : undefined;
+}
+
 export function durationOf(minutes: number): Duration {
   if (minutes < 45) return 'short';
   if (minutes <= 75) return 'medium';

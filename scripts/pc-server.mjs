@@ -228,10 +228,25 @@ function resolveFile(urlPath) {
   return join(DIST, 'index.html');
 }
 
+/** Addresses a phone on the same network can open (Wi-Fi / Ethernet first, virtual adapters last). */
+function lanUrls() {
+  const out = [];
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    for (const i of list ?? []) {
+      if (i.family !== 'IPv4' || i.internal) continue;
+      const virtual = /vEthernet|VirtualBox|VMware|Hyper-V|WSL|Docker|Loopback|tun|tap|vpn|wg/i.test(name);
+      const privateLan = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address);
+      out.push({ url: `http://${i.address}:${PORT}`, name, score: (virtual ? -10 : 0) + (/Wi-?Fi|WLAN|Wireless|Ethernet|^en\d|^eth\d|^wlan/i.test(name) ? 4 : 0) + (privateLan ? 1 : 0) });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score).map(({ url, name }) => ({ url, name }));
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/scan') return handleScan(req, res);
   if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true });
+  if (url.pathname === '/api/lan') return sendJson(res, 200, { port: PORT, urls: lanUrls() });
 
   if (!existsSync(DIST)) {
     res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -248,13 +263,17 @@ const server = createServer(async (req, res) => {
     'Content-Type': TYPES[ext] ?? 'application/octet-stream',
     'Cache-Control': ext === '.html' || file.endsWith('sw.js') ? 'no-cache' : immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
   });
-  createReadStream(file).pipe(res);
+  // The auto-build may be swapping dist/ at this very moment: never crash, just retry later.
+  createReadStream(file)
+    .on('error', () => {
+      if (!res.headersSent) res.writeHead(503, { 'Retry-After': '2' });
+      res.end();
+    })
+    .pipe(res);
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  const lan = Object.values(networkInterfaces())
-    .flat()
-    .find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
+  const lan = lanUrls()[0]?.url.replace(/^http:\/\/|:\d+$/g, '');
   const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
   console.log(`\n  Vitola — mode PC\n`);
   console.log(`  Sur ce PC      http://localhost:${PORT}`);

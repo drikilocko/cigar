@@ -101,7 +101,7 @@ export function Button({
       ) : (
         <>
           {icon && <Ionicons name={icon} size={size === 'sm' ? 16 : 19} color={v.fg} />}
-          <Text numberOfLines={1} style={[styles.buttonText, { color: v.fg, fontSize: size === 'sm' ? 14 : 16 }]}>{label}</Text>
+          <Text numberOfLines={1} style={[styles.buttonText, { color: v.fg, fontSize: size === 'sm' ? 13 : 15 }]}>{label}</Text>
         </>
       )}
     </Pressable>
@@ -301,7 +301,12 @@ export function Row({
   const inner = (
     <View style={[styles.row, !last && styles.rowBorder]}>
       {icon && <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.gold} />}
-      <Text style={[styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={2}>{label}</Text>
+      {/* Mono font ≈ 8.6 px/char at 14: the label keeps room for its longest word, so it never splits mid-word; the value ellipsizes first. */}
+      <Text
+        style={[styles.rowLabel, { minWidth: Math.min(140, Math.max(...label.split(/\s+/).map((w) => w.length)) * 8.6 + 2) }, danger && { color: colors.danger }]}
+        numberOfLines={2}>
+        {label}
+      </Text>
       {value != null && <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">{value}</Text>}
       {onPress && <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />}
     </View>
@@ -382,7 +387,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     borderWidth: 1,
   },
-  buttonText: { fontFamily: fonts.semibold, flexShrink: 1, textAlign: 'center' },
+  buttonText: { fontFamily: fonts.semibold, letterSpacing: -0.3, flexShrink: 1, textAlign: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -397,7 +402,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   chipSelected: { backgroundColor: colors.gold, borderColor: colors.gold },
-  chipText: { fontFamily: fonts.medium, fontSize: 13, color: colors.text, flexShrink: 1 },
+  chipText: { fontFamily: fonts.medium, fontSize: 12, color: colors.text, flexShrink: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   segmented: {
     flexDirection: 'row',
@@ -409,7 +414,7 @@ export const styles = StyleSheet.create({
   },
   segment: { flex: 1, minWidth: 0, paddingHorizontal: 6, height: 36, borderRadius: radius.pill, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   segmentActive: { backgroundColor: colors.gold },
-  segmentText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.textMuted },
+  segmentText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textMuted },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -419,11 +424,11 @@ export const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   sectionTitle: { flex: 1, minWidth: 0 },
-  sectionAction: { fontFamily: fonts.semibold, fontSize: 13, color: colors.gold, flexShrink: 0 },
+  sectionAction: { fontFamily: fonts.semibold, fontSize: 12, color: colors.gold, flexShrink: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14, minHeight: 50 },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  rowLabel: { flex: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
-  rowValue: { flexShrink: 0, maxWidth: '52%', fontFamily: fonts.body, fontSize: 15, color: colors.textMuted, textAlign: 'right' },
+  rowLabel: { flex: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  rowValue: { flexShrink: 1, maxWidth: '50%', fontFamily: fonts.body, fontSize: 13, letterSpacing: -0.3, color: colors.textMuted, textAlign: 'right' },
   stat: {
     flex: 1,
     minWidth: 0,
@@ -440,5 +445,5 @@ export const styles = StyleSheet.create({
     width: 64, height: 64, borderRadius: 32, borderCurve: 'continuous', backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center',
   },
   banner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, borderCurve: 'continuous' },
-  bannerText: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  bannerText: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
 });

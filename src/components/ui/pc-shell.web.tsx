@@ -163,7 +163,7 @@ const css: Record<string, CSSProperties> = {
     boxSizing: 'border-box',
     background: 'radial-gradient(1200px 700px at 50% 40%, #1d1813 0%, #0b0a09 60%, #060505 100%)',
     overflow: 'hidden',
-    fontFamily: 'Manrope_500Medium, -apple-system, Segoe UI, sans-serif',
+    fontFamily: 'IBMPlexMono_500Medium, ui-monospace, Consolas, monospace',
   },
   glowA: {
     position: 'absolute', width: 620, height: 620, left: '50%', top: '50%', marginLeft: -560, marginTop: -420,
@@ -202,7 +202,7 @@ const css: Record<string, CSSProperties> = {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 30px 0 44px',
     background: '#0F0B08', color: '#F4EEE6', pointerEvents: 'none',
   },
-  time: { fontFamily: 'Manrope_600SemiBold, -apple-system, sans-serif', fontSize: 16, fontWeight: 600, letterSpacing: -0.2, width: 54 },
+  time: { fontFamily: 'SpaceGrotesk_600SemiBold, system-ui, -apple-system, sans-serif', fontSize: 16, fontWeight: 600, letterSpacing: -0.2, width: 54 },
   island: { width: 124, height: 36, borderRadius: 20, background: '#000', marginTop: -2 },
   icons: { display: 'flex', gap: 6, alignItems: 'center', width: 80, justifyContent: 'flex-end' },
   iframe: {
@@ -220,7 +220,7 @@ const css: Record<string, CSSProperties> = {
     WebkitBackdropFilter: 'blur(18px) saturate(180%)', border: '1px solid rgba(255,255,255,0.1)',
     color: '#F4EEE6', fontSize: 13,
   },
-  brand: { fontFamily: 'Fraunces_700Bold, Georgia, serif', color: '#E6BA6C', fontSize: 15 },
+  brand: { fontFamily: 'SpaceGrotesk_700Bold, system-ui, sans-serif', color: '#E6BA6C', fontSize: 15 },
   sep: { width: 1, height: 16, background: 'rgba(255,255,255,0.15)', margin: '0 6px' },
   tool: {
     font: 'inherit', color: '#F4EEE6', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)',

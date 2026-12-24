@@ -62,6 +62,6 @@ const styles = StyleSheet.create({
   },
   corner: { position: 'absolute', top: 8, right: 8, zIndex: 2 },
   hot: { borderColor: 'transparent' },
-  num: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 15 },
-  label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14 },
+  num: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15 },
+  label: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 14 },
 });

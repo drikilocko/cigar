@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 
 import { CardStepper, CigarCard } from '@/components/cigar-card';
+import { ConsumeSheet, showMoveUndo } from '@/components/cellar/consume-sheet';
 import { cigarImage } from '@/data/cigar-images';
 import { Chip, T, tap } from '@/components/ui';
 import { catalogById } from '@/data/catalog';
 import { money, shortDate } from '@/lib/format';
 import { DESKTOP_GUTTER, useIsDesktop, useSidebarWidth } from '@/lib/layout';
+import { fold } from '@/lib/text';
 import { daysResting, stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { CatalogCigar, CollectionItem, SmokeLog } from '@/types';
@@ -92,8 +93,9 @@ export function sortRows(rows: CigarRow[], sort: CigarSort, reverse: boolean): C
   });
 }
 
+/** Accent-insensitive: "padron" finds "Padrón" (nobody types accents on a phone). */
 export const matchRow = (r: CigarRow, q: string) =>
-  !q || `${r.item.brand} ${r.item.line} ${r.item.vitola} ${r.item.country} ${r.item.notes ?? ''}`.toLowerCase().includes(q);
+  !q || fold(`${r.item.brand} ${r.item.line} ${r.item.vitola} ${r.item.country} ${r.item.notes ?? ''}`).includes(fold(q.trim()));
 
 /**
  * Date sort → one group per purchase day ("22 déc. 2026"); other sorts → one untitled group.
@@ -116,7 +118,6 @@ export function groupRows(rows: CigarRow[], sort: CigarSort, by: 'day' | 'stock'
 
 export function useStockActions() {
   const updateLot = useStore((s) => s.updateLot);
-  const addLot = useStore((s) => s.addLot);
   /** Remove one cigar from the oldest non-empty lot (same rule as logging a tasting). */
   const decrement = useCallback(
     (item: CollectionItem) => {
@@ -125,14 +126,14 @@ export function useStockActions() {
     },
     [updateLot],
   );
-  /** Add one cigar to the newest lot (or create a lot if there is none). */
+  const restockOne = useStore((s) => s.restockOne);
+  /** "+" = a real purchase of 1: new lot dated today at the last unit price, recorded as a "+1" move (5 s undo). */
   const increment = useCallback(
     (item: CollectionItem) => {
-      const lot = [...item.lots].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt))[0];
-      if (lot) updateLot(item.id, lot.id, { quantity: lot.quantity + 1 });
-      else addLot(item.id, { quantity: 1, pricePaid: 0, purchasedAt: new Date().toISOString() });
+      const moveId = restockOne(item.id);
+      if (moveId) showMoveUndo(moveId, `+1 · ${item.brand} ${item.line} ajouté au stock`);
     },
-    [updateLot, addLot],
+    [restockOne],
   );
   return { decrement, increment };
 }
@@ -287,7 +288,7 @@ export function useGridWidth() {
 
 export function CigarList({ rows, sort, limit }: { rows: CigarRow[]; sort: CigarSort; limit: number }) {
   const currency = useStore((s) => s.settings.currency);
-  const { decrement, increment } = useStockActions();
+  const { increment } = useStockActions();
   const [consume, setConsume] = useState<CollectionItem | null>(null);
   const { gap, card, onLayout } = useGridWidth();
   const groups = groupRows(rows.slice(0, limit), sort, 'stock');
@@ -308,7 +309,7 @@ export function CigarList({ rows, sort, limit }: { rows: CigarRow[]; sort: Cigar
           </View>
         </View>
       ))}
-      <ConsumeSheet item={consume} onClose={() => setConsume(null)} onConsume={(it) => decrement(it)} />
+      <ConsumeSheet item={consume} onClose={() => setConsume(null)} />
     </View>
   );
 }
@@ -370,101 +371,9 @@ export const CigarRowCard = memo(function CigarRowCard({
   );
 });
 
-/* ---------------- "Qu'est-ce qui s'est passé ?" sheet ---------------- */
+/* ---------------- Stock exit sheet (moved to consume-sheet.tsx) ---------------- */
 
-const REASONS = [
-  { key: 'smoked', icon: 'flame', label: 'Dégusté', body: 'Retire 1 cigare et propose de noter la dégustation' },
-  { key: 'gift', icon: 'gift-outline', label: 'Offert ou partagé', body: 'Retire 1 cigare' },
-  { key: 'other', icon: 'ellipsis-horizontal', label: 'Autre', body: 'Abîmé, perdu… retire 1 cigare' },
-  { key: 'skip', icon: 'remove-circle-outline', label: 'Ignorer', body: 'Retire simplement 1 cigare' },
-] as const;
-
-export function ConsumeSheet({
-  item,
-  onClose,
-  onConsume,
-}: {
-  item: CollectionItem | null;
-  onClose: () => void;
-  onConsume: (item: CollectionItem) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [smoked, setSmoked] = useState<CollectionItem | null>(null);
-  const close = () => {
-    setSmoked(null);
-    onClose();
-  };
-  const visible = !!item || !!smoked;
-  const target = smoked ?? item;
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Fermer" />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
-        <View style={styles.grabber} />
-        {smoked ? (
-          <>
-            <T variant="h3" style={{ textAlign: 'center' }}>Bonne dégustation !</T>
-            <T variant="small" style={{ textAlign: 'center', marginTop: 4 }}>
-              1 {smoked.brand} retiré de votre cave. Notez-la maintenant pour vous en souvenir.
-            </T>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                tap();
-                const id = smoked.id;
-                close();
-                router.push({ pathname: '/log/new', params: { itemId: id, consumed: '1' } });
-              }}
-              style={({ pressed }) => [styles.primary, pressed && { opacity: 0.85 }]}>
-              <Ionicons name="create" size={18} color={colors.onGold} />
-              <Text style={styles.primaryText}>Noter la dégustation</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={close} style={styles.secondary}>
-              <Text style={styles.secondaryText}>Plus tard</Text>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <T variant="h3" style={{ textAlign: 'center' }}>Qu’est-ce qui s’est passé ?</T>
-            {target && (
-              <T variant="small" style={{ textAlign: 'center', marginTop: 4 }} numberOfLines={2}>
-                {target.brand} {target.line}
-              </T>
-            )}
-            <View style={{ marginTop: spacing.lg }}>
-              {REASONS.map((r, i) => (
-                <Pressable
-                  key={r.key}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    if (!item) return;
-                    tap();
-                    onConsume(item);
-                    if (r.key === 'smoked') {
-                      setSmoked(item);
-                      onClose();
-                    } else close();
-                  }}
-                  style={({ pressed }) => [styles.reason, i < REASONS.length - 1 && styles.reasonBorder, pressed && { opacity: 0.7 }]}>
-                  <View style={styles.reasonIcon}>
-                    <Ionicons name={r.icon} size={18} color={colors.gold} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.reasonLabel}>{r.label}</Text>
-                    <T variant="small">{r.body}</T>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable accessibilityRole="button" onPress={close} style={styles.secondary}>
-              <Text style={styles.secondaryText}>Annuler</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
-    </Modal>
-  );
-}
+export { ConsumeSheet } from './consume-sheet';
 
 const styles = StyleSheet.create({
   // paddingRight leaves room for the alert bubble that overhangs the bell's corner.
@@ -531,54 +440,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceHigh,
     flexShrink: 0,
   },
-  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 560,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
-    backgroundColor: colors.bgElevated,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 5,
-    borderRadius: 3, borderCurve: 'continuous',
-    backgroundColor: colors.borderStrong,
-    marginBottom: spacing.md,
-  },
-  reason: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  reasonBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  reasonIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19, borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.goldSoft,
-  },
-  reasonLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
-  primary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    height: 52,
-    marginTop: spacing.xl,
-    borderRadius: radius.pill, borderCurve: 'continuous',
-    backgroundColor: colors.gold,
-  },
-  primaryText: { fontFamily: fonts.bold, fontSize: 16, color: colors.onGold },
-  secondary: { alignItems: 'center', justifyContent: 'center', height: 48, marginTop: spacing.sm },
-  secondaryText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.textMuted },
 });
