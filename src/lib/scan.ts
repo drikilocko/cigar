@@ -42,12 +42,42 @@ export function scanApiBase(): string {
   return host ? `http://${host}:5055` : '';
 }
 
-/** Downscale to ≤1280 px JPEG before upload: fast on mobile data and well under the API image limit. */
+/** Scan upload size: small enough to send fast, still sharp enough to read a band. */
+export const SCAN_MAX = 768;
+
+/**
+ * Web: draw any image/video frame to ≤768 px, black & white, JPEG 0.6 (~40–80 KB).
+ * Grayscale is done by hand (ctx.filter is missing on older Safari).
+ */
+export function toScanJpeg(src: CanvasImageSource, w: number, h: number): { uri: string; base64: string } {
+  const scale = Math.min(1, SCAN_MAX / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * scale));
+  c.height = Math.max(1, Math.round(h * scale));
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+    d[i] = d[i + 1] = d[i + 2] = y;
+  }
+  ctx.putImageData(img, 0, 0);
+  const uri = c.toDataURL('image/jpeg', 0.6);
+  return { uri, base64: uri.split(',')[1] ?? '' };
+}
+
+/** Prepare a picked photo for the scan: web = ≤768 px B&W JPEG; native = ≤768 px JPEG. */
 export async function prepareImage(uri: string): Promise<{ base64: string; uri: string }> {
+  if (Platform.OS === 'web') {
+    const img = new window.Image();
+    img.src = uri;
+    await img.decode();
+    return toScanJpeg(img, img.naturalWidth, img.naturalHeight);
+  }
   const ctx = ImageManipulator.manipulate(uri);
-  ctx.resize({ width: 1280 });
-  const img = await ctx.renderAsync();
-  const out = await img.saveAsync({ compress: 0.75, format: SaveFormat.JPEG, base64: true });
+  ctx.resize({ width: SCAN_MAX });
+  const out = await (await ctx.renderAsync()).saveAsync({ compress: 0.6, format: SaveFormat.JPEG, base64: true });
   return { base64: out.base64 ?? '', uri: out.uri };
 }
 

@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { StyleSheet, View } from 'react-native';
 
 import { Button, T } from '@/components/ui';
+import { toScanJpeg } from '@/lib/scan';
 import { spacing } from '@/theme';
 
 /** Why the camera did not start, in words the user can act on. */
@@ -31,13 +32,7 @@ export const LiveCamera = forwardRef<LiveCameraHandle>(function LiveCamera(_, re
     capture: async () => {
       const v = videoRef.current;
       if (!v || !v.videoWidth) return null;
-      const scale = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
-      const c = document.createElement('canvas');
-      c.width = Math.round(v.videoWidth * scale);
-      c.height = Math.round(v.videoHeight * scale);
-      c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
-      const uri = c.toDataURL('image/jpeg', 0.8);
-      return { uri, base64: uri.split(',')[1] ?? '' };
+      return toScanJpeg(v, v.videoWidth, v.videoHeight);
     },
   }));
 

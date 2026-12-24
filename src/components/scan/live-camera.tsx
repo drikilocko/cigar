@@ -3,6 +3,7 @@ import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, T } from '@/components/ui';
+import { prepareImage } from '@/lib/scan';
 import { spacing } from '@/theme';
 
 export type LiveCameraHandle = { capture: () => Promise<{ uri: string; base64: string } | null> };
@@ -13,8 +14,10 @@ export const LiveCamera = forwardRef<LiveCameraHandle>(function LiveCamera(_, re
   const cam = useRef<CameraView>(null);
   useImperativeHandle(ref, () => ({
     capture: async () => {
-      const p = await cam.current?.takePictureAsync({ base64: true, quality: 0.7, skipProcessing: true });
-      return p?.base64 ? { uri: p.uri, base64: p.base64 } : null;
+      const p = await cam.current?.takePictureAsync({ quality: 0.8, skipProcessing: true });
+      if (!p?.uri) return null;
+      const small = await prepareImage(p.uri); // ≤768 px JPEG: fast upload
+      return { uri: p.uri, base64: small.base64 };
     },
   }));
   if (!perm) return <View style={StyleSheet.absoluteFill} />;

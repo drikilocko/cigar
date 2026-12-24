@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npx expo export -p web",
+  "outputDirectory": "dist",
+  "cleanUrls": true,
+  "functions": {
+    "api/scan.mjs": { "maxDuration": 60, "includeFiles": "src/data/catalog.ts" }
+  },
+  "rewrites": [
+    { "source": "/cigar/:id", "destination": "/cigar/[id]" },
+    { "source": "/guides/:slug", "destination": "/guides/[slug]" },
+    { "source": "/humidor/:id", "destination": "/humidor/[id]" },
+    { "source": "/item/:id", "destination": "/item/[id]" },
+    { "source": "/log/:id", "destination": "/log/[id]" }
+  ],
+  "headers": [
+    { "source": "/_expo/static/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/fonts/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/manifest.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}
