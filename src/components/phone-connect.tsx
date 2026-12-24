@@ -1,7 +1,6 @@
-import QRCode from 'qrcode';
 import { Stagger } from '@/components/ui/stagger';
 import { MotionModal } from '@/components/ui/motion-modal';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
@@ -30,13 +29,23 @@ function useLanUrls(open: boolean) {
 
 /** Crisp vector QR code (one path, quiet zone included). */
 function Qr({ text, size }: { text: string; size: number }) {
-  const { d, n } = useMemo(() => {
-    const q = QRCode.create(text, { errorCorrectionLevel: 'M' });
-    const m = q.modules;
-    let path = '';
-    for (let y = 0; y < m.size; y++) for (let x = 0; x < m.size; x++) if (m.get(x, y)) path += `M${x + 2} ${y + 2}h1v1h-1z`;
-    return { d: path, n: m.size + 4 };
+  // Perf: `qrcode` (~25 KB) is only fetched when this desktop-only sheet shows a code.
+  const [qr, setQr] = useState<{ d: string; n: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    import('qrcode').then(({ default: QRCode }) => {
+      if (!alive) return;
+      const m = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules;
+      let path = '';
+      for (let y = 0; y < m.size; y++) for (let x = 0; x < m.size; x++) if (m.get(x, y)) path += `M${x + 2} ${y + 2}h1v1h-1z`;
+      setQr({ d: path, n: m.size + 4 });
+    });
+    return () => {
+      alive = false;
+    };
   }, [text]);
+  if (!qr) return <View style={{ width: size, height: size, borderRadius: 12, backgroundColor: 'rgba(251,246,239,0.08)' }} />;
+  const { d, n } = qr;
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${n} ${n}`}>
       <Rect width={n} height={n} fill="#FBF6EF" />

@@ -252,7 +252,7 @@ function ValueCard({ value, count, grow }: { value: string; count: number; grow?
         router.navigate({ pathname: '/cigares', params: { view: 'cave' } });
       }}
       style={({ pressed }) => [styles.value, grow && { flexGrow: 1 }, compact && { padding: spacing.lg, minHeight: 168 }, pressed && styles.pressed]}>
-      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" cachePolicy="memory-disk" />
+      <Image source={AMBIENCE_IMAGES.portfolio} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" loading="eager" cachePolicy="memory-disk" />
       <LinearGradient
         colors={['rgba(8,6,4,0.08)', 'rgba(8,6,4,0.32)', 'rgba(8,6,4,0.94)']}
         locations={[0, 0.48, 1]}

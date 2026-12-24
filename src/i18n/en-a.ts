@@ -647,6 +647,8 @@ export const enA: Record<string, string> = {
   'Photo précédente': 'Previous photo',
   'Photo suivante': 'Next photo',
   'Photo principale': 'Main photo',
+  'Glissez une photo en première place pour en faire la principale': 'Drag a photo to the first spot to make it the main one',
+  'Glissez pour changer l’ordre': 'Drag to reorder',
   'Définir comme principale': 'Set as main',
   'Remplacer la photo': 'Replace photo',
   'Supprimer la photo': 'Delete photo',
@@ -700,5 +702,4 @@ export const enA: Record<string, string> = {
   '← RETOUR': '← BACK',
   'Photo et notes': 'Photo and notes',
   'Reprendre': 'Retake',
-  'Galerie': 'Gallery',
 };

@@ -704,7 +704,7 @@ const Feature = memo(function Feature() {
       }}
       style={({ pressed }) => [styles.feature, { height: h }, pressed && { opacity: 0.92, transform: [{ scale: 0.995 }] }]}>
       {photo ? (
-        <Image source={photo.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+        <Image source={photo.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} priority="high" loading="eager" />
       ) : (
         <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
       )}

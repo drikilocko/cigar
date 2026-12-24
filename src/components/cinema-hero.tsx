@@ -252,7 +252,7 @@ export function CinemaHero({
               style={[{ width: w || winW, height }, noSelect]}>
               {/* Touch handlers on an inner View: Pressable overrides its own onTouch* props. */}
               <View style={StyleSheet.absoluteFill} {...touchLongPress}>
-                <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} priority={n === i ? 'high' : 'low'} cachePolicy="memory-disk" />
+                <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} priority={n === i ? 'high' : 'low'} loading={n === i ? 'eager' : 'lazy'} cachePolicy="memory-disk" />
               </View>
             </Pressable>
             );
@@ -260,7 +260,7 @@ export function CinemaHero({
         </ScrollView>
       ) : (
         <>
-          <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" cachePolicy="memory-disk" />
+          <Image source={DEFAULT_CIGAR_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" loading="eager" cachePolicy="memory-disk" />
           <LinearGradient colors={[tint + '35', 'rgba(8,6,4,0.76)']} style={StyleSheet.absoluteFill} />
         </>
       )}

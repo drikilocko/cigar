@@ -69,6 +69,8 @@ export interface CatalogCover {
   main?: string;
   /** Licensed images (« lic:n ») the user chose to hide. */
   hidden?: string[];
+  /** Photo order chosen by drag & drop (keys; first = main). */
+  order?: string[];
 }
 
 export interface AppState {

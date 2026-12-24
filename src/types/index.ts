@@ -136,6 +136,8 @@ export interface CollectionItem {
   mainPhoto?: string;
   /** Licensed catalog images (« lic:n ») hidden on this cigar. */
   hiddenPhotos?: string[];
+  /** Photo order chosen by drag & drop (keys; first = main). */
+  photoOrder?: string[];
   lots: Lot[];
   restingSince: string; // aging clock start
   notes?: string;

@@ -10,8 +10,8 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useEffect, useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tap } from '@/components/ui';
@@ -25,6 +25,107 @@ import { getPhotos, type PhotoSource } from '@/lib/photos';
 import { colors, fonts, radius, spacing } from '@/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/**
+ * Thumbnails you can drag & drop: move one to the first place → it becomes the main photo
+ * (any other place = new order). Neighbours slide aside live while dragging. Tap = select,
+ * long-press = enlarge. The strip never scrolls (thumbs shrink to fit), so drags are unambiguous.
+ */
+function DragStrip({
+  images,
+  sel,
+  onSelect,
+  onEnlarge,
+  onReorder,
+}: {
+  images: PhotoGallery['images'];
+  sel: number;
+  onSelect: (n: number) => void;
+  onEnlarge: (n: number) => void;
+  onReorder: (keys: string[], to: number) => void;
+}) {
+  const t = useT();
+  const [rowW, setRowW] = useState(0);
+  const GAP = 8;
+  const size = Math.max(40, Math.min(64, rowW ? (rowW - GAP * (images.length - 1)) / images.length : 64));
+  const step = size + GAP;
+  const [drag, setDrag] = useState<{ from: number; dx: number } | null>(null);
+  const target = drag ? Math.max(0, Math.min(images.length - 1, Math.round(drag.from + drag.dx / step))) : -1;
+
+  const latest = useRef({ images, step, onReorder, onSelect });
+  latest.current = { images, step, onReorder, onSelect };
+  const responders = useMemo(
+    () =>
+      images.map((_, n) =>
+        PanResponder.create({
+          onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+          onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+          onPanResponderGrant: () => {
+            tap();
+            setDrag({ from: n, dx: 0 });
+          },
+          onPanResponderMove: (_e, g) => setDrag({ from: n, dx: g.dx }),
+          onPanResponderTerminationRequest: () => false,
+          onPanResponderRelease: (_e, g) => {
+            const { images: list, step: st, onReorder: done, onSelect: pick } = latest.current;
+            const to = Math.max(0, Math.min(list.length - 1, Math.round(n + g.dx / st)));
+            setDrag(null);
+            if (to === n) return pick(n);
+            const keys = list.map((x) => x.key);
+            const [moved] = keys.splice(n, 1);
+            keys.splice(to, 0, moved);
+            tap();
+            done(keys, to);
+          },
+          onPanResponderTerminate: () => setDrag(null),
+        }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [images.length],
+  );
+
+  return (
+    <View style={styles.dragRow} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
+      {images.map((im, n) => {
+        let shift = 0;
+        if (drag && n === drag.from) shift = drag.dx;
+        else if (drag && drag.from < target && n > drag.from && n <= target) shift = -step;
+        else if (drag && drag.from > target && n >= target && n < drag.from) shift = step;
+        const lifted = drag?.from === n;
+        return (
+          <View
+            key={im.key}
+            {...responders[n]?.panHandlers}
+            style={[
+              { width: size, height: size, zIndex: lifted ? 2 : 1, transform: [{ translateX: shift }, { scale: lifted ? 1.1 : 1 }] },
+              !lifted && Platform.OS === 'web' && ({ transitionProperty: 'transform', transitionDuration: '180ms', transitionTimingFunction: 'cubic-bezier(.2,.8,.2,1)' } as object),
+              lifted && styles.lifted,
+              Platform.OS === 'web' && ({ touchAction: 'none', cursor: lifted ? 'grabbing' : 'grab' } as object),
+            ]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={n === 0 ? t('Photo principale') : t('Photo {n} sur {total}', { n: n + 1, total: images.length })}
+              accessibilityState={{ selected: n === sel }}
+              accessibilityHint={t('Glissez pour changer l’ordre')}
+              onPress={() => onSelect(n)}
+              onLongPress={() => onEnlarge(n)}
+              style={[styles.thumb, { width: size, height: size }, (n === sel || lifted) && styles.thumbOn]}>
+              {/* pointerEvents none: stops the browser's native image drag from hijacking the gesture */}
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" />
+              </View>
+              {(drag ? n === target && !lifted ? false : n === 0 && !drag : n === 0) && (
+                <View style={styles.mainTag}>
+                  <Ionicons name="star" size={9} color={colors.onGold} />
+                </View>
+              )}
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 export function PhotoSheet({
   gallery,
@@ -102,28 +203,25 @@ export function PhotoSheet({
               </View>
 
               {images.length > 0 && (
-                <ScrollView key="strip" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-                  {images.map((im, n) => (
-                    <Pressable
-                      key={im.key}
-                      accessibilityRole="button"
-                      accessibilityLabel={n === 0 ? t('Photo principale') : t('Photo {n} sur {total}', { n: n + 1, total: images.length })}
-                      accessibilityState={{ selected: n === i }}
-                      onPress={() => select(n)}
-                      onLongPress={() => {
-                        close();
-                        onEnlarge(n);
-                      }}
-                      style={[styles.thumb, n === i && styles.thumbOn]}>
-                      <Image source={im.src} style={StyleSheet.absoluteFill} contentFit="cover" />
-                      {n === 0 && (
-                        <View style={styles.mainTag}>
-                          <Ionicons name="star" size={9} color={colors.onGold} />
-                        </View>
-                      )}
-                    </Pressable>
-                  ))}
-                </ScrollView>
+                <DragStrip
+                  key="strip"
+                  images={images}
+                  sel={i}
+                  onSelect={select}
+                  onEnlarge={(n) => {
+                    close();
+                    onEnlarge(n);
+                  }}
+                  onReorder={(keys, to) => {
+                    gallery.reorder(keys);
+                    select(to);
+                  }}
+                />
+              )}
+              {images.length > 1 && (
+                <Text key="hint" style={styles.hint}>
+                  {t('Glissez une photo en première place pour en faire la principale')}
+                </Text>
               )}
 
               {cur && (
@@ -259,6 +357,9 @@ const styles = StyleSheet.create({
   count: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted, letterSpacing: 1 },
   x: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(246,236,223,0.08)' },
   strip: { gap: 8, paddingVertical: 2 },
+  dragRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  lifted: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  hint: { fontFamily: fonts.body, fontSize: 11, lineHeight: 15, color: colors.textFaint },
   thumb: { width: 64, height: 64, borderRadius: 12, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', opacity: 0.6 },
   thumbOn: { borderColor: colors.gold, opacity: 1 },
   mainTag: { position: 'absolute', top: 4, left: 4, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },

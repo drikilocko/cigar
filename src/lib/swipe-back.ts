@@ -17,6 +17,8 @@ function ownsHorizontalDrag(el: Element | null): boolean {
   for (let n = el as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
     const tag = n.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || n.getAttribute('role') === 'slider') return true;
+    // Inside a pop-up (sheet, dialog): its own gestures (drag & drop, sliders…) never mean « back ».
+    if (n.getAttribute('aria-modal') === 'true' || n.getAttribute('role') === 'dialog') return true;
     if (n.scrollWidth > n.clientWidth + 4) {
       const ox = getComputedStyle(n).overflowX;
       if (ox === 'auto' || ox === 'scroll') return true;

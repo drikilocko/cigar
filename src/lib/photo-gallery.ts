@@ -40,6 +40,8 @@ export type PhotoGallery = {
   /** Replace a photo in place (a licensed one is hidden and the new photo takes its place). */
   replace: (key: string, uri: string) => void;
   makeMain: (key: string) => void;
+  /** New order from drag & drop (all visible keys; the first becomes the main photo). */
+  reorder: (keys: string[]) => void;
   /** Delete a user photo / hide a licensed one. Returns undo. */
   remove: (key: string) => () => void;
   showHidden: () => void;
@@ -60,6 +62,18 @@ function licensedOf(catalogId?: string): HeroImage[] {
 
 const userOf = (uris: string[]): HeroImage[] => uris.map((uri) => ({ key: uri, src: { uri }, mine: true }));
 
+/** Sort by a saved drag & drop order; photos not in it keep their place after the ordered ones. */
+function ordered(all: HeroImage[], order?: string[]) {
+  if (!order?.length) return all;
+  const pos = (k: string) => {
+    const i = order.indexOf(k);
+    return i < 0 ? order.length : i;
+  };
+  return all.map((x, i) => ({ x, i })).sort((a, b) => pos(a.x.key) - pos(b.x.key) || a.i - b.i).map((o) => o.x);
+}
+/** Saved order with `key` moved to the front (keeps drag & drop and « principale » consistent). */
+const toFront = (order: string[] | undefined, key: string) => (order?.length ? [key, ...order.filter((k) => k !== key)] : undefined);
+
 function mainFirst(all: HeroImage[], main?: string) {
   const m = (main && all.find((x) => x.key === main)) || all[0];
   return m ? [m, ...all.filter((x) => x !== m)] : [];
@@ -67,9 +81,9 @@ function mainFirst(all: HeroImage[], main?: string) {
 
 // ─── Catalog cigar ────────────────────────────────────────────────────────────
 
-function catalogImages(id: string, photos: string[], main?: string, hidden: string[] = NONE) {
+function catalogImages(id: string, photos: string[], main?: string, hidden: string[] = NONE, order?: string[]) {
   const lic = licensedOf(id).filter((x) => !hidden.includes(x.key));
-  return mainFirst([...lic, ...userOf(photos)], main);
+  return mainFirst(ordered([...lic, ...userOf(photos)], order), main);
 }
 
 export function useCatalogGallery(catalogId: string): PhotoGallery {
@@ -82,7 +96,7 @@ export function useCatalogGallery(catalogId: string): PhotoGallery {
       st().setCatalogPhotos(catalogId, x.photos);
       st().setCatalogCover(catalogId, { main: x.cover.main, hidden: x.cover.hidden });
     };
-    const images = catalogImages(catalogId, photos, cover?.main, cover?.hidden);
+    const images = catalogImages(catalogId, photos, cover?.main, cover?.hidden, cover?.order);
     const mainKey = images[0]?.key;
     return {
       images,
@@ -106,7 +120,8 @@ export function useCatalogGallery(catalogId: string): PhotoGallery {
           if (wasMain || cover?.main === key) st().setCatalogCover(catalogId, { main: uri });
         }
       },
-      makeMain: (key) => st().setCatalogCover(catalogId, { main: key }),
+      makeMain: (key) => st().setCatalogCover(catalogId, { main: key, order: toFront(cover?.order, key) }),
+      reorder: (keys) => st().setCatalogCover(catalogId, { main: keys[0], order: keys }),
       remove: (key) => {
         const before = snap();
         if (isLicensed(key)) st().setCatalogCover(catalogId, { hidden: [...(cover?.hidden ?? []), key], main: cover?.main === key ? undefined : cover?.main });
@@ -142,6 +157,7 @@ function itemImages(item: CollectionItem) {
   const lic = licensedOf(item.catalogId).filter((x) => !item.hiddenPhotos?.includes(x.key));
   const user = userOf([...(item.photoUri ? [item.photoUri] : []), ...(item.photos ?? [])]);
   // Own photos first (the cave is the user's), licensed main only when there is no photoUri.
+  if (item.photoOrder?.length) return ordered([...user, ...lic], item.photoOrder);
   return item.photoUri ? [...user, ...lic] : mainFirst([...lic, ...user], item.mainPhoto);
 }
 
@@ -154,7 +170,7 @@ export function useItemGallery(item: CollectionItem | undefined): PhotoGallery {
   const updateItem = useStore((s) => s.updateItem);
   return useMemo(() => {
     const noop = () => () => {};
-    if (!item) return { images: [], userPhotoCount: 0, hiddenCount: 0, add: () => {}, replace: () => {}, makeMain: () => {}, remove: noop, showHidden: () => {} };
+    if (!item) return { images: [], userPhotoCount: 0, hiddenCount: 0, add: () => {}, replace: () => {}, makeMain: () => {}, reorder: () => {}, remove: noop, showHidden: () => {} };
     const live = () => useStore.getState().items.find((i) => i.id === item.id) ?? item;
     const fields = (i: CollectionItem) => ({ photoUri: i.photoUri, photos: i.photos, mainPhoto: i.mainPhoto, hiddenPhotos: i.hiddenPhotos });
     const images = itemImages(item);
@@ -187,8 +203,21 @@ export function useItemGallery(item: CollectionItem | undefined): PhotoGallery {
         const i = live();
         const rest = (i.photos ?? []).filter((u) => u !== key);
         const others = i.photoUri && i.photoUri !== key ? [i.photoUri, ...rest] : rest;
-        if (isLicensed(key)) updateItem(i.id, { photoUri: undefined, photos: others, mainPhoto: key });
-        else updateItem(i.id, { photoUri: key, photos: others, mainPhoto: undefined });
+        const photoOrder = toFront(i.photoOrder, key);
+        if (isLicensed(key)) updateItem(i.id, { photoUri: undefined, photos: others, mainPhoto: key, photoOrder });
+        else updateItem(i.id, { photoUri: key, photos: others, mainPhoto: undefined, photoOrder });
+      },
+      reorder: (keys) => {
+        const i = live();
+        // User photos keep photoUri = first user photo in the new order (cards / exports use it).
+        const users = keys.filter((k) => !isLicensed(k));
+        const first = keys[0];
+        updateItem(i.id, {
+          photoUri: isLicensed(first) ? undefined : users[0],
+          photos: isLicensed(first) ? users : users.slice(1),
+          mainPhoto: isLicensed(first) ? first : undefined,
+          photoOrder: keys,
+        });
       },
       remove: (key) => {
         const i = live();

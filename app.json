@@ -47,7 +47,7 @@
       [
         "expo-router",
         {
-          "asyncRoutes": false
+          "asyncRoutes": { "web": "production", "default": false }
         }
       ],
       [
