@@ -1,3 +1,5 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { claudeJson, hasClaude } from './claude-core.mjs';
 /**
  * Cigar photo scan with Google Gemini, shared by the PC server (scripts/pc-server.mjs)
  * and the Vercel function (api/scan.mjs). The key (GEMINI_API_KEY) stays server-side.
@@ -23,12 +25,48 @@ function loadCatalog() {
     const re = /id: '([^']+)', brand: '([^']+)', line: '([^']+)', vitola: '([^']+)'/g;
     let m;
     while ((m = re.exec(src))) out.push({ id: m[1], name: `${m[2]} ${m[3]} (${m[4]})` });
+    let world = '';
+    try {
+      world = readFileSync(join(ROOT, 'src/data/catalog-world.ts'), 'utf8');
+    } catch {
+      try { world = readFileSync(join(process.cwd(), 'src/data/catalog-world.ts'), 'utf8'); } catch {}
+    }
+    for (const f of ['catalog-gen.ts']) {
+      try { world += '\n' + readFileSync(join(ROOT, 'src/data', f), 'utf8'); } catch {
+        try { world += '\n' + readFileSync(join(process.cwd(), 'src/data', f), 'utf8'); } catch {}
+      }
+    }
+    const seen = new Set(out.map((c) => c.id));
+    for (const raw of world.split('\n')) {
+      const f = raw.trim().split('|');
+      if (f.length !== 11) continue;
+      const id = `${f[0]} ${f[1]}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (!seen.has(id)) { seen.add(id); out.push({ id, name: `${f[0]} ${f[1]} (${f[2]})` }); }
+    }
     return out;
   } catch {
     return [];
   }
 }
 const CATALOG = loadCatalog();
+
+const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Match the AI answer to a catalogue id locally (no catalogue in the prompt = fewer tokens). */
+function matchCatalog(r) {
+  if (!r || typeof r !== 'object') return r;
+  const want = norm(`${r.brand} ${r.line}`);
+  if (!want) return r;
+  const words = new Set(want.split(' '));
+  let best = null, score = 0;
+  for (const c of CATALOG) {
+    const name = norm(c.name.replace(/\s*\([^)]*\)$/, ''));
+    if (name === want) return { ...r, catalogId: c.id };
+    const w = name.split(' ');
+    const hit = w.filter((x) => words.has(x)).length / Math.max(w.length, words.size);
+    if (hit > score) { score = hit; best = c; }
+  }
+  return { ...r, catalogId: best && score >= 0.75 ? best.id : '' };
+}
 
 /* ------------------------------------------------------------------ AI scan */
 
@@ -47,7 +85,7 @@ const SCHEMA = {
   properties: {
     identified: { type: 'boolean', description: 'true if a cigar (brand at least) is recognised' },
     confidence: { type: 'integer', description: '0-100' },
-    catalogId: { type: 'string', description: 'id from the catalog list if it is exactly that cigar, else ""' },
+    catalogId: { type: 'string', description: 'leave empty' },
     brand: { type: 'string' },
     line: { type: 'string' },
     vitola: { type: 'string', enum: [...VITOLAS, 'Autre'] },
@@ -75,9 +113,8 @@ Renvoie les caractéristiques typiques de ce cigare (origine, cape/sous-cape/tri
 Si la photo ne permet pas d'identifier la marque avec une confiance raisonnable, mets identified=false, donne ta meilleure hypothèse si tu en as une et explique dans "tips" comment refaire la photo (bague face à l'objectif, bonne lumière, net).
 N'invente pas de fausses précisions : laisse lengthIn/ringGauge à 0 si tu ne sais pas.
 Tout le texte est en français.
-
-Catalogue de l'app (renvoie catalogId uniquement si c'est exactement ce cigare, même format) :
-${CATALOG.map((c) => `- ${c.id}: ${c.name}`).join('\n')}`;
+Dans « line », mets le nom exact de la ligne et du format tel qu'imprimé (ex. « Behike 52 », « Serie D No. 4 »).
+Laisse catalogId vide.`;
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const GEMINI_URL = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -153,15 +190,30 @@ export async function scanCigar(image, mediaType, barcode = '') {
   for (const model of MODELS) {
     try {
       try {
-        return { status: 200, body: await callGemini(image, mediaType, true, model, ask) };
+        return { status: 200, body: matchCatalog(await callGemini(image, mediaType, true, model, ask)) };
       } catch (e) {
         // Older models reject responseJsonSchema: retry once with the schema in the prompt.
-        if (e instanceof ScanError && e.upstream === 400) return { status: 200, body: await callGemini(image, mediaType, false, model, ask) };
+        if (e instanceof ScanError && e.upstream === 400) return { status: 200, body: matchCatalog(await callGemini(image, mediaType, false, model, ask)) };
         throw e;
       }
     } catch (e) {
       last = e;
-      if (!(e instanceof ScanError && [404, 500, 503].includes(e.upstream))) throw e;
+      if (!(e instanceof ScanError && [404, 500, 503].includes(e.upstream))) break;
+    }
+  }
+  // Gemini indisponible (quota, clé absente, surcharge) : Claude prend le relais.
+  const geminiDown = last instanceof ScanError && (['rate_limited', 'no_key'].includes(last.code) || [404, 500, 503].includes(last.upstream));
+  if (geminiDown && hasClaude()) {
+    try {
+      const content = [
+        ...(image ? [{ type: 'image', source: { type: 'base64', media_type: mediaType, data: image } }] : []),
+        { type: 'text', text: ask },
+      ];
+      return { status: 200, body: matchCatalog(await claudeJson({ system: SYSTEM, content, schema: SCHEMA, maxTokens: 4000 })) };
+    } catch (e) {
+      if (e instanceof Anthropic.RateLimitError) throw new ScanError('rate_limited', 429);
+      if (e instanceof Anthropic.AuthenticationError) throw new ScanError('no_key', 503);
+      throw new ScanError('api', 502, String(e?.message ?? e).slice(0, 300));
     }
   }
   throw last;

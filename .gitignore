@@ -46,3 +46,4 @@ example
 
 # Vercel
 .vercel
+.gen-cache/

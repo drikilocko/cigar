@@ -15,16 +15,23 @@ import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, ty
 import { cigarImage } from '@/data/cigar-images';
 import { PriceBlock } from '@/components/scan/price-block';
 import { stockOf, useStore } from '@/store';
-import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
+import { colors, fonts, radius, spacing } from '@/theme';
+import { MoreToggle } from '@/components/more-toggle';
 import type { CollectionItem } from '@/types';
 import { ConsumeSheet } from '@/components/cellar/consume-sheet';
 import { openStockIn } from '@/components/cellar/stock-in-sheet';
 
 type Mode = 'photo' | 'code';
 
+let lastMode: Mode | undefined;
+
 export default function ScanScreen() {
   const { mode: initial } = useLocalSearchParams<{ mode?: string }>();
-  const [mode, setMode] = useState<Mode>(initial === 'code' ? 'code' : 'photo');
+  const [mode, setMode] = useState<Mode>(initial === 'code' ? 'code' : (lastMode ?? 'photo'));
+  const pickMode = (m: Mode) => {
+    lastMode = m;
+    setMode(m);
+  };
   return (
     <Screen header={<TopBar title="Scanner" />}>
       <Segmented<Mode>
@@ -33,7 +40,7 @@ export default function ScanScreen() {
           { key: 'code', label: 'Code-barres · QR' },
         ]}
         value={mode}
-        onChange={setMode}
+        onChange={pickMode}
       />
       {mode === 'photo' ? <AiScanScreen /> : <CodeMode />}
     </Screen>
@@ -148,12 +155,14 @@ function AiScanScreen() {
       <Viewfinder photo={photo} scanning={phase === 'scanning'} live={phase === 'idle'} camRef={cam} />
 
       {phase === 'idle' && (
-        <View style={{ gap: spacing.md }}>
-          <T variant="bodyMuted" style={{ textAlign: 'center' }}>
-            Cadrez la bague, bien éclairée.
-          </T>
-          <Button label="Prendre la photo" icon="camera" size="lg" onPress={shoot} />
-          <Button label="Importer une photo" icon="images" variant="secondary" onPress={() => run('library')} />
+        <View style={styles.shutterRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Importer une photo" hitSlop={10} onPress={() => run('library')} style={({ pressed }) => [styles.sideBtn, pressed && { opacity: 0.7 }]}>
+            <Ionicons name="images" size={22} color={colors.text} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Prendre la photo" onPress={shoot} style={({ pressed }) => [styles.shutter, pressed && { transform: [{ scale: 0.92 }] }]}>
+            <View style={styles.shutterInner} />
+          </Pressable>
+          <View style={styles.sideBtn} />
         </View>
       )}
 
@@ -268,6 +277,7 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
   const catImg = cigarImage(cat?.id);
   // Default picture: the catalogue photo when known, else the user's own scan photo.
   const [pick, setPick] = useState<'catalog' | 'mine'>(catImg ? 'catalog' : 'mine');
+  const [more, setMore] = useState(false);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
   const addHref: Href = owned && cat
@@ -298,7 +308,7 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
     ['Format', r.vitola],
     ['Dimensions', r.lengthIn > 0 && r.ringGauge > 0 ? sizeLabel(r.lengthIn, r.ringGauge) : '—'],
     ['Origine', r.country || '—'],
-    ['Cape', r.wrapper || '—'],
+    ['Cape', [r.wrapper, r.wrapperShade].filter(Boolean).join(' · ') || '—'],
     ['Sous-cape', r.binder || '—'],
     ['Tripe', r.filler || '—'],
     ['Force', r.strength],
@@ -315,16 +325,7 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
       )}
 
       <Card>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm }}>
-          <Chip label={`Confiance ${Math.max(0, Math.min(100, r.confidence))} %`} icon="sparkles" selected={!low} />
-          {cat && <Chip label="Dans le catalogue" icon="checkmark-circle" />}
-        </View>
         <T variant="h2">{name}</T>
-        <View style={styles.chips}>
-          <Chip label={r.strength} />
-          <Chip label={r.wrapperShade} color={wrapperColors[r.wrapperShade]} />
-          {!!r.country && <Chip label={r.country} />}
-        </View>
         {!owned && (catImg || photo) && (
           <>
             <View style={styles.photoPick}>
@@ -392,6 +393,9 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
         )}
       </View>
 
+      <Button label="Scanner un autre cigare" icon="scan" variant="ghost" onPress={onRetry} />
+      <MoreToggle open={more} onToggle={() => setMore((o) => !o)} />
+      {more && (<>
       <Card>
         <T variant="caption" style={{ marginBottom: spacing.sm }}>Caractéristiques</T>
         {specs.map(([k, v], i) => (
@@ -422,8 +426,7 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
           )}
         </Card>
       )}
-
-      <Button label="Scanner un autre cigare" icon="scan" variant="ghost" onPress={onRetry} />
+      </>)}
       <T variant="small" style={{ textAlign: 'center', color: colors.textFaint }}>
         Résultat généré par IA : vérifiez avant d'ajouter.
       </T>
@@ -480,5 +483,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
+  shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl },
+  sideBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  shutterInner: { width: 58, height: 58, borderRadius: 29, backgroundColor: colors.gold },
 });
 

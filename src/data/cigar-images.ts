@@ -7,6 +7,8 @@
  * `gallery` = up to 2 secondary photos (same rules, same credit fields).
  * Photos are cigar-only (no hands). Cigars without a licensed photo use a lifestyle fallback.
  */
+import { CIGAR_IMAGE_LINKS } from './cigar-image-links';
+
 export type CigarImageCredit = {
   kind: 'exact' | 'brand';
   license: string;
@@ -14,10 +16,13 @@ export type CigarImageCredit = {
   sourceUrl: string;
 };
 
-export type CigarGalleryImage = CigarImageCredit & { src: number };
+/** Local asset (require) or a link to a real photo (Wikimedia Commons). */
+export type CigarImageSource = number | { uri: string };
+
+export type CigarGalleryImage = CigarImageCredit & { src: CigarImageSource };
 
 export type CigarImage = CigarImageCredit & {
-  src: number;
+  src: CigarImageSource;
   /** Secondary photos (max 2), shown after the main one. */
   gallery?: CigarGalleryImage[];
 };
@@ -98,7 +103,13 @@ export const CIGAR_IMAGES: Record<string, CigarImage> = {
   },
 };
 
-export const cigarImage = (catalogId?: string) => (catalogId ? CIGAR_IMAGES[catalogId] : undefined);
+export const cigarImage = (catalogId?: string): CigarImage | undefined => {
+  if (!catalogId) return undefined;
+  const local = CIGAR_IMAGES[catalogId];
+  if (local) return local;
+  const link = CIGAR_IMAGE_LINKS[catalogId];
+  return link ? { src: { uri: link.url }, kind: 'exact', license: link.license, author: link.author, sourceUrl: link.sourceUrl } : undefined;
+};
 
 /** Main photo followed by its secondary photos (gallery), in display order. */
 export const cigarImages = (catalogId?: string): CigarGalleryImage[] => {

@@ -228,6 +228,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Sur ce PC      http://localhost:${PORT}`);
   if (lan) console.log(`  Sur le réseau  http://${lan}:${PORT}   (téléphone sur le même Wi-Fi)`);
   console.log(`  Scan IA        ${hasKey ? 'activé' : 'clé absente : ajoutez GEMINI_API_KEY dans vitola/.env'}`);
+  console.log(`  Relais Claude  ${process.env.ANTHROPIC_API_KEY ? 'activé' : 'clé absente : ajoutez ANTHROPIC_API_KEY dans vitola/.env'}`);
   console.log(`  Assistant IA   ${process.env.OPENAI_API_KEY ? 'activé' : 'clé absente : ajoutez OPENAI_API_KEY dans vitola/.env'}\n`);
   if (OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "http://localhost:${PORT}"` : process.platform === 'darwin' ? `open http://localhost:${PORT}` : `xdg-open http://localhost:${PORT}`;
