@@ -38,7 +38,7 @@ export function matchText(lines: string[]): { cigar: CatalogCigar; score: number
   return best && { cigar: best.cigar, score: best.score };
 }
 
-function toResult(c: CatalogCigar, score: number): ScanResult {
+export function toResult(c: CatalogCigar, score: number): ScanResult {
   return {
     identified: true,
     confidence: Math.round((0.6 + 0.35 * score) * 100) / 100,
@@ -70,4 +70,14 @@ export async function scanByText(uri: string, extra: string[] = [], timeoutMs = 
   // `extra`: e.g. the text of a QR code (often a URL with the brand / line in it).
   const m = matchText([...extra, ...lines]);
   return m && toResult(m.cigar, m.score);
+}
+
+/** A product known only by its name (e.g. from a box barcode): the rest is left to fill in. */
+export function resultFromName(brand: string, title: string): ScanResult {
+  const line = brand && title.toLowerCase().startsWith(brand.toLowerCase()) ? title.slice(brand.length).trim() : title;
+  return {
+    identified: true, confidence: 0.7, catalogId: '', brand, line, vitola: 'Autre', lengthIn: 0, ringGauge: 0,
+    country: '', wrapper: '', wrapperShade: 'Colorado', binder: '', filler: '', strength: 'Moyenne',
+    flavors: [], pairings: [], priceEstimate: 0, priceBox: 0, boxCount: 0, description: '', tips: '',
+  };
 }

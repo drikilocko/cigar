@@ -11,7 +11,8 @@ import { CodeResult } from '@/components/scan/code-mode';
 import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scanner';
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
-import { scanByText } from '@/lib/text-match';
+import { matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
+import { lookupProduct } from '@/lib/upc';
 import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
@@ -77,6 +78,8 @@ function AiScanScreen() {
   const [code, setCode] = useState<{ raw: string; snapshot: string | null }>();
   /** Barcode read with this scan: saved on the cigar when it is added (next scan is instant). */
   const [scanCode, setScanCode] = useState<string>();
+  /** Shop photo of the product found from its barcode (suggestion). */
+  const [productImage, setProductImage] = useState<string>();
   const phaseRef = useRef(phase);
   useEffect(() => {
     phaseRef.current = phase;
@@ -141,6 +144,7 @@ function AiScanScreen() {
   };
 
   const analyze = async (uri: string, ready?: string, codeText?: string) => {
+    setProductImage(undefined);
     setPhoto(uri);
     setResult(undefined);
     setError(undefined);
@@ -155,6 +159,17 @@ function AiScanScreen() {
       if (ctrl.signal.aborted) return;
       if (local) {
         setResult(local);
+        setPhase('result');
+        return;
+      }
+      // 1b. Box barcode: product database (name + shop photo), then our catalogue for the details.
+      const parsed = codeText ? parseCode(codeText) : undefined;
+      const product = parsed?.kind === 'code' ? await lookupProduct(parsed.value, ctrl.signal) : undefined;
+      if (ctrl.signal.aborted) return;
+      if (product) {
+        const m = matchText([product.brand, product.title]);
+        setProductImage(product.image || undefined);
+        setResult(m ? toResult(m.cigar, m.score) : resultFromName(product.brand, product.title));
         setPhase('result');
         return;
       }
@@ -189,6 +204,7 @@ function AiScanScreen() {
     setError(undefined);
     setCode(undefined);
     setScanCode(undefined);
+    setProductImage(undefined);
   };
 
   return (
@@ -239,7 +255,7 @@ function AiScanScreen() {
 
       {phase === 'code' && code && <CodeResult raw={code.raw} snapshot={code.snapshot} onRestart={reset} />}
 
-      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} barcode={scanCode} onRetry={reset} />}
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} barcode={scanCode} onRetry={reset} />}
     </View>
   );
 }
@@ -362,7 +378,7 @@ function PhotoChoice({ source, label, selected, onPress }: { source: number | { 
   );
 }
 
-function ResultSheet({ r: scanned, currency, photo, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; barcode?: string; onRetry: () => void }) {
+function ResultSheet({ r: scanned, currency, photo, productImage, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; barcode?: string; onRetry: () => void }) {
   // Tap any value to correct it right here (pop-up, Annuler / Valider): no edit mode.
   const [fix, setFix] = useState<Partial<ScanResult> & { unitPrice?: number }>({});
   const [editOpen, setEditOpen] = useState(false);
@@ -385,7 +401,7 @@ function ResultSheet({ r: scanned, currency, photo, barcode, onRetry }: { r: Sca
   const price = fix.unitPrice !== undefined ? { ...auto, unit: fix.unitPrice, box: auto.count ? fix.unitPrice * auto.count : 0 } : auto;
   const catImg = cigarImage(cat?.id);
   // Default picture: the catalogue photo when known, else the user's own scan photo.
-  const [pick, setPick] = useState<'catalog' | 'mine'>(catImg ? 'catalog' : 'mine');
+  const [pick, setPick] = useState<'catalog' | 'product' | 'mine'>(catImg ? 'catalog' : productImage ? 'product' : 'mine');
   const [more, setMore] = useState(false);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
@@ -439,10 +455,11 @@ function ResultSheet({ r: scanned, currency, photo, barcode, onRetry }: { r: Sca
           <T variant="h2" style={{ flexShrink: 1 }}>{name}</T>
           <Ionicons name="pencil" size={15} color={colors.textFaint} />
         </Pressable>
-        {!owned && (catImg || photo) && (
+        {!owned && (catImg || productImage || photo) && (
           <>
             <View style={styles.photoPick}>
               {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
+              {productImage && <PhotoChoice source={{ uri: productImage }} label="Photo du produit" selected={pick === 'product'} onPress={() => setPick('product')} />}
               {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
             </View>
           </>
@@ -488,7 +505,7 @@ function ResultSheet({ r: scanned, currency, photo, barcode, onRetry }: { r: Sca
               size="lg"
               onPress={() => {
                 if (cat && pick === 'catalog' && !barcode) return openStockIn({ catalogId: cat.id });
-                setPendingPhoto(photo);
+                setPendingPhoto(pick === 'mine' ? photo : pick === 'product' ? productImage : undefined);
                 router.push(addHref);
               }}
             />

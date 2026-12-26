@@ -785,4 +785,5 @@ export const enA: Record<string, string> = {
   'Cigare non reconnu': 'Cigar not recognised',
   'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.': 'Move closer to the band or box, in good light, or add it by hand.',
   'Ajouter à la main': 'Add by hand',
+  'Photo du produit': 'Product photo',
 };
