@@ -791,4 +791,7 @@ export const enA: Record<string, string> = {
   '{x} : indisponible': '{x}: unavailable',
   'Ouvrir le lien du QR': 'Open the QR link',
   'Photo : {x}': 'Photo: {x}',
+  'Ce n’est pas un cigare': 'This is not a cigar',
+  'Ce code-barres correspond à un autre produit (cigarettes, tabac…). Scannez la boîte ou la bague d’un cigare.': 'This barcode is another product (cigarettes, tobacco…). Scan a cigar box or band.',
+  Rescanner: 'Rescan',
 };

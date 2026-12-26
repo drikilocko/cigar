@@ -3,8 +3,9 @@ import { openCigar } from '@/components/discover';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components/ui';
 import { CodeResult } from '@/components/scan/code-mode';
@@ -12,7 +13,7 @@ import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scan
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
 import { findBrand, matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
-import { findPhoto, lookupProduct, previewLink, productToResult } from '@/lib/upc';
+import { findPhoto, isNotCigar, lookupProduct, previewLink, productToResult } from '@/lib/upc';
 import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
@@ -28,11 +29,58 @@ import { ConsumeSheet } from '@/components/cellar/consume-sheet';
 import { openStockIn } from '@/components/cellar/stock-in-sheet';
 
 /** One scanner: codes (barcode / QR) are read live; the shutter reads the band (text, then AI). */
+/**
+ * Sticky « Ajouter » + « Rescanner » bar: shown while the result's own buttons are off screen,
+ * hidden as soon as they scroll into view (no doubled buttons).
+ */
+type DockActions = { primary: () => void; rescan: () => void };
+const DockCtx = createContext<{
+  subscribe: (f: () => void) => () => void;
+  show: (label: string | null) => void;
+  actions: React.MutableRefObject<DockActions | null>;
+} | null>(null);
+
 export default function ScanScreen() {
+  const listeners = useRef(new Set<() => void>());
+  const actions = useRef<DockActions | null>(null);
+  const [dock, setDock] = useState<string | null>(null);
+  const ctx = useMemo(
+    () => ({
+      subscribe: (f: () => void) => {
+        listeners.current.add(f);
+        return () => {
+          listeners.current.delete(f);
+        };
+      },
+      show: (label: string | null) => setDock(label),
+      actions,
+    }),
+    [],
+  );
   return (
-    <Screen header={<TopBar title="Scanner" />}>
-      <AiScanScreen />
-    </Screen>
+    <DockCtx.Provider value={ctx}>
+      <Screen
+        header={<TopBar title="Scanner" />}
+        onScroll={() => listeners.current.forEach((f) => f())}
+        scrollEventThrottle={100}
+        overlay={dock ? <StickyDock label={dock} onAdd={() => actions.current?.primary()} onRescan={() => actions.current?.rescan()} /> : null}>
+        <AiScanScreen />
+      </Screen>
+    </DockCtx.Provider>
+  );
+}
+
+function StickyDock({ label, onAdd, onRescan }: { label: string; onAdd: () => void; onRescan: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.dock, { paddingBottom: insets.bottom + spacing.md }]}>
+      <View style={styles.half}>
+        <Button label={label} icon="add-circle" onPress={onAdd} />
+      </View>
+      <View style={styles.half}>
+        <Button label="Rescanner" icon="scan" variant="secondary" onPress={onRescan} />
+      </View>
+    </View>
   );
 }
 
@@ -43,7 +91,8 @@ type Phase = 'idle' | 'scanning' | 'result' | 'error' | 'code';
 type Source = 'camera' | 'library';
 
 /** Messages for the user; `dev` (setup hints) stays folded under "Détails techniques". */
-const ERRORS: Record<ScanError | 'not_found', { title: string; body: string; dev?: string }> = {
+const ERRORS: Record<ScanError | 'not_found' | 'not_cigar', { title: string; body: string; dev?: string }> = {
+  not_cigar: { title: 'Ce n’est pas un cigare', body: 'Ce code-barres correspond à un autre produit (cigarettes, tabac…). Scannez la boîte ou la bague d’un cigare.' },
   not_found: { title: 'Cigare non reconnu', body: 'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.' },
   no_key: {
     title: 'Scan indisponible',
@@ -70,7 +119,7 @@ function AiScanScreen() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [photo, setPhoto] = useState<string>();
   const [result, setResult] = useState<ScanResult>();
-  const [error, setError] = useState<ScanError | 'not_found'>();
+  const [error, setError] = useState<ScanError | 'not_found' | 'not_cigar'>();
   const [source, setSource] = useState<Source>('camera');
   const [devOpen, setDevOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -165,15 +214,17 @@ function AiScanScreen() {
         setPhotoCredit(undefined);
         setResult(r);
         setPhase('result');
-        // No product photo (or no catalogue photo): look one up by name; it appears when it arrives.
-        if (!image && !cigarImage(r.catalogId)) {
+        if (cigarImage(r.catalogId)) return;
+        // No product photo, or a dead shop link: look one up by name; it appears when it arrives.
+        const lookup = () =>
           findPhoto(r.brand, r.line, ctrl.signal).then((f) => {
             if (!f || ctrl.signal.aborted) return;
             void Image.prefetch(f.image);
             setProductImage(f.image);
             setPhotoCredit(f.credit);
           });
-        }
+        if (!image) void lookup();
+        else Image.prefetch(image).then((ok) => { if (!ok) void lookup(); }).catch(() => void lookup());
       };
       // Code lookups start at once (no waiting for the text reading); photos are fetched as soon as known.
       const productP = code && !isUrl ? lookupProduct(code, ctrl.signal) : Promise.resolve(undefined);
@@ -188,6 +239,11 @@ function AiScanScreen() {
         // 2. Box barcode: product database (name + shop photo), then our catalogue for the details.
         const product = await productP;
         if (ctrl.signal.aborted) return;
+        if (product && isNotCigar(product.title)) {
+          setError('not_cigar');
+          setPhase('error');
+          return;
+        }
         if (product) {
           const m = matchText([product.brand, product.title]);
           return done(m ? toResult(m.cigar, m.score) : productToResult(product), product.image);
@@ -491,6 +547,36 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, b
     ['Force', r.strength],
   ];
 
+  const addNew = () => {
+    if (cat && pick === 'catalog' && !barcode) return openStockIn({ catalogId: cat.id });
+    setPendingPhoto(pick === 'mine' ? photo : pick === 'product' ? productImage : undefined);
+    router.push(addHref);
+  };
+  const primary = owned ? { label: 'Restocker', run: () => openStockIn({ item: owned }) } : { label: 'Ajouter', run: addNew };
+
+  // Sticky dock: on while the action buttons below are off screen.
+  const dockCtx = useContext(DockCtx);
+  const actionsRef = useRef<React.ComponentRef<typeof View>>(null);
+  const { height: winH } = useWindowDimensions();
+  useEffect(() => {
+    if (dockCtx) dockCtx.actions.current = { primary: primary.run, rescan: onRetry };
+  });
+  useEffect(() => {
+    if (!dockCtx) return;
+    const check = () =>
+      actionsRef.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        const onScreen = h > 0 && y < winH - 80 && y + h > 80;
+        dockCtx.show(onScreen ? null : primary.label);
+      });
+    const off = dockCtx.subscribe(check);
+    const t = setTimeout(check, 450);
+    return () => {
+      off();
+      clearTimeout(t);
+      dockCtx.show(null);
+    };
+  }, [dockCtx, winH, primary.label]);
+
   return (
     <View style={{ gap: spacing.lg }}>
       {low && (
@@ -522,7 +608,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, b
         {!!r.description && <T variant="bodyMuted" style={{ marginTop: spacing.md }}>{r.description}</T>}
       </Card>
 
-      <View style={{ gap: spacing.sm }}>
+      <View ref={actionsRef} style={{ gap: spacing.sm }}>
         {owned && stockOf(owned) > 0 ? (
           <>
             <Button label={`Fumer (${ownedCount} en cave)`} icon="flame" size="lg" onPress={() => setSmoke(owned)} />
@@ -555,11 +641,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, b
               label="Ajouter à ma cave"
               icon="add-circle"
               size="lg"
-              onPress={() => {
-                if (cat && pick === 'catalog' && !barcode) return openStockIn({ catalogId: cat.id });
-                setPendingPhoto(pick === 'mine' ? photo : pick === 'product' ? productImage : undefined);
-                router.push(addHref);
-              }}
+              onPress={addNew}
             />
             <View style={styles.actionsRow}>
               <View style={styles.half}>
@@ -670,6 +752,11 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   editable: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
+  dock: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: spacing.sm,
+    paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: 'rgba(0,0,0,0.82)',
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border,
+  },
   liveHint: { position: 'absolute', left: 0, right: 0, bottom: spacing.md, alignItems: 'center' },
   liveHintText: { fontFamily: fonts.medium, fontSize: 12.5, color: '#fff', backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: 'hidden' },
   shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl },

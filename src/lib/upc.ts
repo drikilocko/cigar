@@ -51,3 +51,10 @@ export async function findPhoto(brand: string, line: string, signal?: AbortSigna
     clearTimeout(timer);
   }
 }
+
+/** Cigarettes, rolling tobacco, vapes…: a barcode we must not show as a cigar. */
+export function isNotCigar(title: string): boolean {
+  const t = title.toLowerCase();
+  if (/\bcigar(?:s|e|es|illos?|illo)?\b/.test(t)) return false;
+  return /cigarett|\btabac\b|rolling tobacco|\bvape|e-?liquid|snus|nicotine pouch|\bhookah|shisha/.test(t);
+}
