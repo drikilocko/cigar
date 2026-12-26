@@ -86,8 +86,8 @@ function StickyDock({ label, onAdd, onRescan }: { label: string; onAdd: () => vo
   );
 }
 
-/** AI fallback (Gemini) after the on-device reading. Off for now: ML Kit / on-device only. */
-const SCAN_AI = false;
+/** AI (Gemini) reads the photo when the on-device reading and the codes found nothing. */
+const SCAN_AI = true;
 
 type Phase = 'idle' | 'scanning' | 'result' | 'error' | 'code';
 type Source = 'camera' | 'library';
@@ -278,22 +278,21 @@ function AiScanScreen() {
         const name = (page.title || page.heading).split(/\s[|–-]\s/)[0].replace(/\bcigars?\b/gi, '').trim();
         return done({ ...resultFromName(brand, name), confidence: 40, description: page.description, tips: `Lu sur ${page.site} : touchez le nom pour le corriger.` }, page.image);
       }
-      // 2. Not readable or not in the catalogue: ask the AI (switched off for now: on-device only).
-      if (!SCAN_AI) {
+      // 5. Nothing found on the device or from the code: the AI reads the photo (band, box, label).
+      const notFound = () => {
         setError(isUrl ? 'qr_unknown' : 'not_found');
         setPhase('error');
-        return;
-      }
+      };
+      if (!SCAN_AI) return notFound();
       const base64 = ready ?? (await prepareImage(uri)).base64;
-      const r = await scanCigar(base64, ctrl.signal, codeText ? parseCode(codeText).kind === 'code' ? codeText : undefined : undefined);
+      const r = await scanCigar(base64, ctrl.signal, code && !isUrl ? code : undefined);
       if (ctrl.signal.aborted) return;
-      if (r.ok) {
-        setResult(r.result);
-        setPhase('result');
-      } else {
-        setError(r.error);
-        setPhase('error');
-      }
+      if (r.ok && r.result.identified && r.result.brand) return done(r.result);
+      // AI unavailable (quota, no key, offline) or not sure: same clear message as without AI.
+      if (!r.ok && r.error !== 'too_large' && r.error !== 'refused') return notFound();
+      if (r.ok) return notFound();
+      setError(r.error);
+      setPhase('error');
     } catch {
       if (ctrl.signal.aborted) return;
       setError('failed');
