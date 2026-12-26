@@ -1,28 +1,63 @@
 /**
- * MVP test: photo + price of a cigar from The House of Cigars' public product search.
- * Only called during a scan (one query per cigar, cached). Turn off with SHOP_SEARCH=off.
+ * MVP test: photo + price of a cigar from public cigar-shop product searches (WooCommerce
+ * Store API), queried in parallel. Only called during a scan, one query per cigar, cached.
+ * Turn off with SHOP_SEARCH=off.
  */
-const BASE = 'https://www.thehouseofcigars.co.uk/wp-json/wc/store/v1/products';
-const GBP_TO_EUR = 1.17;
+const SHOPS = [
+  { name: 'The House of Cigars', base: 'https://www.thehouseofcigars.co.uk', toEur: 1 / 0.85 }, // GBP
+  { name: 'Cigars Daily', base: 'https://cigarsdaily.com', toEur: 1 / 1.08 }, // USD
+];
 const cache = new Map();
 
-const GENERIC = new Set(['de', 'la', 'el', 'y', 'the', 'no', 'and', 'del', 'cigar', 'cigars', 'cigare', 'cigares', 'single']);
+const GENERIC = new Set(['de', 'la', 'el', 'y', 'the', 'no', 'and', 'del', 'cigar', 'cigars', 'cigare', 'cigares', 'single', 'natural', 'maduro']);
+const decode = (s) => String(s ?? '').replace(/&#215;/g, 'x').replace(/&#8211;/g, '–').replace(/&#8217;/g, '’').replace(/&amp;/g, '&').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n));
 const words = (s) =>
-  String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&#?\w+;/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !GENERIC.has(w));
+  decode(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !GENERIC.has(w));
+const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const MULTI = /sampler|selection|gift|collection|pack|box of|tin of|\b\d+\s*cigars\b/i;
-const decode = (s) => String(s ?? '').replace(/&#8211;/g, '–').replace(/&#8217;/g, '’').replace(/&amp;/g, '&').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n));
 
-async function search(q) {
-  const res = await fetch(`${BASE}?${new URLSearchParams({ search: q, per_page: '20' })}`, {
+async function search(shop, q) {
+  const res = await fetch(`${shop.base}/wp-json/wc/store/v1/products?${new URLSearchParams({ search: q, per_page: '20' })}`, {
     headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (SeaCave MVP)' },
-    signal: AbortSignal.timeout(3500),
+    signal: AbortSignal.timeout(2500),
   });
   if (!res.ok) return [];
   const j = await res.json().catch(() => []);
   return Array.isArray(j) ? j : [];
 }
 
-/** { found, image, name, url, priceEur, sameModel } or { found: false }. */
+const money = (p, key) => {
+  const v = +(key ? p.prices?.price_range?.[key] : p.prices?.price) || 0;
+  return v / 10 ** (p.prices?.currency_minor_unit ?? 2);
+};
+
+async function searchShop(shop, brand, line, b, l) {
+  const has = (p) => { const t = new Set(words(p.name)); return b.every((w) => t.has(w)); };
+  const ofBrand = (list) => list.filter((p) => p.images?.[0]?.src && has(p));
+  const firstLine = fold(line).split(' ').filter((w) => !GENERIC.has(w.toLowerCase())).slice(0, 2).join(' ');
+  // The search is literal ("joya de nicaragua", not "joya nicaragua"): send the real words.
+  let list = ofBrand(await search(shop, `${fold(brand)} ${firstLine}`.trim()));
+  if (!list.length && l.length) list = ofBrand(await search(shop, fold(brand)));
+  return list.map((p) => {
+    const t = new Set(words(p.name));
+    const hits = l.filter((w) => t.has(w)).length;
+    const unit = money(p, p.prices?.price_range ? 'min_amount' : undefined);
+    const max = p.prices?.price_range ? money(p, 'max_amount') : 0;
+    return {
+      score: hits * 2 - (MULTI.test(decode(p.name)) ? 1 : 0),
+      sameModel: l.length === 0 || hits >= Math.ceil(l.length / 2),
+      image: p.images[0].thumbnail || p.images[0].src,
+      name: decode(p.name),
+      url: p.permalink,
+      shop: shop.name,
+      // Single cigar price; a variable product's top price is its box.
+      priceEur: Math.round(unit * shop.toEur * 100) / 100 || undefined,
+      priceBoxEur: max > unit * 3 ? Math.round(max * shop.toEur * 100) / 100 : undefined,
+    };
+  });
+}
+
+/** Best shop match: { found, image, name, url, shop, priceEur, priceBoxEur, sameModel } or { found: false }. */
 export async function shopPhoto(brand, line) {
   if (String(process.env.SHOP_SEARCH ?? '').toLowerCase() === 'off') return { found: false };
   const b = words(brand);
@@ -30,34 +65,9 @@ export async function shopPhoto(brand, line) {
   if (!b.length) return { found: false };
   const key = [...b, ...l].join(' ');
   if (cache.has(key)) return cache.get(key);
-  const has = (p, ws) => { const t = new Set(words(decode(p.name))); return ws.every((w) => t.has(w)); };
-  const ofBrand = (list) => list.filter((p) => p.images?.[0]?.src && has(p, b));
-  let brandOk = [];
-  try {
-    // The shop's search is literal ("joya de nicaragua", not "joya nicaragua"): send the real words.
-    const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const firstLine = fold(line).split(' ').filter((w) => !GENERIC.has(w.toLowerCase())).slice(0, 2).join(' ');
-    brandOk = ofBrand(await search(`${fold(brand)} ${firstLine}`.trim()));
-    // Retry with the brand only and pick the closest name ourselves.
-    if (!brandOk.length && l.length) brandOk = ofBrand(await search(fold(brand)));
-  } catch {
-    return { found: false };
-  }
-  // Best: the most line words in the name, single cigars before samplers.
-  const score = (p) => { const t = new Set(words(decode(p.name))); return l.filter((w) => t.has(w)).length * 2 - (MULTI.test(decode(p.name)) ? 1 : 0); };
-  const best = brandOk.sort((x, y) => score(y) - score(x))[0];
-  const hits = best ? l.filter((w) => new Set(words(decode(best.name))).has(w)).length : 0;
-  const body = best
-    ? {
-        found: true,
-        image: best.images[0].thumbnail || best.images[0].src,
-        name: decode(best.name),
-        url: best.permalink,
-        priceEur: Math.round((+best.prices?.price || 0) / 10 ** (best.prices?.currency_minor_unit ?? 2) * GBP_TO_EUR * 100) / 100 || undefined,
-        // Same model when at least half of the line words are in the shop's name.
-        sameModel: l.length === 0 || hits >= Math.ceil(l.length / 2),
-      }
-    : { found: false };
+  const all = (await Promise.all(SHOPS.map((s) => searchShop(s, brand, line, b, l).catch(() => [])))).flat();
+  const best = all.sort((x, y) => y.score - x.score)[0];
+  const body = best ? { found: true, ...best, score: undefined } : { found: false };
   cache.set(key, body);
   return body;
 }

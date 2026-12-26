@@ -11,9 +11,9 @@ import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components
 import { CodeResult } from '@/components/scan/code-mode';
 import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scanner';
 import { catalogById } from '@/data/catalog';
-import { money, sizeLabel } from '@/lib/format';
+import { convertPrice, money, sizeLabel } from '@/lib/format';
 import { findBrand, matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
-import { findPhoto, isNotCigar, lookupProduct, previewLink, productToResult } from '@/lib/upc';
+import { findPhoto, type FoundPhoto, isNotCigar, lookupProduct, previewLink, productToResult } from '@/lib/upc';
 import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
@@ -22,6 +22,7 @@ import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import { MoreToggle } from '@/components/more-toggle';
 import { EditPopup } from '@/components/edit-popup';
+import { saveWebImage } from '@/lib/save-image';
 import { ChipGroup, Field, formStyles, parseNum } from '@/components/cellar/form';
 import { STRENGTHS, VITOLAS, WRAPPER_SHADES } from '@/types';
 import type { CollectionItem } from '@/types';
@@ -39,6 +40,16 @@ const DockCtx = createContext<{
   show: (label: string | null) => void;
   setActions: (a: DockActions) => void;
 } | null>(null);
+
+/** First promise that gives a value (undefined when none does). */
+function firstOf<T>(ps: Promise<T | undefined>[]): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    let left = ps.length;
+    if (!left) resolve(undefined);
+    const miss = () => { if (--left === 0) resolve(undefined); };
+    ps.forEach((p) => p.then((v) => (v ? resolve(v) : miss()), miss));
+  });
+}
 
 export default function ScanScreen() {
   const listeners = useRef(new Set<() => void>());
@@ -145,6 +156,7 @@ function AiScanScreen() {
   /** Author and licence of a found (openly licensed) photo, shown under it. */
   const [photoCredit, setPhotoCredit] = useState<string>();
   const [photoOther, setPhotoOther] = useState(false);
+  const [shop, setShop] = useState<ShopInfo>();
   const phaseRef = useRef(phase);
   useEffect(() => {
     phaseRef.current = phase;
@@ -227,23 +239,27 @@ function AiScanScreen() {
         setProductImage(image || undefined);
         setPhotoCredit(undefined);
         setPhotoOther(false);
+        setShop(undefined);
         setResult(r);
         setPhase('result');
-        if (cigarImage(r.catalogId)) return;
-        // No product photo, or a dead shop link: look one up by name; it appears when it arrives.
-        const lookup = () =>
-          findPhoto(r.brand, r.line, ctrl.signal).then((f) => {
-            if (!f || ctrl.signal.aborted) return;
-            void Image.prefetch(f.image);
-            setProductImage(f.image);
-            setPhotoCredit(f.credit);
-            setPhotoOther(!f.sameModel);
-            // The shop's price of this exact model fills a missing price.
-            const shopPrice = f.priceEur;
-            if (f.sameModel && shopPrice && !r.priceEstimate) setResult((cur) => (cur === r ? { ...r, priceEstimate: shopPrice } : cur));
-          });
-        if (!image) void lookup();
-        else Image.prefetch(image).then((ok) => { if (!ok) void lookup(); }).catch(() => void lookup());
+        const hasCat = !!cigarImage(r.catalogId);
+        // One look-up by name gives the shop price (always shown when it is this exact model)
+        // and, when we have no photo of our own, a photo.
+        const applyPhoto = (f: FoundPhoto) => {
+          void Image.prefetch(f.image);
+          setProductImage(f.image);
+          setPhotoCredit(f.credit);
+          setPhotoOther(!f.sameModel);
+        };
+        const lookupP = findPhoto(r.brand, r.line, ctrl.signal).then((f) => {
+          if (!f || ctrl.signal.aborted) return undefined;
+          if (f.shop && f.sameModel && f.priceEur) setShop({ name: f.shop, url: f.source, unit: f.priceEur, box: f.priceBoxEur });
+          return f;
+        });
+        if (hasCat) return;
+        const lookup = () => void lookupP.then((f) => f && !ctrl.signal.aborted && applyPhoto(f));
+        if (!image) lookup();
+        else Image.prefetch(image).then((ok) => { if (!ok) lookup(); }).catch(lookup);
       };
       // Code lookups start at once (no waiting for the text reading); photos are fetched as soon as known.
       const productP = code && !isUrl ? lookupProduct(code, ctrl.signal) : Promise.resolve(undefined);
@@ -273,28 +289,39 @@ function AiScanScreen() {
         const pm = page && matchText([page.title, page.heading, page.description, page.url]);
         if (page && pm) return done(toResult(pm.cigar, pm.score), page.image);
       }
-      // 4. Free and offline: read the band on the device and look it up in the catalogue.
-      const local = await scanByText(uri, codeText ? [codeText] : []);
+      // 4 + 5 at the same time (faster): the band read on the device, and the AI on the photo.
+      // The first one that names a cigar wins; the other is stopped.
+      const aiCtrl = new AbortController();
+      ctrl.signal.addEventListener('abort', () => aiCtrl.abort());
+      const localP = scanByText(uri, codeText ? [codeText] : []).catch(() => undefined);
+      const aiP = SCAN_AI
+        ? (ready ? Promise.resolve(ready) : prepareImage(uri).then((x) => x.base64)).then((b64) => scanCigar(b64, aiCtrl.signal, code && !isUrl ? code : undefined))
+        : undefined;
+      const aiHit = (r: Awaited<NonNullable<typeof aiP>>) => (r.ok && r.result.identified && r.result.brand ? r.result : undefined);
+      const hit = await firstOf<{ local?: ScanResult; ai?: ScanResult }>([
+        localP.then((l) => (l ? { local: l } : undefined)),
+        ...(aiP ? [aiP.then((r) => { const x = aiHit(r); return x ? { ai: x } : undefined; }).catch(() => undefined)] : []),
+      ]);
       if (ctrl.signal.aborted) return;
+      if (hit?.local) {
+        aiCtrl.abort();
+        return done(hit.local, (await pageP)?.image);
+      }
+      if (hit?.ai) return done(hit.ai);
       const page = await pageP;
-      if (local) return done(local, page?.image);
       if (page) {
         // Not in the catalogue: what the page says, flagged as uncertain, editable in one tap.
         const brand = findBrand([page.title, page.site, page.url]) ?? '';
         const name = (page.title || page.heading).split(/\s[|–-]\s/)[0].replace(/\bcigars?\b/gi, '').trim();
         return done({ ...resultFromName(brand, name), confidence: 40, description: page.description, tips: `Lu sur ${page.site} : touchez le nom pour le corriger.` }, page.image);
       }
-      // 5. Nothing found on the device or from the code: the AI reads the photo (band, box, label).
       const notFound = () => {
         setError(isUrl ? 'qr_unknown' : 'not_found');
         setPhase('error');
       };
-      if (!SCAN_AI) return notFound();
-      const base64 = ready ?? (await prepareImage(uri)).base64;
-      const r = await scanCigar(base64, ctrl.signal, code && !isUrl ? code : undefined);
+      if (!aiP) return notFound();
+      const r = await aiP;
       if (ctrl.signal.aborted) return;
-      if (r.ok && r.result.identified && r.result.brand) return done(r.result);
-      // AI unavailable (quota, no key, offline) or not sure: same clear message as without AI.
       if (!r.ok && r.error !== 'too_large' && r.error !== 'refused') return notFound();
       if (r.ok && r.result.isCigar === false) {
         setError('not_cigar');
@@ -381,7 +408,7 @@ function AiScanScreen() {
 
       {phase === 'code' && code && <CodeResult raw={code.raw} snapshot={code.snapshot} onRestart={reset} />}
 
-      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} photoCredit={photoCredit} photoOther={photoOther} barcode={scanCode} onRetry={reset} />}
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} photoCredit={photoCredit} photoOther={photoOther} shop={shop} onPhotoSaved={setProductImage} barcode={scanCode} onRetry={reset} />}
     </View>
   );
 }
@@ -490,6 +517,39 @@ function Viewfinder({ photo, scanning, live, camRef, onCode }: { photo?: string;
 
 /* ---------------------------------------------------------------- result */
 
+type ShopInfo = { name: string; url: string; unit: number; box?: number };
+
+/** « Voir les détails » of a web photo: big view, its source, and it is saved into the app (light WebP). */
+function PhotoDetails({ visible, uri, title, credit, other, onSaved, onClose }: { visible: boolean; uri: string; title: string; credit?: string; other?: boolean; onSaved: (uri: string) => void; onClose: () => void }) {
+  const web = /^https?:/i.test(uri);
+  const [state, setState] = useState<'saving' | 'saved' | 'link'>(web ? 'saving' : 'saved');
+  useEffect(() => {
+    if (!visible || !web) return;
+    let live = true;
+    saveWebImage(uri).then((data) => {
+      if (!live) return;
+      if (data) { setState('saved'); onSaved(data); } else setState('link');
+    });
+    return () => { live = false; };
+  }, [visible, web, uri, onSaved]);
+  return (
+    <EditPopup visible={visible} onClose={onClose} title={title}>
+      {(close) => (
+        <View style={{ gap: spacing.md }}>
+          <Image source={{ uri }} style={styles.detailImg} contentFit="contain" transition={150} />
+          {other && <T variant="bodyMuted">Autre modèle de la même marque : ce n'est pas exactement ce cigare.</T>}
+          {!!credit && <Text style={styles.credit}>Photo : {credit}</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name={state === 'saved' ? 'checkmark-circle' : state === 'saving' ? 'cloud-download-outline' : 'link-outline'} size={16} color={state === 'saved' ? colors.gold : colors.textFaint} />
+            <Text style={styles.credit}>{state === 'saved' ? 'Enregistrée dans l’app' : state === 'saving' ? 'Enregistrement…' : 'Gardée en lien (enregistrement impossible)'}</Text>
+          </View>
+          <Button label="Utiliser cette photo" onPress={close} />
+        </View>
+      )}
+    </EditPopup>
+  );
+}
+
 function PhotoChoice({ source, label, selected, onPress, onFail }: { source: number | { uri: string }; label: string; selected: boolean; onPress: () => void; onFail?: () => void }) {
   // Shop / site photos can be gone or blocked: say so instead of an empty frame.
   const [failed, setFailed] = useState(false);
@@ -513,7 +573,7 @@ function PhotoChoice({ source, label, selected, onPress, onFail }: { source: num
   );
 }
 
-function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, photoOther, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; photoCredit?: string; photoOther?: boolean; barcode?: string; onRetry: () => void }) {
+function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, photoOther, shop, onPhotoSaved, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; photoCredit?: string; photoOther?: boolean; shop?: ShopInfo; onPhotoSaved: (uri: string) => void; barcode?: string; onRetry: () => void }) {
   // Tap any value to correct it right here (pop-up, Annuler / Valider): no edit mode.
   const [fix, setFix] = useState<Partial<ScanResult> & { unitPrice?: number }>({});
   const [editOpen, setEditOpen] = useState(false);
@@ -532,7 +592,11 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
   const ownedCount = mine.reduce((n, i) => n + stockOf(i), 0);
   const name = [r.brand, r.line].filter(Boolean).join(' ') || 'Cigare inconnu';
   const low = !r.identified || r.confidence < 50;
-  const auto = scanPrice(r, cat, currency ?? 'EUR');
+  const cur = currency ?? 'EUR';
+  // A shop's price for this exact model is the real, current price: it comes first.
+  const auto = shop
+    ? { unit: convertPrice(shop.unit, 'EUR', cur), box: convertPrice(shop.box ?? 0, 'EUR', cur), count: shop.box && shop.unit ? Math.round(shop.box / shop.unit) : 0 }
+    : scanPrice(r, cat, cur);
   const price = fix.unitPrice !== undefined ? { ...auto, unit: fix.unitPrice, box: auto.count ? fix.unitPrice * auto.count : 0 } : auto;
   const catImg = cigarImage(cat?.id);
   // Default picture: the catalogue photo when known, else the user's own scan photo.
@@ -540,6 +604,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
   const [chosen, setPick] = useState<'catalog' | 'product' | 'mine'>();
   const pick = chosen ?? (catImg ? 'catalog' : productImage ? 'product' : 'mine');
   const [more, setMore] = useState(false);
+  const [details, setDetails] = useState(false);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
   const addHref: Href = owned && cat
@@ -626,15 +691,20 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
           <>
             <View style={styles.photoPick}>
               {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
-              {productImage && <PhotoChoice source={{ uri: productImage }} label={photoOther ? 'Photo de la marque' : 'Photo du produit'} selected={pick === 'product'} onPress={() => setPick('product')} onFail={() => pick === 'product' && setPick('mine')} />}
+              {productImage && <PhotoChoice source={{ uri: productImage }} label={photoOther ? 'Photo de la marque' : 'Photo du produit'} selected={pick === 'product'} onPress={() => { setPick('product'); setDetails(true); }} onFail={() => pick === 'product' && setPick('mine')} />}
               {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
             </View>
             {!!photoCredit && pick === 'product' && <Text style={styles.credit} numberOfLines={2}>{photoOther ? 'Autre modèle de la marque · ' : ''}Photo : {photoCredit}</Text>}
           </>
         )}
         <Pressable accessibilityRole="button" accessibilityLabel="Modifier le prix" onPress={openEdit} style={({ pressed }) => [{ marginTop: spacing.md }, pressed && { opacity: 0.7 }]}>
-          <PriceBlock {...price} currency={currency ?? 'EUR'} estimate={!cat} />
+          <PriceBlock {...price} currency={currency ?? 'EUR'} estimate={!cat && !shop} />
         </Pressable>
+        {!!shop && fix.unitPrice === undefined && (
+          <Pressable accessibilityRole="link" onPress={() => Linking.openURL(shop.url).catch(() => {})} hitSlop={8}>
+            <Text style={styles.credit}>Prix sur {shop.name} ›</Text>
+          </Pressable>
+        )}
         {!!r.description && <T variant="bodyMuted" style={{ marginTop: spacing.md }}>{r.description}</T>}
       </Card>
 
@@ -724,6 +794,17 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
       <T variant="small" style={{ textAlign: 'center', color: colors.textFaint }}>
         Résultat généré par IA : vérifiez avant d'ajouter.
       </T>
+      {!!productImage && (
+        <PhotoDetails
+          visible={details}
+          uri={productImage}
+          title={shop?.name && !photoOther ? name : photoOther ? 'Photo de la marque' : name}
+          credit={photoCredit}
+          other={photoOther}
+          onSaved={onPhotoSaved}
+          onClose={() => setDetails(false)}
+        />
+      )}
       <ScanEditPopup key={editKey} visible={editOpen} r={r} unit={price.unit} currency={currency ?? 'EUR'} onClose={() => setEditOpen(false)} onSave={(patch) => setFix((f) => ({ ...f, ...patch }))} />
       <ConsumeSheet item={smoke} onClose={() => setSmoke(null)} />
     </View>
@@ -768,6 +849,7 @@ const styles = StyleSheet.create({
   credit: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint, marginTop: spacing.xs },
   choiceOff: { alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceHigh },
   choiceOffText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textFaint, textAlign: 'center' },
+  detailImg: { width: '100%', aspectRatio: 1, borderRadius: 16, backgroundColor: '#0D0D0D' },
   choiceImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, borderCurve: 'continuous' },
   choiceText: { fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted, textAlign: 'center' },
   choiceCheck: { position: 'absolute', top: 12, right: 12, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },

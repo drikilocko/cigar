@@ -81,7 +81,7 @@ export async function findPhoto(brand, line) {
   ]);
   const o = open.body ?? {};
   const fromShop = shop.found
-    ? { found: true, sameModel: shop.sameModel, image: shop.image, credit: 'The House of Cigars', source: shop.url, priceEur: shop.priceEur, shopName: shop.name }
+    ? { found: true, sameModel: shop.sameModel, image: shop.image, credit: shop.shop, source: shop.url, priceEur: shop.priceEur, priceBoxEur: shop.priceBoxEur, shop: shop.shop, shopName: shop.name }
     : null;
   if (fromShop?.sameModel) return { status: 200, body: fromShop };
   if (o.found && o.sameModel) return { status: 200, body: o };

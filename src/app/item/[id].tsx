@@ -4,6 +4,7 @@ import { goBackOrParent } from '@/lib/nav-back';
 import { openCigar } from '@/components/discover';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { saveWebImage } from '@/lib/save-image';
 import { Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 
 import { ChipGroup, Field, Stepper, confirmAction, formStyles, parseNum, todayISO } from '@/components/cellar/form';
@@ -83,6 +84,17 @@ export default function ItemDetail() {
     () => allMoves.filter((m) => m.itemId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [allMoves, id],
   );
+  // A photo still kept as a web link (from a scan) is saved into the app once, as a light WebP.
+  const remotePhoto = item?.photoUri && /^https?:/i.test(item.photoUri) ? item.photoUri : undefined;
+  useEffect(() => {
+    if (!remotePhoto || !id) return;
+    let live = true;
+    void saveWebImage(remotePhoto).then((data) => {
+      if (live && data && data !== remotePhoto) updateItem(id, { photoUri: data });
+    });
+    return () => { live = false; };
+  }, [remotePhoto, id, updateItem]);
+
   // Pencil in the cave list opens this screen with ?edit=1 → land directly in edit mode.
   const autoEdit = useRef(edit === '1');
   useEffect(() => {

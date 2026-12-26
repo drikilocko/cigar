@@ -33,7 +33,7 @@ export async function previewLink(url: string, signal?: AbortSignal): Promise<Li
   }
 }
 
-export type FoundPhoto = { image: string; credit: string; source: string; sameModel?: boolean; priceEur?: number; shopName?: string };
+export type FoundPhoto = { image: string; credit: string; source: string; sameModel?: boolean; priceEur?: number; priceBoxEur?: number; shop?: string; shopName?: string };
 
 /** Openly licensed photo of a cigar by name (Openverse / Flickr via our server), within ~4.5 s. */
 export async function findPhoto(brand: string, line: string, signal?: AbortSignal): Promise<FoundPhoto | undefined> {
@@ -42,9 +42,9 @@ export async function findPhoto(brand: string, line: string, signal?: AbortSigna
   const timer = setTimeout(() => t.abort(), 9000);
   signal?.addEventListener('abort', () => t.abort());
   try {
-    const res = await fetch(`${scanApiBase()}/api/photo?${new URLSearchParams({ brand, line, v: '3' })}`, { signal: t.signal });
+    const res = await fetch(`${scanApiBase()}/api/photo?${new URLSearchParams({ brand, line, v: '4' })}`, { signal: t.signal });
     const j = (await res.json()) as { found?: boolean } & Partial<FoundPhoto>;
-    return j.found && j.image ? { image: j.image, credit: j.credit ?? '', source: j.source ?? '', sameModel: j.sameModel !== false, priceEur: j.priceEur, shopName: j.shopName } : undefined;
+    return j.found && j.image ? { image: j.image, credit: j.credit ?? '', source: j.source ?? '', sameModel: j.sameModel !== false, priceEur: j.priceEur, priceBoxEur: j.priceBoxEur, shop: j.shop, shopName: j.shopName } : undefined;
   } catch {
     return undefined;
   } finally {
