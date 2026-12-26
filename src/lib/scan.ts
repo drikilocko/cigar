@@ -7,6 +7,8 @@ import type { Settings, Strength, Vitola, WrapperShade } from '@/types';
 
 /** What the AI returns for one photo (contract of POST /api/scan). */
 export type ScanResult = {
+  /** False when the photo shows something else than a cigar (AI only; absent = yes). */
+  isCigar?: boolean;
   identified: boolean;
   confidence: number;
   catalogId: string;

@@ -95,7 +95,7 @@ type Source = 'camera' | 'library';
 /** Messages for the user; `dev` (setup hints) stays folded under "Détails techniques". */
 const ERRORS: Record<ScanError | 'not_found' | 'not_cigar' | 'qr_unknown', { title: string; body: string; dev?: string }> = {
   qr_unknown: { title: 'QR code lu, cigare introuvable', body: 'Le lien de ce QR ne donne pas le nom du cigare, ou sa page n’existe plus. Ouvrez-le, ou ajoutez le cigare à la main.' },
-  not_cigar: { title: 'Ce n’est pas un cigare', body: 'Ce code-barres correspond à un autre produit (cigarettes, tabac…). Scannez la boîte ou la bague d’un cigare.' },
+  not_cigar: { title: 'Ce n’est pas un cigare', body: 'Ce produit n’est pas un cigare. Scannez la boîte ou la bague d’un cigare.' },
   not_found: { title: 'Cigare non reconnu', body: 'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.' },
   no_key: {
     title: 'Scan indisponible',
@@ -290,6 +290,11 @@ function AiScanScreen() {
       if (r.ok && r.result.identified && r.result.brand) return done(r.result);
       // AI unavailable (quota, no key, offline) or not sure: same clear message as without AI.
       if (!r.ok && r.error !== 'too_large' && r.error !== 'refused') return notFound();
+      if (r.ok && r.result.isCigar === false) {
+        setError('not_cigar');
+        setPhase('error');
+        return;
+      }
       if (r.ok) return notFound();
       setError(r.error);
       setPhase('error');

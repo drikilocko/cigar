@@ -78,11 +78,12 @@ const SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: [
-    'identified', 'confidence', 'catalogId', 'brand', 'line', 'vitola', 'lengthIn', 'ringGauge', 'country',
+    'isCigar', 'identified', 'confidence', 'catalogId', 'brand', 'line', 'vitola', 'lengthIn', 'ringGauge', 'country',
     'wrapper', 'wrapperShade', 'binder', 'filler', 'strength', 'flavors', 'pairings', 'priceEstimate', 'priceBox', 'boxCount',
     'description', 'tips',
   ],
   properties: {
+    isCigar: { type: 'boolean', description: 'false if the photo shows no cigar, cigar band or cigar box (e.g. food, cigarettes, another product)' },
     identified: { type: 'boolean', description: 'true if a cigar (brand at least) is recognised' },
     confidence: { type: 'integer', description: '0-100' },
     catalogId: { type: 'string', description: 'leave empty' },
