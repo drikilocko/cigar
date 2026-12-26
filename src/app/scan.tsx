@@ -12,7 +12,7 @@ import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scan
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
 import { findBrand, matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
-import { lookupProduct, previewLink } from '@/lib/upc';
+import { lookupProduct, previewLink, productToResult } from '@/lib/upc';
 import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
@@ -178,7 +178,7 @@ function AiScanScreen() {
         if (ctrl.signal.aborted) return;
         if (product) {
           const m = matchText([product.brand, product.title]);
-          return done(m ? toResult(m.cigar, m.score) : resultFromName(product.brand, product.title), product.image);
+          return done(m ? toResult(m.cigar, m.score) : productToResult(product), product.image);
         }
         // 3. QR link (brand site): the page's title and photo, then our catalogue.
         const page = await pageP;

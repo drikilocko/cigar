@@ -25,6 +25,9 @@ export async function lookupUpc(raw) {
         found: true,
         title: String(it.title ?? '').slice(0, 160),
         brand: String(it.brand ?? '').slice(0, 80),
+        description: String(it.description ?? '').slice(0, 600),
+        // Lowest price seen at shops (USD), usually for the pack or box.
+        priceUsd: Number(it.lowest_recorded_price) > 0 ? Number(it.lowest_recorded_price) : 0,
         image: (it.images ?? []).find((u) => /^https:\/\//.test(u)) ?? (it.images ?? []).find((u) => /^http:\/\//.test(u))?.replace(/^http:/, 'https:') ?? '',
       }
     : { found: false };

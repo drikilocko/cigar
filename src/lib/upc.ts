@@ -1,6 +1,8 @@
 import { scanApiBase } from './scan';
 
-export type UpcProduct = { title: string; brand: string; image: string };
+export { productToResult } from './product-sheet';
+
+export type UpcProduct = { title: string; brand: string; image: string; description: string; priceUsd: number };
 
 /** Box barcode → product name and shop photo (UPCitemdb through our server). Undefined if unknown. */
 export async function lookupProduct(code: string, signal?: AbortSignal): Promise<UpcProduct | undefined> {
@@ -8,7 +10,9 @@ export async function lookupProduct(code: string, signal?: AbortSignal): Promise
   try {
     const res = await fetch(`${scanApiBase()}/api/upc?code=${code}`, { signal });
     const j = (await res.json()) as { found?: boolean } & Partial<UpcProduct>;
-    return j.found && j.title ? { title: j.title, brand: j.brand ?? '', image: j.image ?? '' } : undefined;
+    return j.found && j.title
+      ? { title: j.title, brand: j.brand ?? '', image: j.image ?? '', description: j.description ?? '', priceUsd: j.priceUsd ?? 0 }
+      : undefined;
   } catch {
     return undefined;
   }
