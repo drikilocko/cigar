@@ -75,9 +75,11 @@ async function openversePhoto(brand, line) {
 
 /** Shop photo (exact model, with its price) first, then Openverse, then a photo of the same brand. */
 export async function findPhoto(brand, line) {
+  // Openverse is off for now (OPENVERSE=on turns it back on): shop photos only.
+  const openOn = String(process.env.OPENVERSE ?? '').toLowerCase() === 'on';
   const [shop, open] = await Promise.all([
     shopPhoto(brand, line).catch(() => ({ found: false })),
-    openversePhoto(brand, line).catch(() => ({ status: 502, body: { found: false } })),
+    openOn ? openversePhoto(brand, line).catch(() => ({ status: 502, body: { found: false } })) : { status: 200, body: { found: false } },
   ]);
   const o = open.body ?? {};
   const fromShop = shop.found
