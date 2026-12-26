@@ -47,8 +47,9 @@ const NO_HUMIDOR = '';
 const DATE_MEMORY_MS = 6 * 3_600_000;
 const SYMBOL = { EUR: '€', USD: '$' } as const;
 
-type Step = 'pick' | 'manual' | 'photo' | 'details';
+type Step = 'pick' | 'manual' | 'photo' | 'details' | 'done';
 const STEPS = ['Cigare', 'Photo', 'Détails'];
+type Saved = { id: string; name: string; qty: number; restocked: boolean };
 
 const sameIdentity = (i: CollectionItem, c: { brand: string; line: string; vitola: Vitola }) =>
   fold(i.brand.trim()) === fold(c.brand.trim()) && fold(i.line.trim()) === fold(c.line.trim()) && i.vitola === c.vitola;
@@ -83,9 +84,10 @@ export default function NewItem() {
   const [catalog, setCatalog] = useState<CatalogCigar | undefined>(preset);
   /** The user chose "Créer une carte séparée" although the cigar is already in the cave. */
   const [separate, setSeparate] = useState(false);
+  const [saved, setSaved] = useState<Saved>();
   /** Notes are optional: folded away so the purchase is 3 fields and one button. */
   const [more, setMore] = useState(false);
-  const ORDER: Step[] = ['pick', 'manual', 'photo', 'details'];
+  const ORDER: Step[] = ['pick', 'manual', 'photo', 'details', 'done'];
   const [dir, setDir] = useState(0);
   const [prevStep, setPrevStep] = useState(step);
   if (prevStep !== step) {
@@ -191,6 +193,8 @@ export default function NewItem() {
     setStep('manual');
   };
 
+  /** « Terminer » on the final screen: the home page, whatever opened the form. */
+  const goHome = () => router.dismissTo('/');
   const close = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/cigares', params: { view: 'cave' } }));
   const addPhotos = async (source: 'camera' | 'library') => {
     const remaining = MAX_USER_PHOTOS - photoUris.length;
@@ -210,6 +214,7 @@ export default function NewItem() {
   const hasPhoto = !!photoSource;
 
   const manualValid = brand.trim().length > 0 && line.trim().length > 0;
+  const name = `${identity.brand} ${identity.line}`.trim();
 
   const save = () => {
     if (!identity.brand) {
@@ -223,12 +228,15 @@ export default function NewItem() {
       addLot(target.id, lot);
       if (photoUris[0] && !target.photoUri) updateItem(target.id, { photoUri: photoUris[0], photos: photoUris.slice(1) });
       if (params.barcode && !target.barcode) updateItem(target.id, { barcode: params.barcode });
-      // Saved: straight back to where the user came from (no confirmation screen).
-      return close();
+      // A direct restock (alert, cigar sheet, scan) goes straight back to where it came from.
+      if (restock) return close();
+      setSaved({ id: target.id, name, qty, restocked: true });
+      setStep('done');
+      return;
     }
     rememberHumidor(humidorChoice);
     const now = todayISO();
-    addItem({
+    const id = addItem({
       ...identity,
       catalogId: catalog?.id,
       barcode: params.barcode || undefined,
@@ -241,9 +249,25 @@ export default function NewItem() {
       stockAlert: autoAlerts ? { threshold: alertThreshold, createdAt: now, updatedAt: now } : undefined,
       lots: [{ id: uid(), ...lot }],
     });
-    close();
+    setSaved({ id, name, qty, restocked: false });
+    setStep('done');
   };
 
+  /** "Ajouter un autre": back to the picker, humidor and date kept. */
+  const addAnother = () => {
+    setCatalog(undefined);
+    setSeparate(false);
+    setQuery('');
+    setBrand('');
+    setLine('');
+    setCountry('');
+    setQty(5);
+    setPrice('');
+    setPhotoUris([]);
+    setNotes('');
+    setPickedDate(purchasedAt);
+    setStep('pick');
+  };
 
   const back = () => {
     if (step === 'details' && !preset && !restock) setStep('photo');
@@ -253,7 +277,9 @@ export default function NewItem() {
   };
 
   const title =
-    step === 'pick'
+    step === 'done'
+      ? 'Ajouté'
+      : step === 'pick'
         ? narrow ? 'Ajouter' : 'Ajouter à ma cave'
         : step === 'manual'
           ? narrow ? 'Identité' : 'Saisie manuelle'
@@ -265,8 +291,8 @@ export default function NewItem() {
     <SheetHeader
       title={title}
       onCancel={close}
-      onSave={step === 'details' ? save : undefined}
-      saveLabel={target ? 'Ajouter' : 'Enregistrer'}
+      onSave={step === 'details' ? save : step === 'done' ? goHome : undefined}
+      saveLabel={step === 'done' ? 'Terminer' : target ? 'Ajouter' : 'Enregistrer'}
       canSave={!!identity.brand}
     />
   );
@@ -274,7 +300,7 @@ export default function NewItem() {
   const manualLabel = query.trim() ? `Créer « ${query.trim()} »` : 'Saisie manuelle';
 
   // Guided flow: 1 Cigare (catalog or manual) · 2 Photo · 3 Détails. Restock / preset open on Détails.
-  const guided = !restock && !preset;
+  const guided = !restock && !preset && step !== 'done';
   const stepIndex = step === 'photo' ? 1 : step === 'details' ? 2 : 0;
   const saveLabel = target ? `Ajouter ${qty} au stock` : narrow ? 'Enregistrer' : 'Enregistrer dans ma cave';
   const footer =
@@ -492,6 +518,26 @@ export default function NewItem() {
           </Stagger>
         )}
 
+        {step === 'done' && saved && (
+          <Stagger key="done" style={[formStyles.section, styles.done]}>
+            <View style={styles.doneIcon}>
+              <Ionicons name="checkmark" size={30} color={colors.onGold} />
+            </View>
+            <T variant="h2" style={{ textAlign: 'center' }}>{saved.restocked ? 'Stock mis à jour' : 'Ajouté à votre cave'}</T>
+            <T variant="bodyMuted" style={{ textAlign: 'center' }}>
+              +{saved.qty} · {saved.name}
+            </T>
+            <View style={{ alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.md }}>
+              <Button label="Ajouter un autre" icon="add" size="lg" onPress={addAnother} />
+              <Button
+                label="Voir la fiche"
+                icon="open-outline"
+                variant="secondary"
+                onPress={() => router.replace({ pathname: '/item/[id]', params: { id: saved.id } })}
+              />
+            </View>
+          </Stagger>
+        )}
       </ScrollView>
       {footer}
     </View>
@@ -584,4 +630,15 @@ const styles = StyleSheet.create({
   },
   dupeText: { flex: 1, minWidth: 160, fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 19, color: colors.text },
   dupeLink: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.gold },
+  done: { alignItems: 'center', paddingTop: spacing.xl, gap: spacing.sm },
+  doneIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+    marginBottom: spacing.sm,
+  },
 });
