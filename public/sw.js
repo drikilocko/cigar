@@ -1,5 +1,5 @@
 /* Sea Cave service worker — offline app shell + fast repeat loads. */
-const VERSION = 'vitola-v7';
+const VERSION = 'vitola-v8';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 const SHELL_URLS = ['/', '/manifest.json', '/fonts/IBMPlexMono_400Regular.woff2', '/fonts/SpaceGrotesk_700Bold.woff2', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
