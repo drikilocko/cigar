@@ -22,10 +22,11 @@ import { stockOf, useStore } from '@/store';
 import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import { MoreToggle } from '@/components/more-toggle';
 import { EditPopup } from '@/components/edit-popup';
+import { MAX_USER_PHOTOS } from '@/lib/photo-gallery';
 import { saveWebImage } from '@/lib/save-image';
 import { ChipGroup, Field, formStyles, parseNum } from '@/components/cellar/form';
 import { STRENGTHS, VITOLAS, WRAPPER_SHADES } from '@/types';
-import type { CollectionItem } from '@/types';
+import type { CollectionItem, Vitola } from '@/types';
 import { ConsumeSheet } from '@/components/cellar/consume-sheet';
 import { openStockIn } from '@/components/cellar/stock-in-sheet';
 
@@ -519,31 +520,85 @@ function Viewfinder({ photo, scanning, live, camRef, onCode }: { photo?: string;
 
 type ShopInfo = { name: string; url: string; unit: number; box?: number };
 
-/** « Voir les détails » of a web photo: big view, its source, and it is saved into the app (light WebP). */
-function PhotoDetails({ visible, uri, title, credit, other, onSaved, onClose }: { visible: boolean; uri: string; title: string; credit?: string; other?: boolean; onSaved: (uri: string) => void; onClose: () => void }) {
-  const web = /^https?:/i.test(uri);
-  const [state, setState] = useState<'saving' | 'saved' | 'link'>(web ? 'saving' : 'saved');
-  useEffect(() => {
-    if (!visible || !web) return;
-    let live = true;
-    saveWebImage(uri).then((data) => {
-      if (!live) return;
-      if (data) { setState('saved'); onSaved(data); } else setState('link');
-    });
-    return () => { live = false; };
-  }, [visible, web, uri, onSaved]);
+/** Usual cigar sizes (length in inches × ring gauge), for the size drop-down. */
+const SIZES: { vitola: Vitola; name: string; l: number; g: number }[] = [
+  { vitola: 'Petit Corona', name: 'Petit Corona', l: 4.5, g: 42 },
+  { vitola: 'Corona', name: 'Corona', l: 5.5, g: 42 },
+  { vitola: 'Corona', name: 'Corona Gorda', l: 5.625, g: 46 },
+  { vitola: 'Robusto', name: 'Robusto', l: 5, g: 50 },
+  { vitola: 'Robusto', name: 'Robusto Extra', l: 5.5, g: 50 },
+  { vitola: 'Robusto', name: 'Short Robusto', l: 4.5, g: 50 },
+  { vitola: 'Toro', name: 'Toro', l: 6, g: 50 },
+  { vitola: 'Toro', name: 'Toro 52', l: 6, g: 52 },
+  { vitola: 'Churchill', name: 'Churchill', l: 7, g: 47 },
+  { vitola: 'Churchill', name: 'Double Corona', l: 7.625, g: 49 },
+  { vitola: 'Lonsdale', name: 'Lonsdale', l: 6.5, g: 42 },
+  { vitola: 'Panatela', name: 'Panatela', l: 6, g: 38 },
+  { vitola: 'Panatela', name: 'Petit Panatela', l: 4.5, g: 33 },
+  { vitola: 'Lancero', name: 'Lancero', l: 7.5, g: 38 },
+  { vitola: 'Torpedo', name: 'Torpedo', l: 6.125, g: 52 },
+  { vitola: 'Belicoso', name: 'Belicoso', l: 5.5, g: 52 },
+  { vitola: 'Perfecto', name: 'Perfecto', l: 5, g: 48 },
+  { vitola: 'Gordo', name: 'Gordo', l: 6, g: 60 },
+  { vitola: 'Gordo', name: 'Gordo 56', l: 6, g: 56 },
+];
+
+/** Size of the scanned cigar: pick a usual size from the list, or type length (mm) and ring. */
+function SizePopup({ visible, lengthIn, ring, onClose, onSave }: { visible: boolean; lengthIn: number; ring: number; onClose: () => void; onSave: (p: { lengthIn: number; ringGauge: number; vitola?: Vitola }) => void }) {
+  const [open, setOpen] = useState(false);
+  const [mm, setMm] = useState(lengthIn > 0 ? String(Math.round(lengthIn * 25.4)) : '');
+  const [g, setG] = useState(ring > 0 ? String(ring) : '');
+  const [vit, setVit] = useState<Vitola>();
+  const cur = SIZES.find((x) => Math.round(x.l * 25.4) === parseNum(mm) && x.g === parseNum(g));
   return (
-    <EditPopup visible={visible} onClose={onClose} title={title}>
+    <EditPopup visible={visible} onClose={onClose} title="Taille du cigare">
       {(close) => (
         <View style={{ gap: spacing.md }}>
-          <Image source={{ uri }} style={styles.detailImg} contentFit="contain" transition={150} />
-          {other && <T variant="bodyMuted">Autre modèle de la même marque : ce n'est pas exactement ce cigare.</T>}
-          {!!credit && <Text style={styles.credit}>Photo : {credit}</Text>}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name={state === 'saved' ? 'checkmark-circle' : state === 'saving' ? 'cloud-download-outline' : 'link-outline'} size={16} color={state === 'saved' ? colors.gold : colors.textFaint} />
-            <Text style={styles.credit}>{state === 'saved' ? 'Enregistrée dans l’app' : state === 'saving' ? 'Enregistrement…' : 'Gardée en lien (enregistrement impossible)'}</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={styles.select}>
+            <Text style={styles.selectText} numberOfLines={1}>{cur ? `${cur.name} · ${sizeLabel(cur.l, cur.g)}` : 'Choisir une taille'}</Text>
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.gold} />
+          </Pressable>
+          {open && (
+            <View style={styles.selectList}>
+              {SIZES.map((x) => {
+                const on = cur === x;
+                return (
+                  <Pressable
+                    key={x.name}
+                    accessibilityRole="menuitem"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => { setMm(String(Math.round(x.l * 25.4))); setG(String(x.g)); setVit(x.vitola); setOpen(false); }}
+                    style={({ pressed }) => [styles.selectRow, on && styles.selectRowOn, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={[styles.selectText, on && { color: colors.gold }]}>{x.name}</Text>
+                    <Text style={styles.credit}>{sizeLabel(x.l, x.g)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Field label="Longueur (mm)" value={mm} onChangeText={(v) => { setMm(v); setVit(undefined); }} keyboardType="number-pad" placeholder="ex. 127" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label="Cepo (bague)" value={g} onChangeText={(v) => { setG(v); setVit(undefined); }} keyboardType="number-pad" placeholder="ex. 50" />
+            </View>
           </View>
-          <Button label="Utiliser cette photo" onPress={close} />
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <View style={{ flex: 1 }}><Button label="Annuler" variant="secondary" onPress={close} /></View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label="Valider"
+                onPress={() => {
+                  const l = parseNum(mm);
+                  const r2 = parseNum(g);
+                  if (Number.isFinite(l) && l > 0 && Number.isFinite(r2) && r2 > 0) onSave({ lengthIn: Math.round((l / 25.4) * 1000) / 1000, ringGauge: Math.round(r2), ...(vit && { vitola: vit }) });
+                  close();
+                }}
+              />
+            </View>
+          </View>
         </View>
       )}
     </EditPopup>
@@ -604,8 +659,37 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
   const [chosen, setPick] = useState<'catalog' | 'product' | 'mine'>();
   const pick = chosen ?? (catImg ? 'catalog' : productImage ? 'product' : 'mine');
   const [more, setMore] = useState(false);
-  const [details, setDetails] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [sizeKey, setSizeKey] = useState(0);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
+
+  // « Voir la fiche »: the cigar page opens with the detected photo as its main photo — first as
+  // the web link, then swapped for the light WebP saved into the app.
+  const updateItem = useStore((s) => s.updateItem);
+  const openSheet = (choice: typeof pick = pick) => {
+    const uri = choice === 'product' ? productImage : choice === 'mine' ? photo : undefined;
+    if (cat) {
+      if (uri) {
+        const st = useStore.getState();
+        const cur = st.catalogPhotos?.[cat.id] ?? [];
+        if (!cur.includes(uri) && cur.length < MAX_USER_PHOTOS) st.setCatalogPhotos(cat.id, [...cur, uri]);
+        if (cur.includes(uri) || cur.length < MAX_USER_PHOTOS) st.setCatalogCover(cat.id, { main: uri });
+        void saveWebImage(uri).then((data) => {
+          if (!data || data === uri) return;
+          const s2 = useStore.getState();
+          const now = s2.catalogPhotos?.[cat.id] ?? [];
+          if (!now.includes(uri)) return;
+          s2.setCatalogPhotos(cat.id, now.includes(data) ? now.filter((x) => x !== uri) : now.map((x) => (x === uri ? data : x)));
+          if (s2.catalogCover?.[cat.id]?.main === uri) s2.setCatalogCover(cat.id, { main: data });
+        });
+      }
+      return openCigar(cat.id);
+    }
+    if (owned) {
+      if (uri && !owned.photoUri) updateItem(owned.id, { photoUri: uri });
+      router.push({ pathname: '/item/[id]', params: { id: owned.id } });
+    }
+  };
 
   const addHref: Href = owned && cat
     ? { pathname: '/item/new', params: { catalogId: cat.id, restock: owned.id, ...(barcode && { barcode }) } }
@@ -691,7 +775,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
           <>
             <View style={styles.photoPick}>
               {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
-              {productImage && <PhotoChoice source={{ uri: productImage }} label={photoOther ? 'Photo de la marque' : 'Photo du produit'} selected={pick === 'product'} onPress={() => { setPick('product'); setDetails(true); }} onFail={() => pick === 'product' && setPick('mine')} />}
+              {productImage && <PhotoChoice source={{ uri: productImage }} label={photoOther ? 'Photo de la marque' : 'Photo du produit'} selected={pick === 'product'} onPress={() => { setPick('product'); if (cat || owned) openSheet('product'); }} onFail={() => pick === 'product' && setPick('mine')} />}
               {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
             </View>
             {!!photoCredit && pick === 'product' && <Text style={styles.credit} numberOfLines={2}>{photoOther ? 'Autre modèle de la marque · ' : ''}Photo : {photoCredit}</Text>}
@@ -699,6 +783,11 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
         )}
         <Pressable accessibilityRole="button" accessibilityLabel="Modifier le prix" onPress={openEdit} style={({ pressed }) => [{ marginTop: spacing.md }, pressed && { opacity: 0.7 }]}>
           <PriceBlock {...price} currency={currency ?? 'EUR'} estimate={!cat && !shop} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Modifier la taille" onPress={() => { setSizeKey((k) => k + 1); setSizeOpen(true); }} style={({ pressed }) => [styles.sizeRow, pressed && { opacity: 0.7 }]}>
+          <Ionicons name="resize-outline" size={16} color={colors.gold} />
+          <Text style={styles.sizeText}>{r.lengthIn > 0 && r.ringGauge > 0 ? `Taille : ${sizeLabel(r.lengthIn, r.ringGauge)}` : 'Ajouter la taille'}</Text>
+          <Ionicons name="chevron-down" size={16} color={colors.textFaint} />
         </Pressable>
         {!!shop && fix.unitPrice === undefined && (
           <Pressable accessibilityRole="link" onPress={() => Linking.openURL(shop.url).catch(() => {})} hitSlop={8}>
@@ -717,7 +806,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
                 <Button label="Restocker" icon="add-circle" variant="secondary" onPress={() => openStockIn({ item: owned })} />
               </View>
               <View style={styles.half}>
-                <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => (cat ? openCigar(cat.id) : router.push({ pathname: '/item/[id]', params: { id: owned.id } }))} />
+                <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => openSheet()} />
               </View>
             </View>
           </>
@@ -730,7 +819,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
               </View>
               {cat && (
                 <View style={styles.half}>
-                  <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => openCigar(cat.id)} />
+                  <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => openSheet()} />
                 </View>
               )}
             </View>
@@ -749,7 +838,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
               </View>
               {cat && (
                 <View style={styles.half}>
-                  <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => openCigar(cat.id)} />
+                  <Button label="Voir la fiche" icon="document-text" variant="secondary" onPress={() => openSheet()} />
                 </View>
               )}
             </View>
@@ -794,17 +883,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, p
       <T variant="small" style={{ textAlign: 'center', color: colors.textFaint }}>
         Résultat généré par IA : vérifiez avant d'ajouter.
       </T>
-      {!!productImage && (
-        <PhotoDetails
-          visible={details}
-          uri={productImage}
-          title={shop?.name && !photoOther ? name : photoOther ? 'Photo de la marque' : name}
-          credit={photoCredit}
-          other={photoOther}
-          onSaved={onPhotoSaved}
-          onClose={() => setDetails(false)}
-        />
-      )}
+      <SizePopup key={`size-${sizeKey}`} visible={sizeOpen} lengthIn={r.lengthIn} ring={r.ringGauge} onClose={() => setSizeOpen(false)} onSave={(p) => setFix((f) => ({ ...f, ...p }))} />
       <ScanEditPopup key={editKey} visible={editOpen} r={r} unit={price.unit} currency={currency ?? 'EUR'} onClose={() => setEditOpen(false)} onSave={(patch) => setFix((f) => ({ ...f, ...patch }))} />
       <ConsumeSheet item={smoke} onClose={() => setSmoke(null)} />
     </View>
@@ -849,6 +928,13 @@ const styles = StyleSheet.create({
   credit: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint, marginTop: spacing.xs },
   choiceOff: { alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceHigh },
   choiceOffText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textFaint, textAlign: 'center' },
+  sizeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: spacing.sm, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
+  sizeText: { flex: 1, color: colors.text, fontSize: 15 },
+  select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(212,175,106,0.35)' },
+  selectText: { flex: 1, color: colors.text, fontSize: 15 },
+  selectList: { maxHeight: 260, borderRadius: 14, overflow: 'scroll', backgroundColor: 'rgba(255,255,255,0.05)' },
+  selectRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 14, gap: 8 },
+  selectRowOn: { backgroundColor: 'rgba(212,175,106,0.12)' },
   detailImg: { width: '100%', aspectRatio: 1, borderRadius: 16, backgroundColor: '#0D0D0D' },
   choiceImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, borderCurve: 'continuous' },
   choiceText: { fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted, textAlign: 'center' },
