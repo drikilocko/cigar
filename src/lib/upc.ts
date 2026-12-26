@@ -13,3 +13,18 @@ export async function lookupProduct(code: string, signal?: AbortSignal): Promise
     return undefined;
   }
 }
+
+export type LinkPreview = { title: string; heading: string; site: string; description: string; image: string; url: string };
+
+/** QR code link → the page's title, heading and photo (fetched by our server). Undefined if unreadable. */
+export async function previewLink(url: string, signal?: AbortSignal): Promise<LinkPreview | undefined> {
+  if (!/^https?:\/\//i.test(url)) return undefined;
+  try {
+    const res = await fetch(`${scanApiBase()}/api/link?url=${encodeURIComponent(url)}`, { signal });
+    const j = (await res.json()) as { found?: boolean } & Partial<LinkPreview>;
+    if (!j.found) return undefined;
+    return { title: j.title ?? '', heading: j.heading ?? '', site: j.site ?? '', description: j.description ?? '', image: j.image ?? '', url: j.url ?? url };
+  } catch {
+    return undefined;
+  }
+}

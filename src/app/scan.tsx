@@ -11,8 +11,8 @@ import { CodeResult } from '@/components/scan/code-mode';
 import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scanner';
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
-import { matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
-import { lookupProduct } from '@/lib/upc';
+import { findBrand, matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
+import { lookupProduct, previewLink } from '@/lib/upc';
 import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
@@ -154,24 +154,48 @@ function AiScanScreen() {
     const ctrl = new AbortController();
     abort.current = ctrl;
     try {
-      // 1. Free and offline: read the band on the device and look it up in the catalogue.
+      const parsed = codeText ? parseCode(codeText) : undefined;
+      const code = parsed?.kind === 'code' ? parsed.value : '';
+      const isUrl = /^https?:\/\//i.test(code);
+      const done = (r: ScanResult, image?: string) => {
+        if (ctrl.signal.aborted) return;
+        setProductImage(image || undefined);
+        setResult(r);
+        setPhase('result');
+      };
+      // Code lookups start at once (no waiting for the text reading); photos are fetched as soon as known.
+      const productP = code && !isUrl ? lookupProduct(code, ctrl.signal) : Promise.resolve(undefined);
+      const pageP = isUrl ? previewLink(code, ctrl.signal) : Promise.resolve(undefined);
+      productP.then((x) => { if (x?.image) void Image.prefetch(x.image); }).catch(() => {});
+      pageP.then((x) => { if (x?.image) void Image.prefetch(x.image); }).catch(() => {});
+
+      if (code) {
+        // 1. The code itself names the cigar (QR text or link with brand + line).
+        const direct = matchText([code]);
+        if (direct) return done(toResult(direct.cigar, direct.score), (await pageP)?.image);
+        // 2. Box barcode: product database (name + shop photo), then our catalogue for the details.
+        const product = await productP;
+        if (ctrl.signal.aborted) return;
+        if (product) {
+          const m = matchText([product.brand, product.title]);
+          return done(m ? toResult(m.cigar, m.score) : resultFromName(product.brand, product.title), product.image);
+        }
+        // 3. QR link (brand site): the page's title and photo, then our catalogue.
+        const page = await pageP;
+        if (ctrl.signal.aborted) return;
+        const pm = page && matchText([page.title, page.heading, page.description, page.url]);
+        if (page && pm) return done(toResult(pm.cigar, pm.score), page.image);
+      }
+      // 4. Free and offline: read the band on the device and look it up in the catalogue.
       const local = await scanByText(uri, codeText ? [codeText] : []);
       if (ctrl.signal.aborted) return;
-      if (local) {
-        setResult(local);
-        setPhase('result');
-        return;
-      }
-      // 1b. Box barcode: product database (name + shop photo), then our catalogue for the details.
-      const parsed = codeText ? parseCode(codeText) : undefined;
-      const product = parsed?.kind === 'code' ? await lookupProduct(parsed.value, ctrl.signal) : undefined;
-      if (ctrl.signal.aborted) return;
-      if (product) {
-        const m = matchText([product.brand, product.title]);
-        setProductImage(product.image || undefined);
-        setResult(m ? toResult(m.cigar, m.score) : resultFromName(product.brand, product.title));
-        setPhase('result');
-        return;
+      const page = await pageP;
+      if (local) return done(local, page?.image);
+      if (page) {
+        // Not in the catalogue: what the page says, flagged as uncertain, editable in one tap.
+        const brand = findBrand([page.title, page.site, page.url]) ?? '';
+        const name = (page.title || page.heading).split(/\s[|–-]\s/)[0].replace(/\bcigars?\b/gi, '').trim();
+        return done({ ...resultFromName(brand, name), confidence: 40, description: page.description, tips: `Lu sur ${page.site} : touchez le nom pour le corriger.` }, page.image);
       }
       // 2. Not readable or not in the catalogue: ask the AI (switched off for now: on-device only).
       if (!SCAN_AI) {
@@ -364,12 +388,21 @@ function Viewfinder({ photo, scanning, live, camRef, onCode }: { photo?: string;
 
 /* ---------------------------------------------------------------- result */
 
-function PhotoChoice({ source, label, selected, onPress }: { source: number | { uri: string }; label: string; selected: boolean; onPress: () => void }) {
+function PhotoChoice({ source, label, selected, onPress, onFail }: { source: number | { uri: string }; label: string; selected: boolean; onPress: () => void; onFail?: () => void }) {
+  // Shop / site photos can be gone or blocked: say so instead of an empty frame.
+  const [failed, setFailed] = useState(false);
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={label} onPress={onPress} style={[styles.choice, selected && styles.choiceOn]}>
-      <Image source={source} style={styles.choiceImg} contentFit="cover" transition={0} />
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected, disabled: failed }} accessibilityLabel={failed ? `${label} : indisponible` : label} disabled={failed} onPress={onPress} style={[styles.choice, selected && !failed && styles.choiceOn, failed && { opacity: 0.6 }]}>
+      {failed ? (
+        <View style={[styles.choiceImg, styles.choiceOff]}>
+          <Ionicons name="image-outline" size={22} color={colors.textFaint} />
+          <Text style={styles.choiceOffText}>Photo indisponible</Text>
+        </View>
+      ) : (
+        <Image source={source} style={styles.choiceImg} contentFit="cover" transition={0} onError={() => { setFailed(true); onFail?.(); }} />
+      )}
       <Text style={[styles.choiceText, selected && { color: colors.gold }]} numberOfLines={1}>{label}</Text>
-      {selected && (
+      {selected && !failed && (
         <View style={styles.choiceCheck}>
           <Ionicons name="checkmark" size={14} color="#1A120B" />
         </View>
@@ -459,7 +492,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, barcode, onRet
           <>
             <View style={styles.photoPick}>
               {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
-              {productImage && <PhotoChoice source={{ uri: productImage }} label="Photo du produit" selected={pick === 'product'} onPress={() => setPick('product')} />}
+              {productImage && <PhotoChoice source={{ uri: productImage }} label="Photo du produit" selected={pick === 'product'} onPress={() => setPick('product')} onFail={() => setPick((p) => (p === 'product' ? 'mine' : p))} />}
               {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
             </View>
           </>
@@ -601,6 +634,8 @@ const styles = StyleSheet.create({
   photoPick: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   choice: { flex: 1, minWidth: 0, maxWidth: 180, padding: 6, gap: 6, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.surface },
   choiceOn: { borderColor: colors.gold },
+  choiceOff: { alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceHigh },
+  choiceOffText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textFaint, textAlign: 'center' },
   choiceImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, borderCurve: 'continuous' },
   choiceText: { fontFamily: fonts.bold, fontSize: 12, color: colors.textMuted, textAlign: 'center' },
   choiceCheck: { position: 'absolute', top: 12, right: 12, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },

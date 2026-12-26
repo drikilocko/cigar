@@ -81,3 +81,14 @@ export function resultFromName(brand: string, title: string): ScanResult {
     flavors: [], pairings: [], priceEstimate: 0, priceBox: 0, boxCount: 0, description: '', tips: '',
   };
 }
+
+/** The catalogue brand named in a text (longest name wins), e.g. a brand site's title. */
+export function findBrand(lines: string[]): string | undefined {
+  const words = new Set(tokens(lines.join(' ')));
+  let best: string | undefined;
+  for (const c of CATALOG) {
+    const t = tokens(c.brand);
+    if (t.length && t.every((w) => words.has(w)) && (!best || c.brand.length > best.length)) best = c.brand;
+  }
+  return best;
+}

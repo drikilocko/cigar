@@ -786,4 +786,7 @@ export const enA: Record<string, string> = {
   'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.': 'Move closer to the band or box, in good light, or add it by hand.',
   'Ajouter à la main': 'Add by hand',
   'Photo du produit': 'Product photo',
+  'Lu sur {x} : touchez le nom pour le corriger.': 'Read on {x}: tap the name to correct it.',
+  'Photo indisponible': 'Photo unavailable',
+  '{x} : indisponible': '{x}: unavailable',
 };
