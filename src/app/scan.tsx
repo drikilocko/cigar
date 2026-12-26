@@ -37,7 +37,7 @@ type DockActions = { primary: () => void; rescan: () => void };
 const DockCtx = createContext<{
   subscribe: (f: () => void) => () => void;
   show: (label: string | null) => void;
-  actions: React.MutableRefObject<DockActions | null>;
+  setActions: (a: DockActions) => void;
 } | null>(null);
 
 export default function ScanScreen() {
@@ -53,7 +53,9 @@ export default function ScanScreen() {
         };
       },
       show: (label: string | null) => setDock(label),
-      actions,
+      setActions: (a: DockActions) => {
+        actions.current = a;
+      },
     }),
     [],
   );
@@ -91,7 +93,8 @@ type Phase = 'idle' | 'scanning' | 'result' | 'error' | 'code';
 type Source = 'camera' | 'library';
 
 /** Messages for the user; `dev` (setup hints) stays folded under "Détails techniques". */
-const ERRORS: Record<ScanError | 'not_found' | 'not_cigar', { title: string; body: string; dev?: string }> = {
+const ERRORS: Record<ScanError | 'not_found' | 'not_cigar' | 'qr_unknown', { title: string; body: string; dev?: string }> = {
+  qr_unknown: { title: 'QR code lu, cigare introuvable', body: 'Le lien de ce QR ne donne pas le nom du cigare, ou sa page n’existe plus. Ouvrez-le, ou ajoutez le cigare à la main.' },
   not_cigar: { title: 'Ce n’est pas un cigare', body: 'Ce code-barres correspond à un autre produit (cigarettes, tabac…). Scannez la boîte ou la bague d’un cigare.' },
   not_found: { title: 'Cigare non reconnu', body: 'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.' },
   no_key: {
@@ -119,12 +122,22 @@ function AiScanScreen() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [photo, setPhoto] = useState<string>();
   const [result, setResult] = useState<ScanResult>();
-  const [error, setError] = useState<ScanError | 'not_found' | 'not_cigar'>();
+  const [error, setError] = useState<ScanError | 'not_found' | 'not_cigar' | 'qr_unknown'>();
   const [source, setSource] = useState<Source>('camera');
   const [devOpen, setDevOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const cam = useRef<CodeScannerHandle>(null);
   const [code, setCode] = useState<{ raw: string; snapshot: string | null }>();
+  // Nothing read after a few seconds of aiming: say what to do instead of a silent viewfinder.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    if (phase !== 'idle') return;
+    const t = setTimeout(() => setStuck(true), 7000);
+    return () => {
+      clearTimeout(t);
+      setStuck(false);
+    };
+  }, [phase]);
   /** Barcode read with this scan: saved on the cigar when it is added (next scan is instant). */
   const [scanCode, setScanCode] = useState<string>();
   /** Shop photo of the product found from its barcode (suggestion). */
@@ -267,7 +280,7 @@ function AiScanScreen() {
       }
       // 2. Not readable or not in the catalogue: ask the AI (switched off for now: on-device only).
       if (!SCAN_AI) {
-        setError('not_found');
+        setError(isUrl ? 'qr_unknown' : 'not_found');
         setPhase('error');
         return;
       }
@@ -303,6 +316,13 @@ function AiScanScreen() {
   return (
     <View style={{ gap: spacing.lg }}>
       <Viewfinder photo={photo} scanning={phase === 'scanning'} live={phase === 'idle'} camRef={cam} onCode={onCode} />
+
+      {phase === 'idle' && stuck && (
+        <View style={styles.stuck} accessibilityLiveRegion="polite">
+          <Ionicons name="information-circle" size={18} color={colors.gold} />
+          <Text style={styles.stuckText}>Code illisible ? Rapprochez-vous (10–15 cm), éclairez, ou prenez la bague en photo.</Text>
+        </View>
+      )}
 
       {phase === 'idle' && (
         <View style={styles.shutterRow}>
@@ -559,7 +579,7 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, b
   const actionsRef = useRef<React.ComponentRef<typeof View>>(null);
   const { height: winH } = useWindowDimensions();
   useEffect(() => {
-    if (dockCtx) dockCtx.actions.current = { primary: primary.run, rescan: onRetry };
+    dockCtx?.setActions({ primary: primary.run, rescan: onRetry });
   });
   useEffect(() => {
     if (!dockCtx) return;
@@ -756,6 +776,8 @@ const styles = StyleSheet.create({
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: spacing.sm,
     paddingHorizontal: spacing.lg, paddingTop: spacing.md,
   },
+  stuck: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.goldSoft },
+  stuckText: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 13, color: colors.text },
   liveHint: { position: 'absolute', left: 0, right: 0, bottom: spacing.md, alignItems: 'center' },
   liveHintText: { fontFamily: fonts.medium, fontSize: 12.5, color: '#fff', backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: 'hidden' },
   shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl },
