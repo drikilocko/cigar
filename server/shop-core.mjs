@@ -7,6 +7,8 @@ const SHOPS = [
   { name: 'The House of Cigars', base: 'https://www.thehouseofcigars.co.uk', toEur: 1 / 0.85 }, // GBP
   { name: 'Cigars Daily', base: 'https://cigarsdaily.com', toEur: 1 / 1.08 }, // USD
   // No open search: its sitemap lists the products, each page holds the photo and every pack price.
+  // Search page of an osCommerce shop: every tile has the name, the photo and the price.
+  { name: 'Simply Cigars', base: 'https://www.simplycigars.co.uk', toEur: 1 / 0.85, kind: 'tiles', wait: 4000 }, // GBP
   { name: 'MokaCigar', base: 'https://www.mokacigar.com', toEur: 1 / 0.85, kind: 'sitemap', wait: 5000 }, // GBP
   // Not here: cigarshopworld.com blocks the caller's address after ~15 searches (anti-bot firewall).
   // The box-count support below is kept for shops that sell boxes only.
@@ -109,8 +111,58 @@ async function searchSitemap(shop, b, l) {
   }];
 }
 
+const PACK_WORDS = new Set(['box', 'boxes', 'cabinet', 'pack', 'packs', 'single', 'singles', 'of', 's', 'tin', 'tins', 'slb']);
+/** Cigars in « … Single Cigar », « … 1's », « Pack of 3 », « Box of 25 »; 0 when not said. */
+const tileCount = (name) => {
+  if (/single|\b1's\b/i.test(name)) return 1;
+  const m = name.match(/(?:of|x)\s*(\d+)\b/i) || name.match(/\b(\d+)'s\b/i);
+  return m ? +m[1] : 0;
+};
+
+async function searchTiles(shop, brand, line, b, l) {
+  const q = `${fold(brand)} ${fold(line)}`.trim();
+  const res = await fetch(`${shop.base}/advanced_search_result.php?${new URLSearchParams({ keywords: q })}`, {
+    headers: UA,
+    signal: AbortSignal.timeout(shop.wait ?? 4000),
+  });
+  if (!res.ok) return [];
+  const buf = await res.arrayBuffer();
+  let html;
+  try { html = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { html = new TextDecoder('windows-1252').decode(buf); }
+  const tiles = [...html.matchAll(/class="product_img" href="([^"]+)">\s*<img[^>]*src="([^"]+)"[^>]*title="([^"]+)"[\s\S]*?class="new_price">[^0-9]*([\d,.]+)/g)]
+    .map((m) => {
+      const name = decode(m[3]).replace(/\uFFFD/g, '–');
+      const t = new Set(words(name).filter((w) => !PACK_WORDS.has(w) && !/^\d+$/.test(w) || l.includes(w)));
+      return { url: m[1], image: new URL(m[2], shop.base + '/').href, name, n: tileCount(name), price: +m[4].replace(/,/g, ''), t };
+    })
+    .filter((x) => x.price > 0 && b.every((w) => x.t.has(w)));
+  if (!tiles.length) return [];
+  for (const x of tiles) {
+    x.hits = l.filter((w) => x.t.has(w)).length;
+    x.extra = Math.max(0, x.t.size - b.length - x.hits);
+  }
+  const top = Math.max(...tiles.map((x) => x.hits * 2 - 0.2 * x.extra));
+  const same = tiles.filter((x) => x.hits * 2 - 0.2 * x.extra === top);
+  const single = same.find((x) => x.n === 1);
+  const box = same.filter((x) => x.n > 1).sort((x, y) => y.n - x.n)[0];
+  const main = single || box || same[0];
+  const unit = single ? single.price : box ? box.price / box.n : 0;
+  const eur = (v) => Math.round(v * shop.toEur * 100) / 100 || undefined;
+  return [{
+    score: top,
+    sameModel: l.length === 0 || main.hits >= Math.ceil(l.length * 0.75),
+    image: main.image,
+    name: main.name,
+    url: main.url,
+    shop: shop.name,
+    priceEur: eur(unit),
+    priceBoxEur: box ? eur(box.price) : undefined,
+  }];
+}
+
 async function searchShop(shop, brand, line, b, l) {
   if (shop.kind === 'sitemap') return searchSitemap(shop, b, l);
+  if (shop.kind === 'tiles') return searchTiles(shop, brand, line, b, l);
   const has = (p) => { const t = new Set(words(p.name)); return b.every((w) => t.has(w)); };
   const ofBrand = (list) => list.filter((p) => p.images?.[0]?.src && has(p));
   const firstLine = fold(line).split(' ').filter((w) => !GENERIC.has(w.toLowerCase())).slice(0, 2).join(' ');
