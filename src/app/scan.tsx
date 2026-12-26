@@ -144,6 +144,7 @@ function AiScanScreen() {
   const [productImage, setProductImage] = useState<string>();
   /** Author and licence of a found (openly licensed) photo, shown under it. */
   const [photoCredit, setPhotoCredit] = useState<string>();
+  const [photoOther, setPhotoOther] = useState(false);
   const phaseRef = useRef(phase);
   useEffect(() => {
     phaseRef.current = phase;
@@ -225,6 +226,7 @@ function AiScanScreen() {
         if (ctrl.signal.aborted) return;
         setProductImage(image || undefined);
         setPhotoCredit(undefined);
+        setPhotoOther(false);
         setResult(r);
         setPhase('result');
         if (cigarImage(r.catalogId)) return;
@@ -235,6 +237,7 @@ function AiScanScreen() {
             void Image.prefetch(f.image);
             setProductImage(f.image);
             setPhotoCredit(f.credit);
+            setPhotoOther(!f.sameModel);
           });
         if (!image) void lookup();
         else Image.prefetch(image).then((ok) => { if (!ok) void lookup(); }).catch(() => void lookup());
@@ -375,7 +378,7 @@ function AiScanScreen() {
 
       {phase === 'code' && code && <CodeResult raw={code.raw} snapshot={code.snapshot} onRestart={reset} />}
 
-      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} photoCredit={photoCredit} barcode={scanCode} onRetry={reset} />}
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} photoCredit={photoCredit} photoOther={photoOther} barcode={scanCode} onRetry={reset} />}
     </View>
   );
 }
@@ -507,7 +510,7 @@ function PhotoChoice({ source, label, selected, onPress, onFail }: { source: num
   );
 }
 
-function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; photoCredit?: string; barcode?: string; onRetry: () => void }) {
+function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, photoOther, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; photoCredit?: string; photoOther?: boolean; barcode?: string; onRetry: () => void }) {
   // Tap any value to correct it right here (pop-up, Annuler / Valider): no edit mode.
   const [fix, setFix] = useState<Partial<ScanResult> & { unitPrice?: number }>({});
   const [editOpen, setEditOpen] = useState(false);
@@ -620,10 +623,10 @@ function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, b
           <>
             <View style={styles.photoPick}>
               {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
-              {productImage && <PhotoChoice source={{ uri: productImage }} label="Photo du produit" selected={pick === 'product'} onPress={() => setPick('product')} onFail={() => pick === 'product' && setPick('mine')} />}
+              {productImage && <PhotoChoice source={{ uri: productImage }} label={photoOther ? 'Photo de la marque' : 'Photo du produit'} selected={pick === 'product'} onPress={() => setPick('product')} onFail={() => pick === 'product' && setPick('mine')} />}
               {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
             </View>
-            {!!photoCredit && pick === 'product' && <Text style={styles.credit} numberOfLines={1}>Photo : {photoCredit}</Text>}
+            {!!photoCredit && pick === 'product' && <Text style={styles.credit} numberOfLines={2}>{photoOther ? 'Autre modèle de la marque · ' : ''}Photo : {photoCredit}</Text>}
           </>
         )}
         <Pressable accessibilityRole="button" accessibilityLabel="Modifier le prix" onPress={openEdit} style={({ pressed }) => [{ marginTop: spacing.md }, pressed && { opacity: 0.7 }]}>

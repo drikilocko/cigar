@@ -45,13 +45,23 @@ export async function findPhoto(brand, line) {
   if (res.status === 429) return { status: 429, body: { error: 'rate_limited' } };
   const j = await res.json().catch(() => null);
   // The title must name the brand and, when we know it, at least one word of the line.
-  const hit = (j?.results ?? []).find((r) => {
-    const t = new Set(words(r.title));
-    return b.every((w) => t.has(w)) && (l.length === 0 || l.some((w) => t.has(w)));
-  });
+  const results = j?.results ?? [];
+  const hasBrand = (r) => { const t = new Set(words(r.title)); return b.every((w) => t.has(w)); };
+  const exact = results.find((r) => hasBrand(r) && (l.length === 0 || l.some((w) => new Set(words(r.title)).has(w))));
+  // No photo of this model: fall back to a photo of the same brand, flagged as another model.
+  let hit = exact;
+  if (!hit && l.length) {
+    hit = results.find(hasBrand);
+    if (!hit) {
+      const r2 = await fetch(`${API}/images/?${new URLSearchParams({ q: b.join(' ') + ' cigar', page_size: '20', mature: 'false' })}`, { headers: auth ? { Authorization: `Bearer ${auth}` } : {}, signal: AbortSignal.timeout(4000) }).catch(() => null);
+      const j2 = r2 && r2.ok ? await r2.json().catch(() => null) : null;
+      hit = (j2?.results ?? []).find(hasBrand);
+    }
+  }
   const body = hit
     ? {
         found: true,
+        sameModel: hit === exact,
         // The thumbnail is resized by Openverse: much faster than the original photo.
         image: hit.thumbnail || hit.url,
         credit: [hit.creator, `${String(hit.license ?? '').toUpperCase()} ${hit.license_version ?? ''}`.trim()].filter(Boolean).join(' · '),

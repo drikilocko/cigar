@@ -793,6 +793,8 @@ export const enA: Record<string, string> = {
   'Photo : {x}': 'Photo: {x}',
   'Ce n’est pas un cigare': 'This is not a cigar',
   'Ce code-barres correspond à un autre produit (cigarettes, tabac…). Scannez la boîte ou la bague d’un cigare.': 'This barcode is another product (cigarettes, tobacco…). Scan a cigar box or band.',
+  'Photo de la marque': 'Brand photo',
+  'Autre modèle de la marque · ': 'Another model of the brand · ',
   Rescanner: 'Rescan',
   'Code illisible ? Rapprochez-vous (10–15 cm), éclairez, ou prenez la bague en photo.': 'Can’t read the code? Move closer (10–15 cm), add light, or take a photo of the band.',
   'QR code lu, cigare introuvable': 'QR code read, cigar not found',
