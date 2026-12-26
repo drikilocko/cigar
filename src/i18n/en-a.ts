@@ -782,4 +782,7 @@ export const enA: Record<string, string> = {
   'Bague, boîte, code-barres ou QR': 'Band, box, barcode or QR',
   'Adresse du PC introuvable.': 'PC address not found.',
   'Modifier le prix': 'Edit price',
+  'Cigare non reconnu': 'Cigar not recognised',
+  'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.': 'Move closer to the band or box, in good light, or add it by hand.',
+  'Ajouter à la main': 'Add by hand',
 };

@@ -35,11 +35,15 @@ export default function ScanScreen() {
   );
 }
 
+/** AI fallback (Gemini) after the on-device reading. Off for now: ML Kit / on-device only. */
+const SCAN_AI = false;
+
 type Phase = 'idle' | 'scanning' | 'result' | 'error' | 'code';
 type Source = 'camera' | 'library';
 
 /** Messages for the user; `dev` (setup hints) stays folded under "Détails techniques". */
-const ERRORS: Record<ScanError, { title: string; body: string; dev?: string }> = {
+const ERRORS: Record<ScanError | 'not_found', { title: string; body: string; dev?: string }> = {
+  not_found: { title: 'Cigare non reconnu', body: 'Rapprochez la bague ou la boîte, bien éclairée, ou ajoutez-le à la main.' },
   no_key: {
     title: 'Scan indisponible',
     body: "Le scan IA n'est pas encore activé sur cet appareil. Vous pouvez noter ou ajouter le cigare sans scan.",
@@ -65,7 +69,7 @@ function AiScanScreen() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [photo, setPhoto] = useState<string>();
   const [result, setResult] = useState<ScanResult>();
-  const [error, setError] = useState<ScanError>();
+  const [error, setError] = useState<ScanError | 'not_found'>();
   const [source, setSource] = useState<Source>('camera');
   const [devOpen, setDevOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -154,7 +158,12 @@ function AiScanScreen() {
         setPhase('result');
         return;
       }
-      // 2. Not readable or not in the catalogue: ask the AI.
+      // 2. Not readable or not in the catalogue: ask the AI (switched off for now: on-device only).
+      if (!SCAN_AI) {
+        setError('not_found');
+        setPhase('error');
+        return;
+      }
       const base64 = ready ?? (await prepareImage(uri)).base64;
       const r = await scanCigar(base64, ctrl.signal, codeText ? parseCode(codeText).kind === 'code' ? codeText : undefined : undefined);
       if (ctrl.signal.aborted) return;
@@ -215,7 +224,7 @@ function AiScanScreen() {
             variant="secondary"
             onPress={() => router.replace({ pathname: '/log/new', params: { focus: '1' } })}
           />
-          <Button label="Depuis le catalogue" icon="search" variant="ghost" onPress={() => router.replace('/item/new')} />
+          <Button label="Ajouter à la main" icon="add-circle" variant="ghost" onPress={() => router.replace(scanCode ? { pathname: '/item/new', params: { barcode: scanCode } } : '/item/new')} />
           {ERRORS[error].dev && (
             <View style={{ gap: spacing.xs }}>
               <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setDevOpen((o) => !o)} style={styles.devToggle}>
