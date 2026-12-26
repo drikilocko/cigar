@@ -15,6 +15,7 @@
  */
 import { lookupUpc } from '../server/upc-core.mjs';
 import { previewLink } from '../server/link-core.mjs';
+import { findPhoto } from '../server/photo-core.mjs';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { exec } from 'node:child_process';
@@ -185,6 +186,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/assistant') return handleAssistant(req, res);
   if (url.pathname === '/api/upc') return lookupUpc(url.searchParams.get('code')).then((r) => sendJson(res, r.status, r.body));
   if (url.pathname === '/api/link') return previewLink(url.searchParams.get('url')).then((r) => sendJson(res, r.status, r.body));
+  if (url.pathname === '/api/photo') return findPhoto(url.searchParams.get('brand'), url.searchParams.get('line')).then((r) => sendJson(res, r.status, r.body));
   if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true });
   if (url.pathname === '/api/lan') return sendJson(res, 200, { port: PORT, urls: lanUrls() });
 

@@ -1,0 +1,63 @@
+/**
+ * Photo of a cigar by name, from Openverse (openly licensed photos, mostly Flickr).
+ * With OPENVERSE_CLIENT_ID / OPENVERSE_CLIENT_SECRET (free account) ~10 000 searches a day,
+ * without them 10 a day. Only photos whose title names the brand and the line are kept.
+ */
+const API = 'https://api.openverse.org/v1';
+const cache = new Map();
+let token = { value: '', until: 0 };
+
+async function bearer() {
+  const id = process.env.OPENVERSE_CLIENT_ID;
+  const secret = process.env.OPENVERSE_CLIENT_SECRET;
+  if (!id || !secret) return '';
+  if (token.value && Date.now() < token.until) return token.value;
+  const res = await fetch(`${API}/auth_tokens/token/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+  const j = res?.ok ? await res.json().catch(() => null) : null;
+  if (!j?.access_token) return '';
+  token = { value: j.access_token, until: Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60_000 };
+  return token.value;
+}
+
+const GENERIC = new Set(['de', 'la', 'el', 'y', 'the', 'no', 'and', 'del', 'cigar', 'cigars', 'cigare', 'cigares', 'pack', 'box']);
+const words = (s) =>
+  String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !GENERIC.has(w));
+
+export async function findPhoto(brand, line) {
+  const b = words(brand);
+  const l = words(line).filter((w) => !b.includes(w));
+  if (b.length === 0) return { status: 400, body: { error: 'no_name' } };
+  const key = [...b, ...l].join(' ');
+  if (cache.has(key)) return { status: 200, body: cache.get(key) };
+  const auth = await bearer();
+  const q = new URLSearchParams({ q: [...b, ...l].join(' '), page_size: '20', mature: 'false' });
+  let res;
+  try {
+    res = await fetch(`${API}/images/?${q}`, { headers: auth ? { Authorization: `Bearer ${auth}` } : {}, signal: AbortSignal.timeout(4500) });
+  } catch {
+    return { status: 502, body: { error: 'offline' } };
+  }
+  if (res.status === 429) return { status: 429, body: { error: 'rate_limited' } };
+  const j = await res.json().catch(() => null);
+  // The title must name the brand and, when we know it, at least one word of the line.
+  const hit = (j?.results ?? []).find((r) => {
+    const t = new Set(words(r.title));
+    return b.every((w) => t.has(w)) && (l.length === 0 || l.some((w) => t.has(w)));
+  });
+  const body = hit
+    ? {
+        found: true,
+        // The thumbnail is resized by Openverse: much faster than the original photo.
+        image: hit.thumbnail || hit.url,
+        credit: [hit.creator, `${String(hit.license ?? '').toUpperCase()} ${hit.license_version ?? ''}`.trim()].filter(Boolean).join(' · '),
+        source: hit.foreign_landing_url ?? '',
+      }
+    : { found: false };
+  cache.set(key, body);
+  return { status: 200, body };
+}

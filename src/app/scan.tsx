@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components/ui';
 import { CodeResult } from '@/components/scan/code-mode';
@@ -12,7 +12,7 @@ import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scan
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
 import { findBrand, matchText, resultFromName, scanByText, toResult } from '@/lib/text-match';
-import { lookupProduct, previewLink, productToResult } from '@/lib/upc';
+import { findPhoto, lookupProduct, previewLink, productToResult } from '@/lib/upc';
 import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
@@ -80,6 +80,8 @@ function AiScanScreen() {
   const [scanCode, setScanCode] = useState<string>();
   /** Shop photo of the product found from its barcode (suggestion). */
   const [productImage, setProductImage] = useState<string>();
+  /** Author and licence of a found (openly licensed) photo, shown under it. */
+  const [photoCredit, setPhotoCredit] = useState<string>();
   const phaseRef = useRef(phase);
   useEffect(() => {
     phaseRef.current = phase;
@@ -160,8 +162,18 @@ function AiScanScreen() {
       const done = (r: ScanResult, image?: string) => {
         if (ctrl.signal.aborted) return;
         setProductImage(image || undefined);
+        setPhotoCredit(undefined);
         setResult(r);
         setPhase('result');
+        // No product photo (or no catalogue photo): look one up by name; it appears when it arrives.
+        if (!image && !cigarImage(r.catalogId)) {
+          findPhoto(r.brand, r.line, ctrl.signal).then((f) => {
+            if (!f || ctrl.signal.aborted) return;
+            void Image.prefetch(f.image);
+            setProductImage(f.image);
+            setPhotoCredit(f.credit);
+          });
+        }
       };
       // Code lookups start at once (no waiting for the text reading); photos are fetched as soon as known.
       const productP = code && !isUrl ? lookupProduct(code, ctrl.signal) : Promise.resolve(undefined);
@@ -229,6 +241,7 @@ function AiScanScreen() {
     setCode(undefined);
     setScanCode(undefined);
     setProductImage(undefined);
+    setPhotoCredit(undefined);
   };
 
   return (
@@ -264,6 +277,9 @@ function AiScanScreen() {
             variant="secondary"
             onPress={() => router.replace({ pathname: '/log/new', params: { focus: '1' } })}
           />
+          {!!scanCode && /^https?:\/\//i.test(scanCode) && (
+            <Button label="Ouvrir le lien du QR" icon="open-outline" variant="secondary" onPress={() => Linking.openURL(scanCode)} />
+          )}
           <Button label="Ajouter à la main" icon="add-circle" variant="ghost" onPress={() => router.replace(scanCode ? { pathname: '/item/new', params: { barcode: scanCode } } : '/item/new')} />
           {ERRORS[error].dev && (
             <View style={{ gap: spacing.xs }}>
@@ -279,7 +295,7 @@ function AiScanScreen() {
 
       {phase === 'code' && code && <CodeResult raw={code.raw} snapshot={code.snapshot} onRestart={reset} />}
 
-      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} barcode={scanCode} onRetry={reset} />}
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} productImage={productImage} photoCredit={photoCredit} barcode={scanCode} onRetry={reset} />}
     </View>
   );
 }
@@ -411,7 +427,7 @@ function PhotoChoice({ source, label, selected, onPress, onFail }: { source: num
   );
 }
 
-function ResultSheet({ r: scanned, currency, photo, productImage, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; barcode?: string; onRetry: () => void }) {
+function ResultSheet({ r: scanned, currency, photo, productImage, photoCredit, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; productImage?: string; photoCredit?: string; barcode?: string; onRetry: () => void }) {
   // Tap any value to correct it right here (pop-up, Annuler / Valider): no edit mode.
   const [fix, setFix] = useState<Partial<ScanResult> & { unitPrice?: number }>({});
   const [editOpen, setEditOpen] = useState(false);
@@ -434,7 +450,9 @@ function ResultSheet({ r: scanned, currency, photo, productImage, barcode, onRet
   const price = fix.unitPrice !== undefined ? { ...auto, unit: fix.unitPrice, box: auto.count ? fix.unitPrice * auto.count : 0 } : auto;
   const catImg = cigarImage(cat?.id);
   // Default picture: the catalogue photo when known, else the user's own scan photo.
-  const [pick, setPick] = useState<'catalog' | 'product' | 'mine'>(catImg ? 'catalog' : productImage ? 'product' : 'mine');
+  // Default follows the best photo available, even one that arrives after the sheet; a tap overrides it.
+  const [chosen, setPick] = useState<'catalog' | 'product' | 'mine'>();
+  const pick = chosen ?? (catImg ? 'catalog' : productImage ? 'product' : 'mine');
   const [more, setMore] = useState(false);
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
@@ -492,9 +510,10 @@ function ResultSheet({ r: scanned, currency, photo, productImage, barcode, onRet
           <>
             <View style={styles.photoPick}>
               {catImg && <PhotoChoice source={catImg.src} label="Photo du catalogue" selected={pick === 'catalog'} onPress={() => setPick('catalog')} />}
-              {productImage && <PhotoChoice source={{ uri: productImage }} label="Photo du produit" selected={pick === 'product'} onPress={() => setPick('product')} onFail={() => setPick((p) => (p === 'product' ? 'mine' : p))} />}
+              {productImage && <PhotoChoice source={{ uri: productImage }} label="Photo du produit" selected={pick === 'product'} onPress={() => setPick('product')} onFail={() => pick === 'product' && setPick('mine')} />}
               {photo && <PhotoChoice source={{ uri: photo }} label="Ma photo" selected={pick === 'mine'} onPress={() => setPick('mine')} />}
             </View>
+            {!!photoCredit && pick === 'product' && <Text style={styles.credit} numberOfLines={1}>Photo : {photoCredit}</Text>}
           </>
         )}
         <Pressable accessibilityRole="button" accessibilityLabel="Modifier le prix" onPress={openEdit} style={({ pressed }) => [{ marginTop: spacing.md }, pressed && { opacity: 0.7 }]}>
@@ -634,6 +653,7 @@ const styles = StyleSheet.create({
   photoPick: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   choice: { flex: 1, minWidth: 0, maxWidth: 180, padding: 6, gap: 6, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.surface },
   choiceOn: { borderColor: colors.gold },
+  credit: { fontFamily: fonts.medium, fontSize: 11, color: colors.textFaint, marginTop: spacing.xs },
   choiceOff: { alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceHigh },
   choiceOffText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.textFaint, textAlign: 'center' },
   choiceImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, borderCurve: 'continuous' },

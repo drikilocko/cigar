@@ -789,4 +789,6 @@ export const enA: Record<string, string> = {
   'Lu sur {x} : touchez le nom pour le corriger.': 'Read on {x}: tap the name to correct it.',
   'Photo indisponible': 'Photo unavailable',
   '{x} : indisponible': '{x}: unavailable',
+  'Ouvrir le lien du QR': 'Open the QR link',
+  'Photo : {x}': 'Photo: {x}',
 };

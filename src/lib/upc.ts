@@ -32,3 +32,22 @@ export async function previewLink(url: string, signal?: AbortSignal): Promise<Li
     return undefined;
   }
 }
+
+export type FoundPhoto = { image: string; credit: string; source: string };
+
+/** Openly licensed photo of a cigar by name (Openverse / Flickr via our server), within ~4.5 s. */
+export async function findPhoto(brand: string, line: string, signal?: AbortSignal): Promise<FoundPhoto | undefined> {
+  if (!brand.trim()) return undefined;
+  const t = new AbortController();
+  const timer = setTimeout(() => t.abort(), 4500);
+  signal?.addEventListener('abort', () => t.abort());
+  try {
+    const res = await fetch(`${scanApiBase()}/api/photo?${new URLSearchParams({ brand, line })}`, { signal: t.signal });
+    const j = (await res.json()) as { found?: boolean } & Partial<FoundPhoto>;
+    return j.found && j.image ? { image: j.image, credit: j.credit ?? '', source: j.source ?? '' } : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
