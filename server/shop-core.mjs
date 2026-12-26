@@ -45,7 +45,8 @@ async function searchShop(shop, brand, line, b, l) {
     const max = p.prices?.price_range ? money(p, 'max_amount') : 0;
     return {
       score: hits * 2 - (MULTI.test(decode(p.name)) ? 1 : 0),
-      sameModel: l.length === 0 || hits >= Math.ceil(l.length / 2),
+      // Same model: (almost) every word of the line is in the shop's name (Torpedo ≠ Principe).
+      sameModel: l.length === 0 || hits >= Math.ceil(l.length * 0.75),
       image: p.images[0].thumbnail || p.images[0].src,
       name: decode(p.name),
       url: p.permalink,
