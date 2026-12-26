@@ -1,3 +1,4 @@
+import { shopPhoto } from './shop-core.mjs';
 /**
  * Photo of a cigar by name, from Openverse (openly licensed photos, mostly Flickr).
  * With OPENVERSE_CLIENT_ID / OPENVERSE_CLIENT_SECRET (free account) ~10 000 searches a day,
@@ -28,7 +29,7 @@ const GENERIC = new Set(['de', 'la', 'el', 'y', 'the', 'no', 'and', 'del', 'ciga
 const words = (s) =>
   String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !GENERIC.has(w));
 
-export async function findPhoto(brand, line) {
+async function openversePhoto(brand, line) {
   const b = words(brand);
   const l = words(line).filter((w) => !b.includes(w));
   if (b.length === 0) return { status: 400, body: { error: 'no_name' } };
@@ -70,4 +71,20 @@ export async function findPhoto(brand, line) {
     : { found: false };
   cache.set(key, body);
   return { status: 200, body };
+}
+
+/** Shop photo (exact model, with its price) first, then Openverse, then a photo of the same brand. */
+export async function findPhoto(brand, line) {
+  const [shop, open] = await Promise.all([
+    shopPhoto(brand, line).catch(() => ({ found: false })),
+    openversePhoto(brand, line).catch(() => ({ status: 502, body: { found: false } })),
+  ]);
+  const o = open.body ?? {};
+  const fromShop = shop.found
+    ? { found: true, sameModel: shop.sameModel, image: shop.image, credit: 'The House of Cigars', source: shop.url, priceEur: shop.priceEur, shopName: shop.name }
+    : null;
+  if (fromShop?.sameModel) return { status: 200, body: fromShop };
+  if (o.found && o.sameModel) return { status: 200, body: o };
+  if (fromShop) return { status: 200, body: fromShop };
+  return open.body ? open : { status: 200, body: { found: false } };
 }

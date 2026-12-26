@@ -238,6 +238,9 @@ function AiScanScreen() {
             setProductImage(f.image);
             setPhotoCredit(f.credit);
             setPhotoOther(!f.sameModel);
+            // The shop's price of this exact model fills a missing price.
+            const shopPrice = f.priceEur;
+            if (f.sameModel && shopPrice && !r.priceEstimate) setResult((cur) => (cur === r ? { ...r, priceEstimate: shopPrice } : cur));
           });
         if (!image) void lookup();
         else Image.prefetch(image).then((ok) => { if (!ok) void lookup(); }).catch(() => void lookup());
