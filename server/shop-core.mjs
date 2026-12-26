@@ -6,6 +6,8 @@
 const SHOPS = [
   { name: 'The House of Cigars', base: 'https://www.thehouseofcigars.co.uk', toEur: 1 / 0.85 }, // GBP
   { name: 'Cigars Daily', base: 'https://cigarsdaily.com', toEur: 1 / 1.08 }, // USD
+  // No open search: its sitemap lists the products, each page holds the photo and every pack price.
+  { name: 'MokaCigar', base: 'https://www.mokacigar.com', toEur: 1 / 0.85, kind: 'sitemap', wait: 5000 }, // GBP
   // Not here: cigarshopworld.com blocks the caller's address after ~15 searches (anti-bot firewall).
   // The box-count support below is kept for shops that sell boxes only.
 ];
@@ -39,7 +41,76 @@ const money = (p, key) => {
   return v / 10 ** (p.prices?.currency_minor_unit ?? 2);
 };
 
+const UA = { 'User-Agent': 'Mozilla/5.0 (SeaCave MVP)' };
+const slugIndex = new Map(); // base → { at, list: [{ url, words }] }
+
+/** Product URLs from the shop's sitemap, kept 12 h. */
+async function productIndex(shop) {
+  const hit = slugIndex.get(shop.base);
+  if (hit && Date.now() - hit.at < 12 * 3600e3) return hit.list;
+  const res = await fetch(`${shop.base}/sitemap.xml`, { headers: UA, signal: AbortSignal.timeout(4000) });
+  if (!res.ok) return hit?.list ?? [];
+  const xml = await res.text();
+  const list = [...xml.matchAll(/<loc>([^<]*\/product\/([^<\/]+))<\/loc>/g)].map((m) => ({ url: m[1], words: new Set(words(m[2].replace(/-/g, ' '))) }));
+  slugIndex.set(shop.base, { at: Date.now(), list });
+  return list;
+}
+
+/** Cigars in a pack named « Box of 10 », « Cabinet of 25 », « Pack of 3 »; 1 for a single. */
+const packCount = (name) => {
+  if (/single/i.test(name)) return 1;
+  const m = name.match(/of\s+(\d+)/i);
+  return m ? +m[1] : 0;
+};
+
+async function searchSitemap(shop, b, l) {
+  const ranked = (await productIndex(shop))
+    .filter((p) => b.every((w) => p.words.has(w)))
+    .map((p) => {
+      const hits = l.filter((w) => p.words.has(w)).length;
+      return { ...p, hits, score: hits * 2 - 0.2 * Math.max(0, p.words.size - b.length - hits) };
+    })
+    .sort((x, y) => y.score - x.score);
+  const top = ranked[0];
+  if (!top) return [];
+  const res = await fetch(top.url, { headers: UA, signal: AbortSignal.timeout(shop.wait ?? 3500) });
+  if (!res.ok) return [];
+  const html = await res.text();
+  let prod;
+  for (const m of html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
+    try {
+      const d = JSON.parse(m[1]);
+      prod = (Array.isArray(d) ? d : d['@graph'] ?? [d]).find((x) => x['@type'] === 'Product') ?? prod;
+    } catch {}
+  }
+  // Out-of-stock pages carry no Product data: take the main photo and the title from the page.
+  const image = (Array.isArray(prod?.image) ? prod.image[0] : prod?.image) || html.match(/image:"(https:[^"]*main__preview[^"]*)"/)?.[1];
+  const name = prod?.name || html.match(/<title>([^<|]*?)(?:\s+[-|–]\s+[^<]*)?<\/title>/)?.[1];
+  if (!image || !name) return [];
+  // Pack prices of this product: the first « variants:[…] » block of the page data.
+  const at = html.indexOf('variants:[');
+  const block = at < 0 ? '' : html.slice(at, html.indexOf('}]', at) + 2);
+  const packs = [...block.matchAll(/name:"([^"]+)",sku:"[^"]*",price:"([\d.]+)"/g)]
+    .map((m) => ({ n: packCount(m[1]), price: +m[2] }))
+    .filter((v) => v.n > 0 && v.price > 0);
+  const single = packs.find((v) => v.n === 1);
+  const box = packs.filter((v) => v.n > 1).sort((x, y) => y.n - x.n)[0];
+  const unit = single ? single.price : box ? box.price / box.n : +prod?.offers?.price || 0;
+  const eur = (v) => Math.round(v * shop.toEur * 100) / 100 || undefined;
+  return [{
+    score: top.score,
+    sameModel: l.length === 0 || top.hits >= Math.ceil(l.length * 0.75),
+    image: String(image).replace(/preset=large&w=1000/, 'preset=medium&w=600'),
+    name: decode(name),
+    url: prod?.offers?.url || top.url,
+    shop: shop.name,
+    priceEur: eur(unit),
+    priceBoxEur: box ? eur(box.price) : undefined,
+  }];
+}
+
 async function searchShop(shop, brand, line, b, l) {
+  if (shop.kind === 'sitemap') return searchSitemap(shop, b, l);
   const has = (p) => { const t = new Set(words(p.name)); return b.every((w) => t.has(w)); };
   const ofBrand = (list) => list.filter((p) => p.images?.[0]?.src && has(p));
   const firstLine = fold(line).split(' ').filter((w) => !GENERIC.has(w.toLowerCase())).slice(0, 2).join(' ');
