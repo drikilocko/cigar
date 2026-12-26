@@ -73,7 +73,7 @@ export default function ScanScreen() {
 function StickyDock({ label, onAdd, onRescan }: { label: string; onAdd: () => void; onRescan: () => void }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.dock, { paddingBottom: insets.bottom + spacing.md }]}>
+    <View pointerEvents="box-none" style={[styles.dock, { paddingBottom: insets.bottom + spacing.md }]}>
       <View style={styles.half}>
         <Button label={label} icon="add-circle" onPress={onAdd} />
       </View>
@@ -754,8 +754,7 @@ const styles = StyleSheet.create({
   editable: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
   dock: {
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: spacing.sm,
-    paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: 'rgba(0,0,0,0.82)',
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border,
+    paddingHorizontal: spacing.lg, paddingTop: spacing.md,
   },
   liveHint: { position: 'absolute', left: 0, right: 0, bottom: spacing.md, alignItems: 'center' },
   liveHintText: { fontFamily: fonts.medium, fontSize: 12.5, color: '#fff', backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: 'hidden' },
