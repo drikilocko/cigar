@@ -47,3 +47,4 @@ example
 # Vercel
 .vercel
 .gen-cache/
+.env.openverse
