@@ -1,0 +1,72 @@
+import { CATALOG } from '@/data/catalog';
+import type { CatalogCigar } from '@/types';
+
+import { readText } from './ocr';
+import type { ScanResult } from './scan';
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/n[°º]/g, 'no ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/** Words too common to identify a line on their own. */
+const GENERIC = new Set(['de', 'la', 'el', 'y', 'the', 'no', 'and', 'del', 'los', 'las']);
+const tokens = (s: string) => norm(s).split(' ').filter((t) => t && !GENERIC.has(t));
+
+/**
+ * Find the catalogue cigar whose brand and line are printed in the text read from the photo.
+ * Returns undefined unless the brand and most of the line are there.
+ */
+export function matchText(lines: string[]): { cigar: CatalogCigar; score: number } | undefined {
+  const words = new Set(tokens(lines.join(' ')));
+  if (words.size === 0) return undefined;
+  let best: { cigar: CatalogCigar; score: number; hits: number } | undefined;
+  for (const c of CATALOG) {
+    const brand = tokens(c.brand);
+    if (brand.length === 0 || !brand.every((t) => words.has(t))) continue;
+    const line = tokens(c.line);
+    if (line.length === 0) continue;
+    const hits = line.filter((t) => words.has(t)).length;
+    const score = hits / line.length;
+    if (score < 0.6) continue;
+    if (!best || score > best.score || (score === best.score && hits > best.hits)) best = { cigar: c, score, hits };
+  }
+  return best && { cigar: best.cigar, score: best.score };
+}
+
+function toResult(c: CatalogCigar, score: number): ScanResult {
+  return {
+    identified: true,
+    confidence: Math.round((0.6 + 0.35 * score) * 100) / 100,
+    catalogId: c.id,
+    brand: c.brand,
+    line: c.line,
+    vitola: c.vitola,
+    lengthIn: c.lengthIn,
+    ringGauge: c.ringGauge,
+    country: c.country,
+    wrapper: c.wrapper,
+    wrapperShade: c.wrapperShade,
+    binder: c.binder,
+    filler: c.filler,
+    strength: c.strength,
+    flavors: c.flavors,
+    pairings: c.pairings ?? [],
+    priceEstimate: c.priceSingle,
+    priceBox: c.priceBox ?? 0,
+    boxCount: c.boxCount ?? 0,
+    description: c.description,
+    tips: '',
+  };
+}
+
+/** Read the band or box on the device and identify it from the catalogue, without AI. */
+export async function scanByText(uri: string, timeoutMs = 8000): Promise<ScanResult | undefined> {
+  const lines = await Promise.race([readText(uri), new Promise<string[]>((r) => setTimeout(() => r([]), timeoutMs))]);
+  const m = matchText(lines);
+  return m && toResult(m.cigar, m.score);
+}

@@ -6,7 +6,11 @@ import { Button, T } from '@/components/ui';
 import { prepareImage } from '@/lib/scan';
 import { spacing } from '@/theme';
 
-export type CodeScannerHandle = { snapshot: () => Promise<string | null> };
+export type CodeScannerHandle = {
+  snapshot: () => Promise<string | null>;
+  /** Full photo for the band scan: original uri (sharp, for on-device text reading) + small JPEG for the AI. */
+  capture: () => Promise<{ uri: string; base64: string } | null>;
+};
 export type CodeScannerProps = { onCode: (value: string) => void; paused?: boolean; onBlocked?: (blocked: boolean) => void };
 
 /** Native live scanner: EAN/UPC barcodes and QR codes through the phone camera. */
@@ -17,6 +21,11 @@ export const CodeScanner = forwardRef<CodeScannerHandle, CodeScannerProps>(funct
     snapshot: async () => {
       const p = await cam.current?.takePictureAsync({ quality: 0.8, skipProcessing: true }).catch(() => null);
       return p?.uri ? (await prepareImage(p.uri)).base64 : null;
+    },
+    capture: async () => {
+      const p = await cam.current?.takePictureAsync({ quality: 0.8, skipProcessing: true }).catch(() => null);
+      if (!p?.uri) return null;
+      return { uri: p.uri, base64: (await prepareImage(p.uri)).base64 };
     },
   }));
   const last = useRef({ v: '', t: 0 });

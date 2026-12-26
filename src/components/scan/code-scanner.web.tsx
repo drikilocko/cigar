@@ -18,7 +18,10 @@ const CAM_MSG = {
   none: 'Aucune caméra détectée sur cet appareil. Saisissez le code ou utilisez votre téléphone.',
 };
 
-export type CodeScannerHandle = { snapshot: () => Promise<string | null> };
+export type CodeScannerHandle = {
+  snapshot: () => Promise<string | null>;
+  capture: () => Promise<{ uri: string; base64: string } | null>;
+};
 export type CodeScannerProps = { onCode: (value: string) => void; paused?: boolean; onBlocked?: (blocked: boolean) => void };
 
 /**
@@ -32,6 +35,10 @@ export const CodeScanner = forwardRef<CodeScannerHandle, CodeScannerProps>(funct
     snapshot: async () => {
       const v = videoRef.current;
       return v && v.videoWidth ? toScanJpeg(v, v.videoWidth, v.videoHeight).base64 : null;
+    },
+    capture: async () => {
+      const v = videoRef.current;
+      return v && v.videoWidth ? toScanJpeg(v, v.videoWidth, v.videoHeight) : null;
     },
   }));
   const cb = useRef(onCode);

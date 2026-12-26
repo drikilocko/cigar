@@ -10,11 +10,20 @@ import { colors, fonts, radius, spacing } from '@/theme';
 
 type Lan = { url: string; name: string };
 
-/** Fetch the PC's network addresses from the local Sea Cave server (scripts/pc-server.mjs). */
+/** Served from the internet (Vercel), not from this PC: share the site's own https link. */
+const isHosted = () => {
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return window.location.protocol === 'https:' && h !== 'localhost' && !/^(\d+\.){3}\d+$/.test(h);
+};
+
+/** Online: the site link. On the PC: its network addresses from the local Sea Cave server. */
 function useLanUrls(open: boolean) {
-  const [state, setState] = useState<{ urls: Lan[]; error?: boolean } | null>(null);
+  const [state, setState] = useState<{ urls: Lan[]; error?: boolean; hosted?: boolean } | null>(() =>
+    isHosted() ? { urls: [{ url: window.location.origin, name: 'web' }], hosted: true } : null,
+  );
   useEffect(() => {
-    if (!open) return;
+    if (!open || isHosted()) return;
     let alive = true;
     fetch('/api/lan')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -83,9 +92,7 @@ export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onCl
               <Text style={styles.muted}>Recherche de l’adresse du PC…</Text>
             ) : !cur ? (
               <Text style={styles.muted}>
-                {lan.error
-                  ? 'Adresse introuvable : lancez l’app avec « npm run pc:serve » sur ce PC.'
-                  : 'Aucun réseau détecté : connectez ce PC au Wi-Fi.'}
+                {lan.error ? 'Adresse du PC introuvable.' : 'Aucun réseau détecté : connectez ce PC au Wi-Fi.'}
               </Text>
             ) : (
               <>
@@ -105,9 +112,9 @@ export function PhoneConnectSheet({ visible, onClose }: { visible: boolean; onCl
                   </View>
                 )}
                 <View style={styles.steps}>
-                  <Text style={styles.step}>1. Téléphone sur le même Wi-Fi que ce PC.</Text>
-                  <Text style={styles.step}>2. Ouvrez l’appareil photo et visez le code.</Text>
-                  <Text style={styles.step}>3. Touchez le lien : Sea Cave s’ouvre. « Sur l’écran d’accueil » pour l’installer.</Text>
+                  {!lan.hosted && <Text style={styles.step}>Téléphone sur le même Wi-Fi que ce PC.</Text>}
+                  <Text style={styles.step}>Ouvrez l’appareil photo et visez le code.</Text>
+                  <Text style={styles.step}>Touchez le lien : Sea Cave s’ouvre. « Sur l’écran d’accueil » pour l’installer.</Text>
                 </View>
                 {urls.length > 1 && <Text style={styles.hint}>Ça ne s’ouvre pas ? Essayez une autre adresse ci-dessus.</Text>}
               </>

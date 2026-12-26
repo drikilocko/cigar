@@ -2,52 +2,39 @@ import { Ionicons } from '@expo/vector-icons';
 import { openCigar } from '@/components/discover';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Banner, Button, Card, Chip, Screen, Segmented, T, TopBar, tap } from '@/components/ui';
-import { CodeMode } from '@/components/scan/code-mode';
-import { LiveCamera, type LiveCameraHandle } from '@/components/scan/live-camera';
+import { Banner, Button, Card, Chip, Screen, T, TopBar, tap } from '@/components/ui';
+import { CodeResult } from '@/components/scan/code-mode';
+import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scanner';
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
+import { scanByText } from '@/lib/text-match';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
 import { PriceBlock } from '@/components/scan/price-block';
 import { stockOf, useStore } from '@/store';
-import { colors, fonts, radius, spacing } from '@/theme';
+import { colors, fonts, radius, spacing, wrapperColors } from '@/theme';
 import { MoreToggle } from '@/components/more-toggle';
+import { EditPopup } from '@/components/edit-popup';
+import { ChipGroup, Field, formStyles, parseNum } from '@/components/cellar/form';
+import { STRENGTHS, VITOLAS, WRAPPER_SHADES } from '@/types';
 import type { CollectionItem } from '@/types';
 import { ConsumeSheet } from '@/components/cellar/consume-sheet';
 import { openStockIn } from '@/components/cellar/stock-in-sheet';
 
-type Mode = 'photo' | 'code';
-
-let lastMode: Mode | undefined;
-
+/** One scanner: codes (barcode / QR) are read live; the shutter reads the band (text, then AI). */
 export default function ScanScreen() {
-  const { mode: initial } = useLocalSearchParams<{ mode?: string }>();
-  const [mode, setMode] = useState<Mode>(initial === 'code' ? 'code' : (lastMode ?? 'photo'));
-  const pickMode = (m: Mode) => {
-    lastMode = m;
-    setMode(m);
-  };
   return (
     <Screen header={<TopBar title="Scanner" />}>
-      <Segmented<Mode>
-        options={[
-          { key: 'photo', label: 'Photo IA' },
-          { key: 'code', label: 'Code-barres · QR' },
-        ]}
-        value={mode}
-        onChange={pickMode}
-      />
-      {mode === 'photo' ? <AiScanScreen /> : <CodeMode />}
+      <AiScanScreen />
     </Screen>
   );
 }
 
-type Phase = 'idle' | 'scanning' | 'result' | 'error';
+type Phase = 'idle' | 'scanning' | 'result' | 'error' | 'code';
 type Source = 'camera' | 'library';
 
 /** Messages for the user; `dev` (setup hints) stays folded under "Détails techniques". */
@@ -81,7 +68,22 @@ function AiScanScreen() {
   const [source, setSource] = useState<Source>('camera');
   const [devOpen, setDevOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const cam = useRef<LiveCameraHandle>(null);
+  const cam = useRef<CodeScannerHandle>(null);
+  const [code, setCode] = useState<{ raw: string; snapshot: string | null }>();
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  /** A barcode or QR came into view: show what it points to right away. */
+  const onCode = async (raw: string) => {
+    if (phaseRef.current !== 'idle') return;
+    phaseRef.current = 'code';
+    const snapshot = (await cam.current?.snapshot().catch(() => null)) ?? null;
+    if (snapshot) setPhoto(`data:image/jpeg;base64,${snapshot}`);
+    setCode({ raw, snapshot });
+    setPhase('code');
+  };
 
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -125,6 +127,15 @@ function AiScanScreen() {
     const ctrl = new AbortController();
     abort.current = ctrl;
     try {
+      // 1. Free and offline: read the band on the device and look it up in the catalogue.
+      const local = await scanByText(uri);
+      if (ctrl.signal.aborted) return;
+      if (local) {
+        setResult(local);
+        setPhase('result');
+        return;
+      }
+      // 2. Not readable or not in the catalogue: ask the AI.
       const base64 = ready ?? (await prepareImage(uri)).base64;
       const r = await scanCigar(base64, ctrl.signal);
       if (ctrl.signal.aborted) return;
@@ -148,11 +159,12 @@ function AiScanScreen() {
     setPhoto(undefined);
     setResult(undefined);
     setError(undefined);
+    setCode(undefined);
   };
 
   return (
     <View style={{ gap: spacing.lg }}>
-      <Viewfinder photo={photo} scanning={phase === 'scanning'} live={phase === 'idle'} camRef={cam} />
+      <Viewfinder photo={photo} scanning={phase === 'scanning'} live={phase === 'idle'} camRef={cam} onCode={onCode} />
 
       {phase === 'idle' && (
         <View style={styles.shutterRow}>
@@ -162,7 +174,7 @@ function AiScanScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Prendre la photo" onPress={shoot} style={({ pressed }) => [styles.shutter, pressed && { transform: [{ scale: 0.92 }] }]}>
             <View style={styles.shutterInner} />
           </Pressable>
-          <View style={styles.sideBtn} />
+          <View style={[styles.sideBtn, { backgroundColor: 'transparent' }]} />
         </View>
       )}
 
@@ -196,14 +208,66 @@ function AiScanScreen() {
         </View>
       )}
 
+      {phase === 'code' && code && <CodeResult raw={code.raw} snapshot={code.snapshot} onRestart={reset} />}
+
       {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} onRetry={reset} />}
     </View>
   );
 }
 
+/** Correct what the scan read: name, format, origin, wrapper, strength, price. */
+function ScanEditPopup({ visible, r, unit, currency, onClose, onSave }: {
+  visible: boolean; r: ScanResult; unit: number; currency: Parameters<typeof money>[1];
+  onClose: () => void; onSave: (patch: Partial<ScanResult> & { unitPrice?: number }) => void;
+}) {
+  // Fresh draft each time it opens (the parent remounts it with a new key).
+  const [d, setD] = useState(() => ({
+    brand: r.brand, line: r.line, country: r.country, vitola: r.vitola, shade: r.wrapperShade, strength: r.strength,
+    price: unit > 0 ? String(Math.round(unit * 100) / 100).replace('.', ',') : '',
+  }));
+  return (
+    <EditPopup visible={visible} onClose={onClose} title="Corriger">
+      {(close) => (
+        <>
+          <Field label="Marque" value={d.brand} onChangeText={(brand) => setD({ ...d, brand })} placeholder="ex. Cohiba" />
+          <Field label="Ligne / modèle" value={d.line} onChangeText={(line) => setD({ ...d, line })} placeholder="ex. Siglo VI" />
+          <Field label="Pays" value={d.country} onChangeText={(country) => setD({ ...d, country })} placeholder="ex. Cuba" />
+          <ChipGroup label="Format">
+            {VITOLAS.map((v) => <Chip key={v} label={v} selected={d.vitola === v} onPress={() => setD({ ...d, vitola: v })} />)}
+          </ChipGroup>
+          <ChipGroup label="Cape">
+            {WRAPPER_SHADES.map((w) => <Chip key={w} label={w} color={wrapperColors[w]} selected={d.shade === w} onPress={() => setD({ ...d, shade: w })} />)}
+          </ChipGroup>
+          <ChipGroup label="Force">
+            {STRENGTHS.map((x) => <Chip key={x} label={x} selected={d.strength === x} onPress={() => setD({ ...d, strength: x })} />)}
+          </ChipGroup>
+          <Field label={`Prix / pièce (${currency})`} value={d.price} onChangeText={(price) => setD({ ...d, price })} keyboardType="decimal-pad" placeholder="ex. 12,50" />
+          <View style={formStyles.actions}>
+            <Button label="Annuler" variant="secondary" onPress={close} style={formStyles.actionShort} />
+            <Button
+              label="Valider"
+              icon="checkmark"
+              disabled={!d.brand.trim()}
+              style={formStyles.actionLong}
+              onPress={() => {
+                const patch: Partial<ScanResult> & { unitPrice?: number } = { country: d.country.trim(), vitola: d.vitola, wrapperShade: d.shade, strength: d.strength };
+                if (d.brand.trim() !== r.brand || d.line.trim() !== r.line) Object.assign(patch, { brand: d.brand.trim(), line: d.line.trim(), catalogId: '' });
+                const p = parseNum(d.price);
+                if (Number.isFinite(p) && p >= 0 && Math.abs(p - unit) > 0.004) patch.unitPrice = p;
+                onSave(patch);
+                close();
+              }}
+            />
+          </View>
+        </>
+      )}
+    </EditPopup>
+  );
+}
+
 /* ---------------------------------------------------------------- viewfinder */
 
-function Viewfinder({ photo, scanning, live, camRef }: { photo?: string; scanning: boolean; live: boolean; camRef: React.RefObject<LiveCameraHandle | null> }) {
+function Viewfinder({ photo, scanning, live, camRef, onCode }: { photo?: string; scanning: boolean; live: boolean; camRef: React.RefObject<CodeScannerHandle | null>; onCode: (raw: string) => void }) {
   const line = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!scanning) return;
@@ -222,7 +286,12 @@ function Viewfinder({ photo, scanning, live, camRef }: { photo?: string; scannin
       {photo ? (
         <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : live ? (
-        <LiveCamera ref={camRef} />
+        <>
+          <CodeScanner ref={camRef} onCode={onCode} />
+          <View pointerEvents="none" style={styles.liveHint}>
+            <Text style={styles.liveHintText}>Bague, boîte, code-barres ou QR</Text>
+          </View>
+        </>
       ) : (
         <View style={styles.finderEmpty}>
           <Ionicons name="scan" size={44} color={colors.gold} />
@@ -264,8 +333,18 @@ function PhotoChoice({ source, label, selected, onPress }: { source: number | { 
   );
 }
 
-function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; onRetry: () => void }) {
-  const cat = r.catalogId ? catalogById(r.catalogId) : undefined;
+function ResultSheet({ r: scanned, currency, photo, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; onRetry: () => void }) {
+  // Tap any value to correct it right here (pop-up, Annuler / Valider): no edit mode.
+  const [fix, setFix] = useState<Partial<ScanResult> & { unitPrice?: number }>({});
+  const [editOpen, setEditOpen] = useState(false);
+  const [editKey, setEditKey] = useState(0);
+  const openEdit = () => {
+    setEditKey((k) => k + 1);
+    setEditOpen(true);
+  };
+  const r: ScanResult = { ...scanned, ...fix };
+  // A corrected name means the catalogue match was wrong.
+  const cat = r.catalogId && fix.brand === undefined && fix.line === undefined ? catalogById(r.catalogId) : undefined;
   const items = useStore((s) => s.items);
   // Already in the cave: add a lot to that card instead of creating a duplicate, and log from its stock.
   const mine = cat ? items.filter((i) => i.catalogId === cat.id) : [];
@@ -273,7 +352,8 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
   const ownedCount = mine.reduce((n, i) => n + stockOf(i), 0);
   const name = [r.brand, r.line].filter(Boolean).join(' ') || 'Cigare inconnu';
   const low = !r.identified || r.confidence < 50;
-  const price = scanPrice(r, cat, currency ?? 'EUR');
+  const auto = scanPrice(r, cat, currency ?? 'EUR');
+  const price = fix.unitPrice !== undefined ? { ...auto, unit: fix.unitPrice, box: auto.count ? fix.unitPrice * auto.count : 0 } : auto;
   const catImg = cigarImage(cat?.id);
   // Default picture: the catalogue photo when known, else the user's own scan photo.
   const [pick, setPick] = useState<'catalog' | 'mine'>(catImg ? 'catalog' : 'mine');
@@ -325,7 +405,10 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
       )}
 
       <Card>
-        <T variant="h2">{name}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${name}, modifier`} onPress={openEdit} style={({ pressed }) => [styles.editable, pressed && { opacity: 0.7 }]}>
+          <T variant="h2" style={{ flexShrink: 1 }}>{name}</T>
+          <Ionicons name="pencil" size={15} color={colors.textFaint} />
+        </Pressable>
         {!owned && (catImg || photo) && (
           <>
             <View style={styles.photoPick}>
@@ -334,9 +417,9 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
             </View>
           </>
         )}
-        <View style={{ marginTop: spacing.md }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Modifier le prix" onPress={openEdit} style={({ pressed }) => [{ marginTop: spacing.md }, pressed && { opacity: 0.7 }]}>
           <PriceBlock {...price} currency={currency ?? 'EUR'} estimate={!cat} />
-        </View>
+        </Pressable>
         {!!r.description && <T variant="bodyMuted" style={{ marginTop: spacing.md }}>{r.description}</T>}
       </Card>
 
@@ -399,10 +482,10 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
       <Card>
         <T variant="caption" style={{ marginBottom: spacing.sm }}>Caractéristiques</T>
         {specs.map(([k, v], i) => (
-          <View key={k} style={[styles.spec, i === specs.length - 1 && { borderBottomWidth: 0 }]}>
+          <Pressable key={k} accessibilityRole="button" accessibilityLabel={`${k} : ${v}, modifier`} onPress={openEdit} style={({ pressed }) => [styles.spec, i === specs.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
             <T variant="small" style={{ flexShrink: 0 }}>{k}</T>
             <T variant="label" style={{ flexShrink: 1, textAlign: 'right' }}>{v}</T>
-          </View>
+          </Pressable>
         ))}
       </Card>
 
@@ -430,6 +513,7 @@ function ResultSheet({ r, currency, photo, onRetry }: { r: ScanResult; currency:
       <T variant="small" style={{ textAlign: 'center', color: colors.textFaint }}>
         Résultat généré par IA : vérifiez avant d'ajouter.
       </T>
+      <ScanEditPopup key={editKey} visible={editOpen} r={r} unit={price.unit} currency={currency ?? 'EUR'} onClose={() => setEditOpen(false)} onSave={(patch) => setFix((f) => ({ ...f, ...patch }))} />
       <ConsumeSheet item={smoke} onClose={() => setSmoke(null)} />
     </View>
   );
@@ -483,6 +567,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
+  editable: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
+  liveHint: { position: 'absolute', left: 0, right: 0, bottom: spacing.md, alignItems: 'center' },
+  liveHintText: { fontFamily: fonts.medium, fontSize: 12.5, color: '#fff', backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: 'hidden' },
   shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl },
   sideBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },

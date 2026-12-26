@@ -777,4 +777,9 @@ export const enA: Record<string, string> = {
   'Prix inconnu': 'Price unknown',
   ' / cigare': ' / cigar',
   'Boîte': 'Box',
+  Corriger: 'Correct',
+  'Scanner autre chose': 'Scan something else',
+  'Bague, boîte, code-barres ou QR': 'Band, box, barcode or QR',
+  'Adresse du PC introuvable.': 'PC address not found.',
+  'Modifier le prix': 'Edit price',
 };

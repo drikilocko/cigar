@@ -22,6 +22,7 @@ import {
 } from '@/components/ui';
 import { ConsumeSheet, moveMeta, moveTitle } from '@/components/cellar/consume-sheet';
 import { CinemaHero, HeroBack } from '@/components/cinema-hero';
+import { EditPopup } from '@/components/edit-popup';
 import { MoreToggle } from '@/components/more-toggle';
 import { ConsumptionChart } from '@/components/consumption-chart';
 import { useItemGallery } from '@/lib/photo-gallery';
@@ -193,6 +194,7 @@ export default function ItemDetail() {
         gallery={gallery}
         shade={item.wrapperShade}
         title={[item.brand, item.line]}
+        onTitlePress={startEdit}
         description={item.notes || cat?.description}
         caption={[item.vitola, item.country].filter(Boolean).join(' · ')}
         topRight={
@@ -205,14 +207,14 @@ export default function ItemDetail() {
             <FavButton catalogId={item.catalogId} corner={false} size={44} />
             <IconButton icon="qr-code-outline" label="Étiquette QR" onPress={() => setQrOpen(true)} />
             <IconButton icon="scan-outline" label="Scanner un cigare" onPress={() => router.push('/scan')} />
-            <IconButton icon={editing ? 'close' : 'create-outline'} label={editing ? 'Fermer l’édition' : 'Modifier'} onPress={editing ? () => setEditing(false) : startEdit} />
           </>
         }
       />
 
       <View style={styles.chips}>
-        <Chip label={item.wrapperShade} color={wrapperColors[item.wrapperShade]} />
-        <Chip label={item.strength} icon="flame-outline" />
+        <Chip label={item.vitola} icon="resize-outline" onPress={startEdit} />
+        <Chip label={item.wrapperShade} color={wrapperColors[item.wrapperShade]} onPress={startEdit} />
+        <Chip label={item.strength} icon="flame-outline" onPress={startEdit} />
         <Chip
           label={humidor?.name ?? 'Ranger dans un humidor'}
           icon="cube-outline"
@@ -222,9 +224,9 @@ export default function ItemDetail() {
       </View>
       {heroPicker && <View style={{ marginTop: spacing.md }}>{renderHumidorPicker(() => setHeroPicker(false))}</View>}
 
-      {editing && (
-        <Card style={{ marginTop: spacing.lg, gap: spacing.lg }}>
-          <T variant="h3">Modifier</T>
+      <EditPopup visible={editing} onClose={() => setEditing(false)} title="Modifier">
+        {(close) => (
+          <>
           <Field label="Marque" value={draftBrand} onChangeText={setDraftBrand} placeholder="ex. Padrón" />
           <Field label="Ligne / modèle" value={draftLine} onChangeText={setDraftLine} placeholder="ex. 1964 Anniversary" />
           <Field label="Pays" value={draftCountry} onChangeText={setDraftCountry} placeholder="ex. Nicaragua" />
@@ -255,7 +257,7 @@ export default function ItemDetail() {
           <Field label="Notes" value={draftNotes} onChangeText={setDraftNotes} multiline placeholder="Provenance, occasion, impressions…" />
           <View style={formStyles.actions}>
             <IconButton icon="trash-outline" tone="danger" label="Supprimer ce cigare" size={48} onPress={onDelete} />
-            <Button label="Annuler" variant="secondary" onPress={() => setEditing(false)} style={formStyles.actionShort} />
+            <Button label="Annuler" variant="secondary" onPress={close} style={formStyles.actionShort} />
             <Button
               label="Enregistrer"
               icon="checkmark"
@@ -273,13 +275,14 @@ export default function ItemDetail() {
                 const last = [...item.lots].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt))[0];
                 const p = parseNum(draftPrice);
                 if (last && Number.isFinite(p) && p >= 0 && p !== last.pricePaid) updateLot(item.id, last.id, { pricePaid: p });
-                setEditing(false);
+                close();
               }}
               style={formStyles.actionLong}
             />
           </View>
-        </Card>
-      )}
+          </>
+        )}
+      </EditPopup>
 
       {/* Out of stock: buying again becomes the main action. */}
       {stock === 0 ? (

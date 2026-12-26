@@ -63,6 +63,7 @@ export function CinemaHero({
   title,
   description,
   caption,
+  onTitlePress,
   topRight,
   side,
 }: {
@@ -78,6 +79,8 @@ export function CinemaHero({
   title: [string, string?];
   description?: string;
   caption?: string;
+  /** Tap the name / caption to edit them (opens the edit pop-up). */
+  onTitlePress?: () => void;
   /** Glass chips top-right (wallet, stock badge…). */
   topRight?: ReactNode;
   /** Vertical action icons on the right edge (favori, partager…). */
@@ -325,12 +328,17 @@ export function CinemaHero({
       </View>
 
       <View pointerEvents="box-none" style={[styles.copy, { left: gutter, right: gutter + 56 }]}>
-        <View pointerEvents="none" style={{ gap: spacing.md }}>
+        <Pressable
+          disabled={!onTitlePress}
+          onPress={onTitlePress}
+          accessibilityRole={onTitlePress ? 'button' : undefined}
+          accessibilityLabel={onTitlePress ? 'Modifier' : undefined}
+          style={({ pressed }) => [{ gap: spacing.md, alignSelf: 'flex-start' }, pressed && { opacity: 0.75 }]}>
           <Text style={[styles.title, { fontSize, lineHeight: Math.round(fontSize * 0.98) }]} numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.6}>
             {title.filter(Boolean).join('\n').toUpperCase()}
           </Text>
           {!!caption && <Text style={styles.caption}>{caption.toUpperCase()}</Text>}
-        </View>
+        </Pressable>
       </View>
 
       <PhotoLightbox images={images} index={viewer ?? i} visible={viewer != null} onClose={() => setViewer(null)} onIndex={(n) => goTo(n, false)} />
