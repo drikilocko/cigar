@@ -65,8 +65,9 @@ function toResult(c: CatalogCigar, score: number): ScanResult {
 }
 
 /** Read the band or box on the device and identify it from the catalogue, without AI. */
-export async function scanByText(uri: string, timeoutMs = 8000): Promise<ScanResult | undefined> {
+export async function scanByText(uri: string, extra: string[] = [], timeoutMs = 8000): Promise<ScanResult | undefined> {
   const lines = await Promise.race([readText(uri), new Promise<string[]>((r) => setTimeout(() => r([]), timeoutMs))]);
-  const m = matchText(lines);
+  // `extra`: e.g. the text of a QR code (often a URL with the brand / line in it).
+  const m = matchText([...extra, ...lines]);
   return m && toResult(m.cigar, m.score);
 }

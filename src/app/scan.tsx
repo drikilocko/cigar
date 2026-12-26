@@ -12,6 +12,7 @@ import { CodeScanner, type CodeScannerHandle } from '@/components/scan/code-scan
 import { catalogById } from '@/data/catalog';
 import { money, sizeLabel } from '@/lib/format';
 import { scanByText } from '@/lib/text-match';
+import { findByBarcode, parseCode } from '@/lib/codes';
 import { prepareImage, scanCigar, scanPrice, setPendingPhoto, type ScanError, type ScanResult } from '@/lib/scan';
 import { cigarImage } from '@/data/cigar-images';
 import { PriceBlock } from '@/components/scan/price-block';
@@ -70,19 +71,36 @@ function AiScanScreen() {
   const abort = useRef<AbortController | null>(null);
   const cam = useRef<CodeScannerHandle>(null);
   const [code, setCode] = useState<{ raw: string; snapshot: string | null }>();
+  /** Barcode read with this scan: saved on the cigar when it is added (next scan is instant). */
+  const [scanCode, setScanCode] = useState<string>();
   const phaseRef = useRef(phase);
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
 
-  /** A barcode or QR came into view: show what it points to right away. */
+  /**
+   * A barcode or QR came into view. Our own QR or a code already linked in the cave → instant card.
+   * Any other code → identify the cigar (frame + code: catalogue first, then AI), like a photo.
+   */
   const onCode = async (raw: string) => {
     if (phaseRef.current !== 'idle') return;
-    phaseRef.current = 'code';
-    const snapshot = (await cam.current?.snapshot().catch(() => null)) ?? null;
-    if (snapshot) setPhoto(`data:image/jpeg;base64,${snapshot}`);
-    setCode({ raw, snapshot });
-    setPhase('code');
+    phaseRef.current = 'scanning';
+    const p = parseCode(raw);
+    const known = p.kind !== 'code' || !!findByBarcode(useStore.getState().items, p.value);
+    if (known) {
+      const snapshot = (await cam.current?.snapshot().catch(() => null)) ?? null;
+      if (snapshot) setPhoto(`data:image/jpeg;base64,${snapshot}`);
+      setCode({ raw, snapshot });
+      setPhase('code');
+      return;
+    }
+    const shot = await cam.current?.capture().catch(() => null);
+    setScanCode(p.kind === 'code' ? p.value : undefined);
+    if (!shot) {
+      phaseRef.current = 'idle';
+      return;
+    }
+    await analyze(shot.uri, shot.base64, raw);
   };
 
   useEffect(() => () => abort.current?.abort(), []);
@@ -111,13 +129,14 @@ function AiScanScreen() {
   /** Live camera shutter: grab the frame and analyse it right away. */
   const shoot = async () => {
     tap();
+    setScanCode(undefined);
     setSource('camera');
     const shot = await cam.current?.capture();
     if (!shot) return run('camera'); // camera unavailable: fall back to the system camera
     await analyze(shot.uri, shot.base64);
   };
 
-  const analyze = async (uri: string, ready?: string) => {
+  const analyze = async (uri: string, ready?: string, codeText?: string) => {
     setPhoto(uri);
     setResult(undefined);
     setError(undefined);
@@ -128,7 +147,7 @@ function AiScanScreen() {
     abort.current = ctrl;
     try {
       // 1. Free and offline: read the band on the device and look it up in the catalogue.
-      const local = await scanByText(uri);
+      const local = await scanByText(uri, codeText ? [codeText] : []);
       if (ctrl.signal.aborted) return;
       if (local) {
         setResult(local);
@@ -137,7 +156,7 @@ function AiScanScreen() {
       }
       // 2. Not readable or not in the catalogue: ask the AI.
       const base64 = ready ?? (await prepareImage(uri)).base64;
-      const r = await scanCigar(base64, ctrl.signal);
+      const r = await scanCigar(base64, ctrl.signal, codeText ? parseCode(codeText).kind === 'code' ? codeText : undefined : undefined);
       if (ctrl.signal.aborted) return;
       if (r.ok) {
         setResult(r.result);
@@ -160,6 +179,7 @@ function AiScanScreen() {
     setResult(undefined);
     setError(undefined);
     setCode(undefined);
+    setScanCode(undefined);
   };
 
   return (
@@ -210,7 +230,7 @@ function AiScanScreen() {
 
       {phase === 'code' && code && <CodeResult raw={code.raw} snapshot={code.snapshot} onRestart={reset} />}
 
-      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} onRetry={reset} />}
+      {phase === 'result' && result && <ResultSheet r={result} currency={currency} photo={photo} barcode={scanCode} onRetry={reset} />}
     </View>
   );
 }
@@ -333,7 +353,7 @@ function PhotoChoice({ source, label, selected, onPress }: { source: number | { 
   );
 }
 
-function ResultSheet({ r: scanned, currency, photo, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; onRetry: () => void }) {
+function ResultSheet({ r: scanned, currency, photo, barcode, onRetry }: { r: ScanResult; currency: Parameters<typeof money>[1]; photo?: string; barcode?: string; onRetry: () => void }) {
   // Tap any value to correct it right here (pop-up, Annuler / Valider): no edit mode.
   const [fix, setFix] = useState<Partial<ScanResult> & { unitPrice?: number }>({});
   const [editOpen, setEditOpen] = useState(false);
@@ -361,9 +381,9 @@ function ResultSheet({ r: scanned, currency, photo, onRetry }: { r: ScanResult; 
   const [smoke, setSmoke] = useState<CollectionItem | null>(null);
 
   const addHref: Href = owned && cat
-    ? { pathname: '/item/new', params: { catalogId: cat.id, restock: owned.id } }
+    ? { pathname: '/item/new', params: { catalogId: cat.id, restock: owned.id, ...(barcode && { barcode }) } }
     : cat
-    ? { pathname: '/item/new', params: { catalogId: cat.id } }
+    ? { pathname: '/item/new', params: { catalogId: cat.id, ...(barcode && { barcode }) } }
     : {
         pathname: '/item/new',
         params: {
@@ -374,6 +394,7 @@ function ResultSheet({ r: scanned, currency, photo, onRetry }: { r: ScanResult; 
           shade: r.wrapperShade,
           strength: r.strength,
           price: price.unit ? String(Math.round(price.unit * 100) / 100) : '',
+          ...(barcode && { barcode }),
         },
       };
 
@@ -457,7 +478,7 @@ function ResultSheet({ r: scanned, currency, photo, onRetry }: { r: ScanResult; 
               icon="add-circle"
               size="lg"
               onPress={() => {
-                if (cat && pick === 'catalog') return openStockIn({ catalogId: cat.id });
+                if (cat && pick === 'catalog' && !barcode) return openStockIn({ catalogId: cat.id });
                 setPendingPhoto(photo);
                 router.push(addHref);
               }}
