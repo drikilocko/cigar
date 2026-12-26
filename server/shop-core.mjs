@@ -6,7 +6,15 @@
 const SHOPS = [
   { name: 'The House of Cigars', base: 'https://www.thehouseofcigars.co.uk', toEur: 1 / 0.85 }, // GBP
   { name: 'Cigars Daily', base: 'https://cigarsdaily.com', toEur: 1 / 1.08 }, // USD
+  // Not here: cigarshopworld.com blocks the caller's address after ~15 searches (anti-bot firewall).
+  // The box-count support below is kept for shops that sell boxes only.
 ];
+
+/** Cigars in a box named « … (10) » or « … (5×3) »; 0 when not said. */
+const boxCount = (name) => {
+  const m = decode(name).match(/\((\d+)\s*(?:[x×]\s*(\d+))?\)/i);
+  return m ? +m[1] * (m[2] ? +m[2] : 1) : 0;
+};
 const cache = new Map();
 
 const GENERIC = new Set(['de', 'la', 'el', 'y', 'the', 'no', 'and', 'del', 'cigar', 'cigars', 'cigare', 'cigares', 'single', 'natural', 'maduro']);
@@ -19,7 +27,7 @@ const MULTI = /sampler|selection|gift|collection|pack|box of|tin of|\b\d+\s*ciga
 async function search(shop, q) {
   const res = await fetch(`${shop.base}/wp-json/wc/store/v1/products?${new URLSearchParams({ search: q, per_page: '20' })}`, {
     headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (SeaCave MVP)' },
-    signal: AbortSignal.timeout(2500),
+    signal: AbortSignal.timeout(shop.wait ?? 2500),
   });
   if (!res.ok) return [];
   const j = await res.json().catch(() => []);
@@ -39,12 +47,18 @@ async function searchShop(shop, brand, line, b, l) {
   let list = ofBrand(await search(shop, `${fold(brand)} ${firstLine}`.trim()));
   if (!list.length && l.length) list = ofBrand(await search(shop, fold(brand)));
   return list.map((p) => {
-    const t = new Set(words(p.name));
+    const t = new Set(words(decode(p.name).replace(/\([^)]*\)/g, ' ')));
     const hits = l.filter((w) => t.has(w)).length;
-    const unit = money(p, p.prices?.price_range ? 'min_amount' : undefined);
-    const max = p.prices?.price_range ? money(p, 'max_amount') : 0;
+    let unit = money(p, p.prices?.price_range ? 'min_amount' : undefined);
+    let max = p.prices?.price_range ? money(p, 'max_amount') : 0;
+    if (shop.boxes) {
+      const n = boxCount(p.name);
+      max = unit;
+      unit = n > 0 ? unit / n : 0;
+    }
     return {
-      score: hits * 2 - (MULTI.test(decode(p.name)) ? 1 : 0),
+      // More line words first; then fewer extra words (« No. 2 » before « 90th Anniversary No. 2 »).
+      score: hits * 2 - (MULTI.test(decode(p.name)) ? 1 : 0) - 0.2 * Math.max(0, t.size - b.length - hits),
       // Same model: (almost) every word of the line is in the shop's name (Torpedo ≠ Principe).
       sameModel: l.length === 0 || hits >= Math.ceil(l.length * 0.75),
       image: p.images[0].thumbnail || p.images[0].src,
@@ -53,7 +67,7 @@ async function searchShop(shop, brand, line, b, l) {
       shop: shop.name,
       // Single cigar price; a variable product's top price is its box.
       priceEur: Math.round(unit * shop.toEur * 100) / 100 || undefined,
-      priceBoxEur: max > unit * 3 ? Math.round(max * shop.toEur * 100) / 100 : undefined,
+      priceBoxEur: max > unit * 2 ? Math.round(max * shop.toEur * 100) / 100 : undefined,
     };
   });
 }
