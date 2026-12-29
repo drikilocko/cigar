@@ -1,7 +1,9 @@
 /** Vercel route: POST /api/assistant { messages, context } → { reply }. Needs OPENAI_API_KEY in Vercel. */
+import { guard } from '../server/guard.mjs';
 import { AssistantError, askAssistant } from '../server/assistant-core.mjs';
 
 export default async function handler(req, res) {
+  if (!guard(req, res, { name: 'assistant', max: 30 })) return;
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
   let body = req.body;
